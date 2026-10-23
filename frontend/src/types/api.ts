@@ -195,6 +195,8 @@ export type StrategySignal = {
   created_at?: string | null
   snapshot: Record<string, number | string | null>
   execution?: {
+    order_id?: number | null
+    rejection_code?: string | null
     applied: boolean
     action: string
     quantity: number
@@ -266,6 +268,20 @@ export type AutomationRunResult = {
 export type PerformanceMetric = {
   value: number | null
   status: 'ok' | 'no_trades' | 'no_closed_trades' | 'no_losses' | 'insufficient_sample' | 'zero_variance'
+}
+
+export type PaperOrder = {
+  id: number
+  stock_code: string
+  stock_name: string
+  side: string
+  quantity: number
+  status: string
+  filled_quantity: number
+  avg_fill_price: number | null
+  rejection_code: string | null
+  rejection_reason: string | null
+  created_at: string
 }
 
 export type BacktestPerformance = {

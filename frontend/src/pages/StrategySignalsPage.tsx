@@ -11,6 +11,17 @@ import { getActiveUserId } from '../lib/storage'
 type SignalTab = 'SELL' | 'HOLD' | 'BUY' | 'BLOCKED'
 
 const ALL_INDUSTRIES = '__ALL_INDUSTRIES__'
+const executionLabels: Record<string, string> = {
+  APPLIED: '已成交', FILLED: '已成交', REJECTED: '已拒絕', FAILED: '失敗', SKIPPED: '已略過', BLOCKED: '已阻擋', PENDING: '處理中',
+}
+const strategyReasons: Record<string, string> = {
+  trend_above_sma200_and_rsi2_below_5: '收盤價高於 200 日均線，且 RSI(2) 低於 5。',
+  rsi2_above_70: 'RSI(2) 高於 70，符合出場條件。',
+  close_above_entry_price: '收盤價高於進場成本，符合出場條件。',
+  max_hold_2_days: '已達兩個交易日的持有期限。',
+  holding_wait_exit: '持有中，尚未符合出場條件。',
+  entry_condition_not_met: '尚未符合進場條件。',
+}
 
 function signalBadge(signal: string) {
   return `signal-badge signal-badge--${signal.toLowerCase()}`
@@ -59,6 +70,13 @@ export function StrategySignalsPage() {
     queryFn: () => api.getTrades(activeUserId!, 30),
     enabled: activeUserId !== null,
     staleTime: 30_000,
+    retry: false,
+  })
+  const ordersQuery = useQuery({
+    queryKey: ['portfolio-orders', activeUserId],
+    queryFn: () => api.getOrders(activeUserId!),
+    enabled: activeUserId !== null,
+    refetchInterval: 30_000,
     retry: false,
   })
 
@@ -157,7 +175,8 @@ export function StrategySignalsPage() {
                       </strong>
                       <span className="signal-industry-tag">{getIndustryLabel(signal.industry)}</span>
                     </div>
-                    <p>{signal.execution?.message ?? signal.signal_reason ?? 'No signal reason was recorded.'}</p>
+                    <p>策略理由：{strategyReasons[signal.signal_reason ?? ''] ?? signal.signal_reason ?? '未記錄'}</p>
+                    {signal.execution ? <p>執行結果：{executionLabels[signal.execution.status] ?? signal.execution.status}，{signal.execution.message}</p> : null}
                     <DailyDataStatus state={signal.data_readiness} />
                     <div className="signal-meta">
                       <span>Updated {formatDateTime(signal.created_at)}</span>
@@ -175,6 +194,20 @@ export function StrategySignalsPage() {
 
             {signalsQuery.error ? <p className="error-text">{signalsQuery.error.message}</p> : null}
           </div>
+        </Panel>
+
+        <Panel title="模擬委託與拒單" subtitle="Paper Orders">
+          {ordersQuery.isPending && activeUserId !== null ? <p>正在讀取委託紀錄…</p> : null}
+          {ordersQuery.error ? <p className="error-text">無法讀取委託紀錄：{ordersQuery.error.message}</p> : null}
+          {ordersQuery.data?.length ? <div className="table-wrap"><table className="data-table">
+            <thead><tr><th>建立時間</th><th>股票</th><th>方向</th><th>委託股數</th><th>狀態</th><th>成交股數</th><th>拒單原因</th></tr></thead>
+            <tbody>{ordersQuery.data.map((order) => <tr key={order.id}>
+              <td>{formatDateTime(order.created_at)}</td><td>{order.stock_code} {order.stock_name}</td>
+              <td>{order.side === 'BUY' ? '買入' : '賣出'}</td><td>{order.quantity}</td>
+              <td>{executionLabels[order.status] ?? order.status}</td><td>{order.filled_quantity}</td>
+              <td>{order.rejection_reason ?? '—'}</td>
+            </tr>)}</tbody>
+          </table></div> : ordersQuery.isSuccess ? <p>尚無模擬委託。</p> : null}
         </Panel>
 
         <Panel title="Recent executed trades" subtitle="Live Trades">

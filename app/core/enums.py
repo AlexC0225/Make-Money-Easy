@@ -18,4 +18,6 @@ class OrderType(str, Enum):
 
 
 class OrderStatus(str, Enum):
+    pending = "PENDING"
+    rejected = "REJECTED"
     filled = "FILLED"

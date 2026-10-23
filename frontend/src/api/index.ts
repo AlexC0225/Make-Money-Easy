@@ -17,6 +17,7 @@ import type {
   PortfolioBootstrapResponse,
   PortfolioSummary,
   Position,
+  PaperOrder,
   Quote,
   SingleUserResponse,
   TradeExecution,
@@ -32,6 +33,7 @@ import type {
 } from '../types/api'
 
 export const api = {
+  getOrders: (userId: number, limit = 30) => request<PaperOrder[]>('/portfolio/orders', { params: { user_id: userId, limit } }),
   getDailyReadiness: (code: string) => request<DailyDataReadiness>(`/stocks/${encodeURIComponent(code)}/readiness`),
   bootstrapPortfolio: (payload: PortfolioBootstrapPayload) =>
     request<PortfolioBootstrapResponse>('/portfolio/bootstrap', {

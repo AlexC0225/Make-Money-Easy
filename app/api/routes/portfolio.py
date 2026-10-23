@@ -1,3 +1,5 @@
+from datetime import timezone
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
@@ -8,12 +10,25 @@ from app.schemas.portfolio import (
     PortfolioSummaryRead,
     PositionRead,
     TradeRead,
+    OrderRead,
 )
 from app.services.portfolio_service import PortfolioService
 from app.services.order_service import OrderService
 from app.services.twstock_client import TwStockClient
 
 router = APIRouter(prefix="/portfolio", tags=["portfolio"])
+
+
+@router.get('/orders', response_model=list[OrderRead])
+def list_orders(user_id: int = Query(..., ge=1), limit: int = Query(default=30, ge=1, le=200),
+                db: Session = Depends(get_db_session), client: TwStockClient = Depends(get_twstock_client)):
+    rows = OrderService(db, client).list_orders(user_id, limit=limit)
+    return [OrderRead(id=row.id, stock_code=row.stock.code, stock_name=row.stock.name,
+        side=row.side, quantity=row.quantity, status=row.status, filled_quantity=row.filled_quantity,
+        avg_fill_price=row.avg_fill_price, rejection_code=row.rejection_code,
+        rejection_reason=row.rejection_reason, quote_evidence=row.quote_evidence,
+        created_at=row.created_at.replace(tzinfo=timezone.utc) if row.created_at.tzinfo is None else row.created_at)
+        for row in rows]
 
 
 @router.post("/bootstrap", response_model=PortfolioBootstrapResponse)

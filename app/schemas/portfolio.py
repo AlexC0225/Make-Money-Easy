@@ -28,6 +28,21 @@ class TradeRead(BaseModel):
     executed_at: datetime
 
 
+class OrderRead(BaseModel):
+    id: int
+    stock_code: str
+    stock_name: str
+    side: str
+    quantity: int
+    status: str
+    filled_quantity: int
+    avg_fill_price: float | None
+    rejection_code: str | None = None
+    rejection_reason: str | None = None
+    quote_evidence: dict | None = None
+    created_at: datetime
+
+
 class PortfolioSummaryRead(BaseModel):
     user_id: int
     available_cash: float

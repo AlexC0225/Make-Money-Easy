@@ -16,3 +16,5 @@ API 與排程啟動都透過 `create_db_and_tables` 執行有版本的增量升�
 新增 `0003_daily_source_fetched_at`：為日線資料保存來源抓取時間，既有列維持 null，須重新同步才能作為已確認的可執行分析資料。UTC 儲存與既有資料相容政策見 [資料就緒](daily-data-readiness.md)。SQLite 舊 schema 升級已由 API 案例驗證；PostgreSQL 尚未實機驗證。
 
 `0004_quote_provenance` 與 `0005_order_quote_evidence` 增加報價與訂單證據 JSON，舊資料保持 null。`0006_nullable_quote_time` 允許來源時間未知，避免以現在冒充價格時間。SQLite 在遷移交易內複製報價子表全部欄位、資料與索引後更換表；PostgreSQL 直接移除 NOT NULL。SQLite 舊價格讀取與升級後未知時間寫入已由 API 驗證。欄位與政策見 [報價時效](quote-freshness.md)。
+
+`0007_order_rejection` 新增 nullable 的拒單代碼與說明。舊委託不改寫狀態、成交股數或均價，不補造歷史拒單；SQLite 升級案例透過委託 API 確認原成交保留。交易邊界見 [模擬委託原子性](atomic-paper-orders.md)。

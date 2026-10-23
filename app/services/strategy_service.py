@@ -19,7 +19,6 @@ from app.services import daily_data_readiness
 from app.services.position_sizing_service import (
     POSITION_SIZING_FIXED_SHARES,
     PositionSizingServiceError,
-    resolve_buy_quantity,
 )
 from app.services.twstock_client import TwStockClient, TwStockClientError
 from app.strategies.base import StrategySignal
@@ -148,6 +147,7 @@ class StrategyService:
                 "execution_message": execution.message,
                 "execution_policy": paper_execution_policy(self.settings),
                 "quote_evidence": execution.quote_evidence,
+                "execution_result": execution.model_dump(mode='json'),
             }
             self.session.flush()
 
@@ -304,39 +304,25 @@ class StrategyService:
                 message="No position exists, skipping sell.",
             )
 
-        quantity = position.quantity if signal.signal == "SELL" else 0
+        quantity = position.quantity if signal.signal == "SELL" else buy_quantity
         order_service = OrderService(self.session, twstock_client)
 
         try:
-            if signal.signal == "BUY":
-                account = order_service.user_repository.get_account_by_user_id(user_id)
-                if account is None:
-                    raise TradingServiceError("Account not found.")
-
-                preview_quote = twstock_client.get_realtime_quote(code)
-                fill_price = order_service._resolve_trade_price(preview_quote)
-                quantity = resolve_buy_quantity(
-                    available_cash=account.available_cash,
-                    fill_price=fill_price,
-                    lot_size=self.settings.default_lot_size,
-                    fee_rate=self.settings.default_fee_rate,
-                    position_sizing_mode=position_sizing_mode,
-                    buy_quantity=buy_quantity,
-                    cash_allocation_pct=cash_allocation_pct,
-                )
-
             result = order_service.place_market_order(
                 user_id=user_id,
                 code=code,
                 quantity=quantity,
                 side=OrderSide.buy if signal.signal == "BUY" else OrderSide.sell,
                 enforce_round_lot=signal.signal == "BUY" and position_sizing_mode == POSITION_SIZING_FIXED_SHARES,
+                position_sizing_mode=position_sizing_mode if signal.signal == 'BUY' else None,
+                cash_allocation_pct=cash_allocation_pct,
             )
             return StrategyExecutionRead(
                 applied=True,
                 action=signal.signal,
-                quantity=quantity,
+                quantity=result.trade.fill_quantity,
                 status="APPLIED",
+                order_id=result.order.id,
                 message="Strategy signal applied to portfolio.",
                 quote_evidence=result.order.quote_evidence,
                 available_cash=result.account.available_cash,
@@ -347,8 +333,10 @@ class StrategyService:
             return StrategyExecutionRead(
                 applied=False,
                 action=signal.signal,
-                quantity=quantity,
-                status="FAILED",
+                quantity=0,
+                status="REJECTED" if isinstance(exc, TradingServiceError) else "FAILED",
+                order_id=getattr(exc, 'order_id', None),
+                rejection_code=getattr(exc, 'reason_code', None),
                 message=str(exc),
                 quote_evidence=getattr(exc, 'quote_evidence', None),
             )
@@ -395,6 +383,8 @@ class StrategyService:
         readiness: dict | None = None,
     ) -> StrategySignalRead:
         readiness = readiness or (row.snapshot_json or {}).get('data_readiness')
+        if execution is None and (row.snapshot_json or {}).get('execution_result'):
+            execution = StrategyExecutionRead.model_validate(row.snapshot_json['execution_result'])
         return StrategySignalRead(
             data_readiness=readiness,
             actionable=bool((readiness or {}).get('ready')) and row.signal != 'BLOCKED',

@@ -19,6 +19,8 @@ class StrategyDefinitionRead(BaseModel):
 
 
 class StrategyExecutionRead(BaseModel):
+    order_id: int | None = None
+    rejection_code: str | None = None
     quote_evidence: dict | None = None
     applied: bool
     action: str

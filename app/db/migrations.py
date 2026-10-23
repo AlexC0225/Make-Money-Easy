@@ -21,6 +21,9 @@ REVISIONS = (
     ("0004_quote_provenance", "realtime_quotes", (("provenance_json", "JSON"),)),
     ("0005_order_quote_evidence", "orders", (("quote_evidence", "JSON"),)),
     ("0006_nullable_quote_time", "realtime_quotes", ()),
+    ("0007_order_rejection", "orders", (
+        ("rejection_code", "VARCHAR(64)"), ("rejection_reason", "VARCHAR(255)"),
+    )),
 )
 
 
