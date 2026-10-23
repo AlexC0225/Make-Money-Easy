@@ -12,6 +12,8 @@ from app.db.models.stock import Stock
 from app.db.repositories.stock_repository import StockRepository
 from app.schemas.strategy import BacktestResultRead
 from app.services.market_data_service import MarketDataService
+from app.services.backtest_execution import build_skipped_order, build_trade_entry
+from app.services.daily_backtest_engine import run_next_open_single
 from app.services.position_sizing_service import (
     PositionSizingServiceError,
     resolve_buy_quantity,
@@ -261,141 +263,14 @@ class BacktestService:
     def _run_next_open_backtest(self, payload: BacktestSpec, stock: Stock, prices) -> dict:
         strategy = self.strategy_service.get_strategy(payload.strategy_name)
         start_index = self._find_simulation_start_index(
-            prices=prices,
-            start_date=payload.start_date,
-            code=stock.code,
-            minimum_required_history=strategy.minimum_required_history,
+            prices, payload.start_date, stock.code, strategy.minimum_required_history,
         )
-        cash = payload.initial_cash
-        quantity = 0
-        entry_cost = 0.0
-        entry_price = 0.0
-        entry_date = None
-        equity_curve: list[dict] = []
-        executed_trades: list[dict] = []
-        skipped_orders: list[dict] = []
-        realized_pnl = 0.0
-
-        for index in range(start_index, len(prices) - 1):
-            window = prices[: index + 1]
-            current = window[-1]
-            next_bar = prices[index + 1]
-            next_open = float(next_bar.open_price or next_bar.close_price or 0)
-            if next_open <= 0:
-                continue
-
-            position_context = None
-            if quantity > 0:
-                position_context = {
-                    "quantity": quantity,
-                    "entry_price": entry_price,
-                    "entry_date": entry_date,
-                }
-            signal = self.strategy_service.evaluate_strategy(
-                stock.code,
-                payload.strategy_name,
-                window,
-                position_context=position_context,
-            )
-
-            if quantity == 0 and signal.signal == "BUY":
-                try:
-                    buy_quantity = self._resolve_backtest_buy_quantity(cash, next_open, payload)
-                except PositionSizingServiceError as exc:
-                    skipped_orders.append(self._build_skipped_buy(
-                        next_bar.trade_date, stock.code, stock.name, next_open, cash, exc
-                    ))
-                    buy_quantity = 0
-
-                if buy_quantity > 0:
-                    total_cost = calculate_buy_cost(next_open, buy_quantity, self.settings.default_fee_rate)
-                    cash -= total_cost
-                    quantity = buy_quantity
-                    entry_cost = total_cost
-                    entry_price = next_open
-                    entry_date = next_bar.trade_date
-                    executed_trades.append(
-                        self._build_trade_entry(
-                            trade_date=next_bar.trade_date,
-                            side="BUY",
-                            price=next_open,
-                            quantity=buy_quantity,
-                            reason=signal.reason,
-                            stock_code=stock.code,
-                            stock_name=stock.name,
-                        )
-                    )
-            elif quantity > 0 and signal.signal == "SELL":
-                trade_amount = next_open * quantity
-                fee = calculate_fee(trade_amount, self.settings.default_fee_rate)
-                tax = calculate_tax(trade_amount, self.settings.default_tax_rate)
-                net_proceeds = trade_amount - fee - tax
-                pnl = net_proceeds - entry_cost
-                cash += net_proceeds
-                realized_pnl += pnl
-                executed_trades.append(
-                    self._build_trade_entry(
-                        trade_date=next_bar.trade_date,
-                        side="SELL",
-                        price=next_open,
-                        quantity=quantity,
-                        reason=signal.reason,
-                        stock_code=stock.code,
-                        stock_name=stock.name,
-                        pnl=pnl,
-                        return_value=(pnl / entry_cost) if entry_cost else 0.0,
-                    )
-                )
-                quantity = 0
-                entry_cost = 0.0
-                entry_price = 0.0
-                entry_date = None
-
-            close_price = float(current.close_price or 0)
-            equity_curve.append(
-                {
-                    "date": current.trade_date.isoformat(),
-                    "equity": round(cash + (quantity * close_price), 2),
-                    "signal": signal.signal,
-                    "close": close_price,
-                }
-            )
-
-        final_close = float(prices[-1].close_price or 0)
-        return {
-            "initial_cash": payload.initial_cash,
-            "position_sizing_mode": payload.position_sizing_mode,
-            "lot_size": payload.lot_size,
-            "cash_allocation_pct": payload.cash_allocation_pct,
-            "max_open_positions": payload.max_open_positions,
-            "portfolio_codes": [],
-            "is_portfolio": False,
-            "final_equity": round(cash + (quantity * final_close), 2),
-            "realized_pnl": round(realized_pnl, 2),
-            "open_position_quantity": quantity,
-            "open_position_count": 1 if quantity > 0 else 0,
-            "trade_count": len(executed_trades),
-            "closed_trade_count": sum(1 for trade in executed_trades if trade["side"] == "SELL"),
-            "equity_curve": equity_curve,
-            "trades": executed_trades,
-            "skipped_orders": skipped_orders,
-            "final_cash": round(cash, 2),
-            "open_positions": (
-                [
-                    {
-                        "stock_code": stock.code,
-                        "stock_name": stock.name,
-                        "quantity": quantity,
-                        "entry_price": round(entry_price, 2),
-                        "market_price": round(final_close, 2),
-                        "market_value": round(quantity * final_close, 2),
-                        "entry_date": entry_date.isoformat() if entry_date else None,
-                    }
-                ]
-                if quantity > 0
-                else []
+        return run_next_open_single(
+            payload, stock, prices, start_index, self.settings,
+            lambda window, context: self.strategy_service.evaluate_strategy(
+                stock.code, payload.strategy_name, window, position_context=context,
             ),
-        }
+        )
 
     def _run_same_close_portfolio_backtest(
         self,
@@ -876,21 +751,7 @@ class BacktestService:
             cash_allocation_pct=payload.cash_allocation_pct,
         )
 
-    @staticmethod
-    def _build_skipped_buy(trade_date, stock_code, stock_name, price, cash, error) -> dict:
-        return {
-            "date": trade_date.isoformat(),
-            "stock_code": stock_code,
-            "stock_name": stock_name,
-            "side": "BUY",
-            "price": price,
-            "available_cash": round(cash, 2),
-            "reason_code": error.reason_code,
-            "reason": (
-                "可用資金不足以支付買入金額與手續費。"
-                if error.reason_code == "insufficient_cash" else str(error)
-            ),
-        }
+    _build_skipped_buy = staticmethod(build_skipped_order)
 
     @staticmethod
     def _build_position_context(position: OpenPositionState | None) -> dict | None:
@@ -902,32 +763,7 @@ class BacktestService:
             "entry_date": position.entry_date,
         }
 
-    @staticmethod
-    def _build_trade_entry(
-        trade_date: date,
-        side: str,
-        price: float,
-        quantity: int,
-        reason: str | None,
-        stock_code: str,
-        stock_name: str,
-        pnl: float | None = None,
-        return_value: float | None = None,
-    ) -> dict:
-        payload = {
-            "date": trade_date.isoformat(),
-            "side": side,
-            "price": round(price, 2),
-            "quantity": quantity,
-            "reason": reason,
-            "stock_code": stock_code,
-            "stock_name": stock_name,
-        }
-        if pnl is not None:
-            payload["pnl"] = round(pnl, 2)
-        if return_value is not None:
-            payload["return"] = round(return_value, 6)
-        return payload
+    _build_trade_entry = staticmethod(build_trade_entry)
 
     @staticmethod
     def _get_price_for_date(series: list, trade_date: date):

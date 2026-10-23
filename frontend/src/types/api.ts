@@ -126,6 +126,7 @@ export type HistoricalRange = {
 
 export type BacktestTrade = {
   date: string
+  signal_date?: string
   side: 'BUY' | 'SELL'
   price: number
   quantity: number
@@ -140,8 +141,8 @@ export type BacktestSkippedOrder = {
   date: string
   stock_code: string
   stock_name: string
-  side: 'BUY'
-  price: number
+  side: 'BUY' | 'SELL'
+  price: number | null
   available_cash: number
   reason_code: string
   reason: string
@@ -254,6 +255,8 @@ export type BacktestResult = {
     initial_cash: number
     final_equity: number
     final_cash?: number
+    execution_timing?: string
+    timeline_version?: number
     realized_pnl: number
     open_position_quantity: number
     open_position_count?: number
@@ -267,6 +270,7 @@ export type BacktestResult = {
     is_portfolio?: boolean
     equity_curve: Array<{
       date: string
+      phase?: 'initial' | 'close'
       equity: number
       signal?: string
       close?: number

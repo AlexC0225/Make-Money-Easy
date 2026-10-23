@@ -19,6 +19,7 @@ type BacktestEquityChartProps = {
 }
 
 type EquityChartRow = BacktestResult['result']['equity_curve'][number] & {
+  chart_date: string
   tradeSummary?: {
     buyCount: number
     sellCount: number
@@ -42,7 +43,7 @@ function EquityTooltip({ active, payload }: EquityTooltipProps) {
   const row = payload[0].payload
   return (
     <div className="chart-tooltip">
-      <strong>{row.date}</strong>
+      <strong>{row.chart_date}</strong>
       <p>總資產 {formatCurrency(row.equity)}</p>
       <p>現金 {formatCurrency(row.cash ?? 0)}</p>
       <p>持股市值 {formatCurrency(row.holdings_value ?? 0)}</p>
@@ -71,7 +72,8 @@ export function BacktestEquityChart({ equityCurve, trades }: BacktestEquityChart
   const points = equityCurve
     .map((item) => ({
       ...item,
-      tradeSummary: tradesByDate.get(item.date),
+      chart_date: item.phase === 'initial' ? `${item.date} 起始` : item.date,
+      tradeSummary: item.phase === 'initial' ? undefined : tradesByDate.get(item.date),
     }))
     .sort((left, right) => left.date.localeCompare(right.date))
 
@@ -89,8 +91,8 @@ export function BacktestEquityChart({ equityCurve, trades }: BacktestEquityChart
     <div className="backtest-chart-card">
       <div className="backtest-chart-head">
         <div>
-          <strong>投組權益曲線</strong>
-          <p>這裡會看見多股票投組在整段回測期間的總資產、現金部位與持股市值變化。</p>
+          <strong>資產與現金變化</strong>
+          <p>依回測當時記錄的日期呈現資產總額、現金部位與持股市值。</p>
         </div>
       </div>
 
@@ -118,7 +120,7 @@ export function BacktestEquityChart({ equityCurve, trades }: BacktestEquityChart
           <ComposedChart data={points} margin={{ top: 12, right: 16, bottom: 24, left: 0 }}>
             <CartesianGrid stroke="rgba(16, 46, 42, 0.08)" strokeDasharray="4 4" vertical={false} />
             <XAxis
-              dataKey="date"
+              dataKey="chart_date"
               minTickGap={36}
               tickFormatter={formatAxisDate}
               tick={{ fill: '#5b756f', fontSize: 12 }}
@@ -160,7 +162,7 @@ export function BacktestEquityChart({ equityCurve, trades }: BacktestEquityChart
               dot={false}
             />
             <Brush
-              dataKey="date"
+              dataKey="chart_date"
               height={28}
               stroke="#5f7b74"
               travellerWidth={10}
@@ -173,7 +175,7 @@ export function BacktestEquityChart({ equityCurve, trades }: BacktestEquityChart
 
       <p className="muted-text">
         {first.date} ~ {latest.date}，權益區間 {formatCurrency(minEquity)} 到 {formatCurrency(maxEquity)}，共
-        {formatNumber(points.length)} 個交易日。
+        {formatNumber(points.filter((point) => point.phase !== 'initial').length)} 個收盤估值。
       </p>
     </div>
   )

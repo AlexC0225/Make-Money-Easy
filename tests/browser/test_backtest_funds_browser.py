@@ -25,7 +25,7 @@ def test_member_sees_why_backtest_buy_was_skipped(client, browser_page):
 
     expect(page.get_by_text("這段回測區間內沒有產生實際交易。", exact=True)).to_be_visible()
     expect(page.get_by_text("可用資金不足以支付買入金額與手續費。", exact=True)).to_be_visible()
-    expect(page.get_by_role("heading", name="未成交買入訊號", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="未成交訊號", exact=True)).to_be_visible()
 
     page.reload()
     page.get_by_role("button", name="connors_rsi2_long / 2330 Stock 2330").click()

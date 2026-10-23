@@ -128,8 +128,9 @@ export function BacktestsPage() {
 
   const trades: BacktestTrade[] = highlightedResult ? [...highlightedResult.result.trades].reverse() : []
   const skippedOrders = highlightedResult?.result.skipped_orders
+  const executionTiming = highlightedResult?.result.execution_timing ?? highlightedStrategyMeta?.execution_timing
   const executionTimingLabel =
-    highlightedStrategyMeta?.execution_timing === 'next_market_open' ? '隔日開盤執行' : '當日收盤執行'
+    executionTiming === 'next_market_open' ? '隔日開盤執行' : '當日收盤執行'
   const targetSummary = highlightedResult ? summarizeTarget(highlightedResult) : ''
   const defaultPoolCodes = Array.from(
     new Set([
@@ -362,6 +363,13 @@ export function BacktestsPage() {
         </Panel>
       </div>
 
+      {highlightedResult && !highlightedResult.is_portfolio && highlightedResult.result.timeline_version === 2 ? (
+        <Panel title="回測權益曲線" subtitle="Backtest Equity">
+          <p className="muted-text">起始本金 → 每日開盤執行前一日訊號 → 收盤估值。成交只影響成交日以後的資產。</p>
+          <BacktestEquityChart equityCurve={highlightedResult.result.equity_curve} trades={highlightedResult.result.trades} />
+        </Panel>
+      ) : null}
+
       <Panel title={highlightedResult?.is_portfolio ? '投組權益曲線' : '回測價格圖'} subtitle="Backtest Chart">
         {highlightedResult ? (
           <div className="stack-form">
@@ -395,7 +403,8 @@ export function BacktestsPage() {
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th>日期</th>
+                      <th>訊號日</th>
+                      <th>成交日</th>
                       {highlightedResult.is_portfolio ? <th>股票</th> : null}
                       <th>方向</th>
                       <th>價格</th>
@@ -408,6 +417,7 @@ export function BacktestsPage() {
                   <tbody>
                     {trades.map((trade, index) => (
                       <tr key={`${trade.date}-${trade.side}-${trade.stock_code ?? 'single'}-${index}`}>
+                        <td>{trade.signal_date ?? '未記錄'}</td>
                         <td>{trade.date}</td>
                         {highlightedResult.is_portfolio ? (
                           <td>
@@ -438,25 +448,26 @@ export function BacktestsPage() {
         )}
         {highlightedResult ? (
           <div className="stack-form">
-            <h3>未成交買入訊號</h3>
+            <h3>未成交訊號</h3>
             {skippedOrders === undefined ? (
               <p className="muted-text">此舊版回測未記錄未成交原因，重新執行後可查看。</p>
             ) : skippedOrders.length === 0 ? (
-              <p className="muted-text">沒有因資金或下單條件不足而跳過的買入訊號。</p>
+              <p className="muted-text">沒有因資金、行情或下單條件不足而跳過的訊號。</p>
             ) : (
               <>
-                <p className="muted-text">以下 {skippedOrders.length} 筆買入未成交，也未扣除手續費。</p>
+                <p className="muted-text">以下 {skippedOrders.length} 筆訊號未成交，也未扣除手續費。</p>
                 <div className="table-wrap table-wrap--scroll-y">
                   <table className="data-table">
                     <thead>
-                      <tr><th>預計成交日</th><th>股票</th><th>買入價格</th><th>可用資金</th><th>未成交原因</th></tr>
+                      <tr><th>預計成交日</th><th>股票</th><th>方向</th><th>價格</th><th>可用資金</th><th>未成交原因</th></tr>
                     </thead>
                     <tbody>
                       {[...skippedOrders].reverse().map((order, index) => (
                         <tr key={`${order.date}-${order.stock_code}-${index}`}>
                           <td>{order.date}</td>
                           <td>{order.stock_code} {order.stock_name}</td>
-                          <td>{formatCurrency(order.price)}</td>
+                          <td>{order.side}</td>
+                          <td>{order.price === null ? '無有效價格' : formatCurrency(order.price)}</td>
                           <td>{formatCurrency(order.available_cash)}</td>
                           <td>{order.reason}</td>
                         </tr>
