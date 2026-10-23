@@ -293,3 +293,24 @@ def test_calendar_outage_keeps_signal_list_responsive_and_nonactionable(client, 
     assert recovered.status_code == 200
     assert all(row['data_readiness']['status'] == 'pending' and not row['actionable']
                for row in recovered.json())
+
+
+@pytest.mark.parametrize('old_signal,hour', [('HOLD', 0), ('BLOCKED', 18)])
+def test_rerun_replaces_legacy_local_midnight_signal_in_latest_list(client, market_clock, old_signal, hour):
+    from app.db.models.strategy import StrategyRun
+
+    _, end = seed_rsi_entry_history()
+    market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
+    with get_session_factory()() as session:
+        stock = session.query(Stock).filter_by(code='2330').one()
+        session.add(StrategyRun(stock_id=stock.id, strategy_name='connors_rsi2_long', signal=old_signal,
+                                signal_time=datetime.combine(end, datetime.min.time()).replace(hour=hour)))
+        session.commit()
+    created = client.post('/api/v1/strategies/run', json={
+        'user_id': workspace_user(client), 'code': '2330', 'strategy_name': 'connors_rsi2_long',
+    })
+    assert created.status_code == 200
+    latest = client.get('/api/v1/strategies/signals?latest_only=true&limit=1').json()
+    assert len(latest) == 1
+    assert latest[0]['id'] == created.json()['id']
+    assert latest[0]['actionable'] is True

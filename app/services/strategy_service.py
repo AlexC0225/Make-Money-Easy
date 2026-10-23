@@ -160,10 +160,7 @@ class StrategyService:
         latest_only: bool = False,
         industry: str | None = None,
     ) -> list[StrategySignalRead]:
-        statement = select(StrategyRun).join(Stock, StrategyRun.stock_id == Stock.id).options(selectinload(StrategyRun.stock)).order_by(
-            StrategyRun.signal_time.desc(),
-            StrategyRun.id.desc(),
-        )
+        statement = select(StrategyRun).join(Stock, StrategyRun.stock_id == Stock.id).options(selectinload(StrategyRun.stock))
         if strategy_name:
             statement = statement.where(StrategyRun.strategy_name == strategy_name)
         normalized_industry = industry.strip() if industry else None
@@ -174,6 +171,9 @@ class StrategyService:
             )
 
         rows = list(self.session.scalars(statement))
+        # Daily signals use midnight; blocked attempts use the check time. Within
+        # a Taiwan day, the newest attempt must replace either kind of record.
+        rows.sort(key=lambda row: (self._signal_time(row).date(), row.id), reverse=True)
         if latest_only:
             latest_rows: list[StrategyRun] = []
             seen_keys: set[tuple[str, int]] = set()
