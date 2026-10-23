@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api'
+import { fieldValidationMessage, isApiError } from '../api/client'
 import { Panel } from '../components/Panel'
 import { QueryStatus } from '../components/QueryStatus'
 import { useSession } from '../lib/session'
@@ -21,6 +22,17 @@ export function MembersPage() {
       void queryClient.invalidateQueries({ queryKey })
     },
   })
+  const fieldErrors: Record<string, string> = {}
+  if (isApiError(create.error) && create.error.status === 422 && Array.isArray(create.error.detail)) {
+    for (const item of create.error.detail) {
+      if (!Array.isArray(item.loc)) continue
+      const field = String(item.loc.at(-1))
+      fieldErrors[field] = field === 'username' && item.type === 'string_pattern_mismatch'
+        ? '帳號前後不可包含空白。' : fieldValidationMessage(item)
+    }
+  }
+  const createError = isApiError(create.error) && create.error.status === 409 && typeof create.error.detail === 'string'
+    ? create.error.detail : create.error?.message
   const update = useMutation({
     mutationFn: ({ id, enabled }: { id: number; enabled: boolean }) => api.setMemberEnabled(id, enabled),
     onSuccess: (member) => {
@@ -36,15 +48,21 @@ export function MembersPage() {
       <form className="stack-form" onSubmit={(event) => { event.preventDefault(); setNotice(''); create.mutate(form) }}>
         <label htmlFor="member-username">成員帳號</label>
         <input id="member-username" required minLength={3} maxLength={64} autoComplete="off" value={form.username}
-          onChange={(event) => setForm({ ...form, username: event.target.value })} />
+          aria-invalid={Boolean(fieldErrors.username)} aria-describedby={fieldErrors.username ? 'member-username-error' : undefined}
+          onChange={(event) => { create.reset(); setForm({ ...form, username: event.target.value }) }} />
+        {fieldErrors.username ? <p id="member-username-error" role="alert">{fieldErrors.username}</p> : null}
         <label htmlFor="member-email">電子郵件</label>
         <input id="member-email" type="email" required autoComplete="off" value={form.email}
-          onChange={(event) => setForm({ ...form, email: event.target.value })} />
+          aria-invalid={Boolean(fieldErrors.email)} aria-describedby={fieldErrors.email ? 'member-email-error' : undefined}
+          onChange={(event) => { create.reset(); setForm({ ...form, email: event.target.value }) }} />
+        {fieldErrors.email ? <p id="member-email-error" role="alert">{fieldErrors.email}</p> : null}
         <label htmlFor="member-password">初始密碼</label>
         <input id="member-password" type="password" required minLength={15} maxLength={128} autoComplete="new-password" value={form.password}
-          onChange={(event) => setForm({ ...form, password: event.target.value })} />
+          aria-invalid={Boolean(fieldErrors.password)} aria-describedby={fieldErrors.password ? 'member-password-error' : undefined}
+          onChange={(event) => { create.reset(); setForm({ ...form, password: event.target.value }) }} />
+        {fieldErrors.password ? <p id="member-password-error" role="alert">{fieldErrors.password}</p> : null}
         <p>密碼需 15 至 128 個字元，請使用獨立密碼。</p>
-        {create.error ? <p role="alert">{create.error.message}</p> : null}
+        {createError ? <p role="alert">{createError}</p> : null}
         <button className="primary-button" type="submit" disabled={create.isPending}>{create.isPending ? '新增中…' : '新增成員'}</button>
       </form>
     </Panel>

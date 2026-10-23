@@ -22,7 +22,7 @@ class UserService:
         self._validate_password(password)
         existing_workspace_user = self.user_repository.get_single_user()
         if existing_workspace_user is not None:
-            raise UserServiceError("Only one workspace user is supported.")
+            raise UserServiceError('Workspace already exists; add fixed members through member administration.')
 
         existing_user = self.user_repository.get_by_identity(payload.username, payload.email)
         if existing_user is not None:
