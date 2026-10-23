@@ -1,0 +1,572 @@
+{
+    "repository":  "AlexC0225/Make-Money-Easy",
+    "status":  "verified",
+    "checked_at":  "2026-10-23T03:09:23.7745182Z",
+    "issues":  [
+                   {
+                       "ticket":  1,
+                       "number":  1,
+                       "id":  5991148260,
+                       "title":  "[股票研究 01] 回測拒絕超出本金與費用的買入",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/1",
+                       "blockers":  [
+
+                                    ]
+                   },
+                   {
+                       "ticket":  2,
+                       "number":  2,
+                       "id":  5991148553,
+                       "title":  "[股票研究 02] 隔日開盤交易與淨值依正確日期呈現",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/2",
+                       "blockers":  [
+                                        1
+                                    ]
+                   },
+                   {
+                       "ticket":  3,
+                       "number":  3,
+                       "id":  5991148819,
+                       "title":  "[股票研究 03] 單股與投組共用明確的成交政策",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/3",
+                       "blockers":  [
+                                        2
+                                    ]
+                   },
+                   {
+                       "ticket":  4,
+                       "number":  4,
+                       "id":  5991149074,
+                       "title":  "[股票研究 04] 績效報告正確計入本金並揭露指標狀態",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/4",
+                       "blockers":  [
+                                        3
+                                    ]
+                   },
+                   {
+                       "ticket":  5,
+                       "number":  5,
+                       "id":  5991149337,
+                       "title":  "[股票研究 05] 收盤資料未就緒時阻止過期建議",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/5",
+                       "blockers":  [
+
+                                    ]
+                   },
+                   {
+                       "ticket":  6,
+                       "number":  6,
+                       "id":  5991149589,
+                       "title":  "[股票研究 06] 報價保留真實時間並拒用過期成交價",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/6",
+                       "blockers":  [
+
+                                    ]
+                   },
+                   {
+                       "ticket":  7,
+                       "number":  7,
+                       "id":  5991149904,
+                       "title":  "[股票研究 07] 模擬交易失敗不留下假成交",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/7",
+                       "blockers":  [
+                                        6
+                                    ]
+                   },
+                   {
+                       "ticket":  8,
+                       "number":  8,
+                       "id":  5991150237,
+                       "title":  "[股票研究 08] 持倉退出選股池後仍持續監控",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/8",
+                       "blockers":  [
+                                        5,
+                                        7
+                                    ]
+                   },
+                   {
+                       "ticket":  9,
+                       "number":  9,
+                       "id":  5991150517,
+                       "title":  "[股票研究 09] 策略設定完整編輯後才儲存",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/9",
+                       "blockers":  [
+
+                                    ]
+                   },
+                   {
+                       "ticket":  10,
+                       "number":  10,
+                       "id":  5991150744,
+                       "title":  "[股票研究 10] 資料讀取失敗不再顯示零資產",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/10",
+                       "blockers":  [
+
+                                    ]
+                   },
+                   {
+                       "ticket":  11,
+                       "number":  11,
+                       "id":  5991150996,
+                       "title":  "[股票研究 11] 既有工作區改用可驗證且可撤銷的登入",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/11",
+                       "blockers":  [
+
+                                    ]
+                   },
+                   {
+                       "ticket":  12,
+                       "number":  12,
+                       "id":  5991151307,
+                       "title":  "[股票研究 12] 每位成員的自選股與交易資料獨立",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/12",
+                       "blockers":  [
+                                        11
+                                    ]
+                   },
+                   {
+                       "ticket":  13,
+                       "number":  13,
+                       "id":  5991151561,
+                       "title":  "[股票研究 13] 個人回測與歷史研究紀錄隔離",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/13",
+                       "blockers":  [
+                                        11
+                                    ]
+                   },
+                   {
+                       "ticket":  14,
+                       "number":  14,
+                       "id":  5991151831,
+                       "title":  "[股票研究 14] 市場股票候選與個人持倉行動分流",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/14",
+                       "blockers":  [
+                                        5,
+                                        12
+                                    ]
+                   },
+                   {
+                       "ticket":  15,
+                       "number":  15,
+                       "id":  5991152142,
+                       "title":  "[股票研究 15] 管理固定成員並驗證共用部署邊界",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/15",
+                       "blockers":  [
+                                        13,
+                                        14
+                                    ]
+                   },
+                   {
+                       "ticket":  16,
+                       "number":  16,
+                       "id":  5991152389,
+                       "title":  "[股票研究 16] 回測保存完整快照並可重跑與查找",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/16",
+                       "blockers":  [
+                                        3,
+                                        13
+                                    ]
+                   },
+                   {
+                       "ticket":  17,
+                       "number":  17,
+                       "id":  5991152679,
+                       "title":  "[股票研究 17] 回測前揭露暖機與實際資料區間",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/17",
+                       "blockers":  [
+                                        5,
+                                        16
+                                    ]
+                   },
+                   {
+                       "ticket":  18,
+                       "number":  18,
+                       "id":  5991152970,
+                       "title":  "[股票研究 18] 回測改為可查詢進度的背景任務",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/18",
+                       "blockers":  [
+                                        16
+                                    ]
+                   },
+                   {
+                       "ticket":  19,
+                       "number":  19,
+                       "id":  5991153316,
+                       "title":  "[股票研究 19] 回測重試與程序重啟不產生重複結果",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/19",
+                       "blockers":  [
+                                        18
+                                    ]
+                   },
+                   {
+                       "ticket":  20,
+                       "number":  20,
+                       "id":  5991153588,
+                       "title":  "[股票研究 20] 同步與執行任務顯示真正的完成情況",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/20",
+                       "blockers":  [
+                                        5,
+                                        7,
+                                        18
+                                    ]
+                   },
+                   {
+                       "ticket":  21,
+                       "number":  21,
+                       "id":  5991153821,
+                       "title":  "[股票研究 21] 股票候選提供證據、範圍與資料時間",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/21",
+                       "blockers":  [
+                                        14,
+                                        16
+                                    ]
+                   },
+                   {
+                       "ticket":  22,
+                       "number":  22,
+                       "id":  5991154082,
+                       "title":  "[股票研究 22] 候選排序可解釋且可重現",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/22",
+                       "blockers":  [
+                                        21
+                                    ]
+                   },
+                   {
+                       "ticket":  23,
+                       "number":  23,
+                       "id":  5991154351,
+                       "title":  "[股票研究 23] 股票建議一鍵帶入相同條件的回測",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/23",
+                       "blockers":  [
+                                        17,
+                                        18,
+                                        21
+                                    ]
+                   },
+                   {
+                       "ticket":  24,
+                       "number":  24,
+                       "id":  5991154593,
+                       "title":  "[股票研究 24] 比較回測與相同條件的持有基準",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/24",
+                       "blockers":  [
+                                        4,
+                                        17
+                                    ]
+                   },
+                   {
+                       "ticket":  25,
+                       "number":  25,
+                       "id":  5991154840,
+                       "title":  "[股票研究 25] 重複與並行模擬執行不重複扣款",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/25",
+                       "blockers":  [
+                                        7,
+                                        12
+                                    ]
+                   },
+                   {
+                       "ticket":  26,
+                       "number":  26,
+                       "id":  5991155206,
+                       "title":  "[股票研究 26] 模擬執行採共用政策並依候選順序配置",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/26",
+                       "blockers":  [
+                                        8,
+                                        22,
+                                        25
+                                    ]
+                   },
+                   {
+                       "ticket":  27,
+                       "number":  27,
+                       "id":  5991155431,
+                       "title":  "[股票研究 27] 收盤與盤中研究分開且揭露能力限制",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/27",
+                       "blockers":  [
+                                        6,
+                                        21
+                                    ]
+                   },
+                   {
+                       "ticket":  28,
+                       "number":  28,
+                       "id":  5991155751,
+                       "title":  "[股票研究 28] 分鐘資料來源提供可檢查的能力報告",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/28",
+                       "blockers":  [
+                                        27
+                                    ]
+                   },
+                   {
+                       "ticket":  29,
+                       "number":  29,
+                       "id":  5991156060,
+                       "title":  "[股票研究 29] 保存分鐘行情並顯示覆蓋與缺口",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/29",
+                       "blockers":  [
+                                        20,
+                                        28
+                                    ]
+                   },
+                   {
+                       "ticket":  30,
+                       "number":  30,
+                       "id":  5991156312,
+                       "title":  "[股票研究 30] 以分鐘快照執行可重現的盤中回測",
+                       "url":  "https://github.com/AlexC0225/Make-Money-Easy/issues/30",
+                       "blockers":  [
+                                        17,
+                                        29
+                                    ]
+                   }
+               ],
+    "dependencies":  [
+                         {
+                             "ticket":  2,
+                             "blocked_by":  1,
+                             "issue_number":  2,
+                             "blocking_issue_number":  1
+                         },
+                         {
+                             "ticket":  3,
+                             "blocked_by":  2,
+                             "issue_number":  3,
+                             "blocking_issue_number":  2
+                         },
+                         {
+                             "ticket":  4,
+                             "blocked_by":  3,
+                             "issue_number":  4,
+                             "blocking_issue_number":  3
+                         },
+                         {
+                             "ticket":  7,
+                             "blocked_by":  6,
+                             "issue_number":  7,
+                             "blocking_issue_number":  6
+                         },
+                         {
+                             "ticket":  8,
+                             "blocked_by":  5,
+                             "issue_number":  8,
+                             "blocking_issue_number":  5
+                         },
+                         {
+                             "ticket":  8,
+                             "blocked_by":  7,
+                             "issue_number":  8,
+                             "blocking_issue_number":  7
+                         },
+                         {
+                             "ticket":  12,
+                             "blocked_by":  11,
+                             "issue_number":  12,
+                             "blocking_issue_number":  11
+                         },
+                         {
+                             "ticket":  13,
+                             "blocked_by":  11,
+                             "issue_number":  13,
+                             "blocking_issue_number":  11
+                         },
+                         {
+                             "ticket":  14,
+                             "blocked_by":  5,
+                             "issue_number":  14,
+                             "blocking_issue_number":  5
+                         },
+                         {
+                             "ticket":  14,
+                             "blocked_by":  12,
+                             "issue_number":  14,
+                             "blocking_issue_number":  12
+                         },
+                         {
+                             "ticket":  15,
+                             "blocked_by":  13,
+                             "issue_number":  15,
+                             "blocking_issue_number":  13
+                         },
+                         {
+                             "ticket":  15,
+                             "blocked_by":  14,
+                             "issue_number":  15,
+                             "blocking_issue_number":  14
+                         },
+                         {
+                             "ticket":  16,
+                             "blocked_by":  3,
+                             "issue_number":  16,
+                             "blocking_issue_number":  3
+                         },
+                         {
+                             "ticket":  16,
+                             "blocked_by":  13,
+                             "issue_number":  16,
+                             "blocking_issue_number":  13
+                         },
+                         {
+                             "ticket":  17,
+                             "blocked_by":  5,
+                             "issue_number":  17,
+                             "blocking_issue_number":  5
+                         },
+                         {
+                             "ticket":  17,
+                             "blocked_by":  16,
+                             "issue_number":  17,
+                             "blocking_issue_number":  16
+                         },
+                         {
+                             "ticket":  18,
+                             "blocked_by":  16,
+                             "issue_number":  18,
+                             "blocking_issue_number":  16
+                         },
+                         {
+                             "ticket":  19,
+                             "blocked_by":  18,
+                             "issue_number":  19,
+                             "blocking_issue_number":  18
+                         },
+                         {
+                             "ticket":  20,
+                             "blocked_by":  5,
+                             "issue_number":  20,
+                             "blocking_issue_number":  5
+                         },
+                         {
+                             "ticket":  20,
+                             "blocked_by":  7,
+                             "issue_number":  20,
+                             "blocking_issue_number":  7
+                         },
+                         {
+                             "ticket":  20,
+                             "blocked_by":  18,
+                             "issue_number":  20,
+                             "blocking_issue_number":  18
+                         },
+                         {
+                             "ticket":  21,
+                             "blocked_by":  14,
+                             "issue_number":  21,
+                             "blocking_issue_number":  14
+                         },
+                         {
+                             "ticket":  21,
+                             "blocked_by":  16,
+                             "issue_number":  21,
+                             "blocking_issue_number":  16
+                         },
+                         {
+                             "ticket":  22,
+                             "blocked_by":  21,
+                             "issue_number":  22,
+                             "blocking_issue_number":  21
+                         },
+                         {
+                             "ticket":  23,
+                             "blocked_by":  17,
+                             "issue_number":  23,
+                             "blocking_issue_number":  17
+                         },
+                         {
+                             "ticket":  23,
+                             "blocked_by":  18,
+                             "issue_number":  23,
+                             "blocking_issue_number":  18
+                         },
+                         {
+                             "ticket":  23,
+                             "blocked_by":  21,
+                             "issue_number":  23,
+                             "blocking_issue_number":  21
+                         },
+                         {
+                             "ticket":  24,
+                             "blocked_by":  4,
+                             "issue_number":  24,
+                             "blocking_issue_number":  4
+                         },
+                         {
+                             "ticket":  24,
+                             "blocked_by":  17,
+                             "issue_number":  24,
+                             "blocking_issue_number":  17
+                         },
+                         {
+                             "ticket":  25,
+                             "blocked_by":  7,
+                             "issue_number":  25,
+                             "blocking_issue_number":  7
+                         },
+                         {
+                             "ticket":  25,
+                             "blocked_by":  12,
+                             "issue_number":  25,
+                             "blocking_issue_number":  12
+                         },
+                         {
+                             "ticket":  26,
+                             "blocked_by":  8,
+                             "issue_number":  26,
+                             "blocking_issue_number":  8
+                         },
+                         {
+                             "ticket":  26,
+                             "blocked_by":  22,
+                             "issue_number":  26,
+                             "blocking_issue_number":  22
+                         },
+                         {
+                             "ticket":  26,
+                             "blocked_by":  25,
+                             "issue_number":  26,
+                             "blocking_issue_number":  25
+                         },
+                         {
+                             "ticket":  27,
+                             "blocked_by":  6,
+                             "issue_number":  27,
+                             "blocking_issue_number":  6
+                         },
+                         {
+                             "ticket":  27,
+                             "blocked_by":  21,
+                             "issue_number":  27,
+                             "blocking_issue_number":  21
+                         },
+                         {
+                             "ticket":  28,
+                             "blocked_by":  27,
+                             "issue_number":  28,
+                             "blocking_issue_number":  27
+                         },
+                         {
+                             "ticket":  29,
+                             "blocked_by":  20,
+                             "issue_number":  29,
+                             "blocking_issue_number":  20
+                         },
+                         {
+                             "ticket":  29,
+                             "blocked_by":  28,
+                             "issue_number":  29,
+                             "blocking_issue_number":  28
+                         },
+                         {
+                             "ticket":  30,
+                             "blocked_by":  17,
+                             "issue_number":  30,
+                             "blocking_issue_number":  17
+                         },
+                         {
+                             "ticket":  30,
+                             "blocked_by":  29,
+                             "issue_number":  30,
+                             "blocking_issue_number":  29
+                         }
+                     ]
+}
