@@ -117,16 +117,19 @@ def run_daily_backtest(
                     skipped_orders.append(build_skipped_order(current_date, code, stock.name, price, cash, exc))
                     continue
                 cost = calculate_buy_cost(price, quantity, settings.default_fee_rate)
+                fee = round(cost - price * quantity, 2)
                 cash -= cost
                 positions[code] = BacktestPosition(quantity, cost, price, current_date)
                 trades.append(build_trade_entry(
                     current_date, "BUY", price, quantity, signal.reason, code, stock.name,
                     signal_date=signal.trade_date,
                 ))
-                trades[-1].update(fee=calculate_fee(price * quantity, settings.default_fee_rate), tax=0.0)
+                trades[-1].update(fee=fee, tax=0.0)
             elif position:
                 amount = price * position.quantity
-                proceeds = amount - calculate_fee(amount, settings.default_fee_rate) - calculate_tax(amount, settings.default_tax_rate)
+                fee = calculate_fee(amount, settings.default_fee_rate)
+                tax = calculate_tax(amount, settings.default_tax_rate)
+                proceeds = amount - fee - tax
                 pnl = proceeds - position.entry_cost
                 cash += proceeds
                 realized_pnl += pnl
@@ -134,7 +137,7 @@ def run_daily_backtest(
                     current_date, "SELL", price, position.quantity, signal.reason, code, stock.name,
                     pnl=pnl, return_value=pnl / position.entry_cost, signal_date=signal.trade_date,
                 ))
-                trades[-1].update(fee=calculate_fee(amount, settings.default_fee_rate), tax=calculate_tax(amount, settings.default_tax_rate))
+                trades[-1].update(fee=fee, tax=tax)
                 del positions[code]
 
         pending = {}
