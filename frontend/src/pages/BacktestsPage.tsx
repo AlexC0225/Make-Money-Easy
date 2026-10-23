@@ -7,6 +7,7 @@ import { api } from '../api'
 import { isApiError } from '../api/client'
 import { BacktestExperimentDetails } from '../components/BacktestExperimentDetails'
 import { BacktestDataPreflight } from '../components/BacktestDataPreflight'
+import { BacktestJobDetails, BacktestJobs } from '../components/BacktestJobs'
 import { BacktestEquityChart } from '../components/BacktestEquityChart'
 import { BacktestPriceChart } from '../components/BacktestPriceChart'
 import { ExecutionPolicyDetails } from '../components/ExecutionPolicyDetails'
@@ -71,7 +72,15 @@ export function BacktestsPage() {
   const navigate = useNavigate()
   const { resultId } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
-  const selectedBacktestId = resultId && /^\d+$/.test(resultId) && Number(resultId) > 0 ? Number(resultId) : null
+  const selectedJobId = searchParams.get('job')
+  const selectedJobQuery = useQuery({
+    queryKey: ['backtest-job', activeUserId, selectedJobId],
+    queryFn: () => api.getBacktestJob(selectedJobId!), enabled: selectedJobId !== null,
+    refetchInterval: (query) => query.state.data?.status === 'succeeded' || query.state.data?.status === 'failed' ? false : 1000,
+    staleTime: 1000, retry: false,
+  })
+  const selectedBacktestId = resultId && /^\d+$/.test(resultId) && Number(resultId) > 0
+    ? Number(resultId) : selectedJobQuery.data?.result_id ?? null
   const beforeId = Number(searchParams.get('before_id')) || undefined
   const pageSize = 12
 
@@ -100,19 +109,19 @@ export function BacktestsPage() {
 
   const runBacktestMutation = useMutation({
     mutationFn: (payload: BacktestRunPayload) =>
-      api.runBacktest({
+      api.submitBacktestJob({
         ...payload,
         user_id: activeUserId ?? undefined,
       }),
-    onSuccess: async (result) => {
-      setBacktestStrategy(result.strategy_name)
-      navigate(`/backtests/${result.id}`)
-      await queryClient.invalidateQueries({ queryKey: ['backtests', activeUserId] })
+    onSuccess: async (job) => {
+      setBacktestStrategy(job.request.strategy_name)
+      navigate(`/backtests?job=${job.id}`)
+      await queryClient.invalidateQueries({ queryKey: ['backtest-jobs', activeUserId] })
     },
   })
 
   const backtestsQuery = useQuery({
-    queryKey: ['backtests', activeUserId, beforeId],
+    queryKey: ['backtests', activeUserId, beforeId, selectedJobQuery.data?.result_id],
     queryFn: () => api.listBacktests(pageSize + 1, beforeId),
     staleTime: 60_000,
     retry: false,
@@ -328,7 +337,7 @@ export function BacktestsPage() {
                 onClick={() => runBacktestMutation.mutate({ ...form, strategy_name: selectedStrategyName })}
                 disabled={runBacktestMutation.isPending || preflightMutation.isPending || !preflightReport?.can_run}
               >
-                {runBacktestMutation.isPending ? '回測中...' : '開始回測'}
+                {runBacktestMutation.isPending ? '提交中…' : '開始回測'}
               </button>
             </div>
 
@@ -337,11 +346,13 @@ export function BacktestsPage() {
             {preflightMutation.data && !preflightMatchesForm ? <p>條件已變更，請重新檢查回測資料。</p> : null}
             {preflightReport ? <BacktestDataPreflight report={preflightReport} /> : <p>先檢查暖機、有效區間與缺漏，再開始回測。</p>}
             {runBacktestMutation.error ? <p className="error-text">{runBacktestMutation.error.message}</p> : null}
-            {runBacktestMutation.data ? <p className="success-text">回測完成，已更新右側結果卡片。</p> : null}
+            {runBacktestMutation.data ? <p className="success-text">任務已提交，可由任務清單追蹤。</p> : null}
           </div>
         </Panel>
 
         <Panel title="回測摘要" subtitle="Backtest Snapshot">
+          {selectedJobId ? <QueryStatus query={selectedJobQuery} label="回測任務詳情" /> : null}
+          {selectedJobQuery.data ? <BacktestJobDetails job={selectedJobQuery.data} /> : null}
           {selectedBacktestId !== null ? <QueryStatus query={selectedResultQuery} label="回測詳情" /> : null}
           {resultId && selectedBacktestId === null ? <p role="alert">回測識別格式不正確。</p> : null}
           {highlightedResult ? (
@@ -369,6 +380,8 @@ export function BacktestsPage() {
           )}
         </Panel>
       </div>
+
+      <BacktestJobs ownerId={activeUserId} />
 
       {highlightedResult && !highlightedResult.is_portfolio && highlightedResult.result.timeline_version === 2 ? (
         <Panel title="回測權益曲線" subtitle="Backtest Equity">

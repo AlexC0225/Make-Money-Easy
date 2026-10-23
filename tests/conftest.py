@@ -70,6 +70,7 @@ def database_url(tmp_path, request):
 def raw_client(database_url, monkeypatch) -> Iterator[TestClient]:
     monkeypatch.setenv("MME_DATABASE_URL", database_url)
     monkeypatch.setenv("MME_SCHEDULER_ENABLED", "false")
+    monkeypatch.setenv("MME_BACKTEST_WORKER_ENABLED", "false")
     monkeypatch.setenv("MME_SESSION_COOKIE_SECURE", "false")
 
     get_settings.cache_clear()

@@ -330,6 +330,18 @@ export type BacktestPerformance = {
   notes: string[]
 }
 
+export type BacktestJob = {
+  id: string
+  status: 'queued' | 'running' | 'succeeded' | 'failed'
+  request: { strategy_name: string; codes: string[]; start_date: string; end_date: string }
+  result_id: number | null
+  error_code: string | null
+  error_message: string | null
+  created_at: string
+  started_at: string | null
+  finished_at: string | null
+}
+
 export type BacktestDataPreflight = {
   can_run: boolean
   strategy_name: string

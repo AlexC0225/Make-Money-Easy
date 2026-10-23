@@ -45,6 +45,7 @@ REVISIONS = (
     ("0016_backtest_experiments", "backtest_results", (
         ("experiment_json", "JSON"), ("source_result_id", "INTEGER REFERENCES backtest_results(id)"),
     )),
+    ("0017_backtest_jobs", "backtest_jobs", ()),
 )
 
 

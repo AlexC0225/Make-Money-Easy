@@ -1,4 +1,4 @@
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
@@ -9,6 +9,7 @@ from app.api.router import api_router
 from app.config import get_settings
 from app.db.session import create_db_and_tables
 from app.jobs.scheduler import build_scheduler
+from app.jobs.backtests import running_worker
 
 
 @asynccontextmanager
@@ -30,7 +31,8 @@ async def lifespan(_: FastAPI):
         scheduler.start()
 
     try:
-        yield
+        with running_worker() if settings.backtest_worker_enabled else nullcontext():
+            yield
     finally:
         if scheduler is not None:
             scheduler.shutdown(wait=False)

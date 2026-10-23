@@ -105,7 +105,8 @@ def replay_unavailable_reason(snapshot, strategies, settings) -> str | None:
     try:
         if snapshot['schema_version'] != 1:
             return '此實驗快照版本目前不可用，無法原樣重跑。'
-        if snapshot['engine'] != engine_manifest():
+        if (snapshot['engine'] != engine_manifest()
+                or snapshot['engine_version'] != 'daily-v1-' + content_version(snapshot['engine'])):
             return '原回測引擎版本目前不可用；不會以目前版本替代重跑。'
         request = snapshot['request']
         required = {'portfolio_mode', 'codes', 'strategy_name', 'start_date', 'end_date', 'initial_cash',

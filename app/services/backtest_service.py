@@ -92,6 +92,15 @@ class BacktestService:
     def preflight(self, payload: BacktestSpec) -> dict:
         return self._prepare_backtest(payload)[3]
 
+    def prepare_experiment(self, payload: BacktestSpec) -> dict:
+        strategy, stocks, prices, report, indices = self._prepare_backtest(payload)
+        if not report['can_run']:
+            raise BacktestServiceError('；'.join(f"{row['code']}：{'；'.join(row['reasons'])}"
+                                               for row in report['stocks'] if row['status'] == 'unavailable'))
+        snapshot = capture_experiment(payload, strategy, self.settings, stocks, prices, indices)
+        snapshot['data_preflight'] = report
+        return snapshot
+
     def _prepare_backtest(self, payload):
         payload.codes = self._resolve_backtest_codes(payload.codes, user_id=payload.user_id)
         try:
@@ -129,11 +138,12 @@ class BacktestService:
         ))
         if source is None:
             raise BacktestServiceError('找不到要求的回測。')
-        unavailable = replay_unavailable_reason(source.experiment_json, self.strategy_service.strategies, self.settings)
+        return self.execute_experiment(deepcopy(source.experiment_json), owner_id=owner_id, source_result_id=result_id)
+
+    def execute_experiment(self, snapshot: dict, *, owner_id: int, source_result_id: int | None = None) -> BacktestResultRead:
+        unavailable = replay_unavailable_reason(snapshot, self.strategy_service.strategies, self.settings)
         if unavailable:
             raise BacktestReplayUnavailable(unavailable)
-        snapshot = deepcopy(source.experiment_json)
-        stock_id = source.stock_id
         request = snapshot['request']
         spec = BacktestSpec(**{**request, 'user_id': owner_id,
                               'start_date': date.fromisoformat(request['start_date']),
@@ -149,8 +159,12 @@ class BacktestService:
         if snapshot.get('data_preflight'):
             self._record_effective_ranges(result, snapshot['data_preflight'])
         self.session.rollback()
-        row = self._persist_backtest_result(spec, self.session.get(Stock, stock_id), result,
-                                           snapshot=snapshot, source_result_id=result_id)
+        stock = (self._get_or_create_portfolio_stock() if result['is_portfolio']
+                 else self.stock_repository.get_by_code(spec.codes[0]))
+        if stock is None:
+            raise BacktestServiceError('保存結果時找不到股票。')
+        row = self._persist_backtest_result(spec, stock, result,
+                                           snapshot=snapshot, source_result_id=source_result_id)
         return self._serialize_backtest_result(row)
 
     def get_backtest_result(self, result_id: int, *, owner_id: int) -> BacktestResultRead:

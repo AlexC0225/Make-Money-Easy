@@ -5,6 +5,7 @@ import type {
   AutomationConfigUpdatePayload,
   AutomationRunResult,
   BacktestResult,
+  BacktestJob,
   BacktestRunPayload,
   BacktestSnapshot,
   BacktestDataPreflight,
@@ -37,6 +38,9 @@ import type {
 } from '../types/api'
 
 export const api = {
+  submitBacktestJob: (payload: BacktestRunPayload) => request<BacktestJob>('/backtest-jobs', { method: 'POST', body: JSON.stringify(payload) }),
+  listBacktestJobs: () => request<BacktestJob[]>('/backtest-jobs'),
+  getBacktestJob: (id: string) => request<BacktestJob>(`/backtest-jobs/${encodeURIComponent(id)}`),
   preflightBacktest: (payload: BacktestRunPayload) => request<BacktestDataPreflight>('/backtests/preflight', {
     method: 'POST', body: JSON.stringify(payload),
   }),

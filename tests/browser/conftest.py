@@ -29,7 +29,14 @@ def stop_server(server, thread):
 
 
 @pytest.fixture
-def browser_page(client, tmp_path, monkeypatch):
+def browser_backtest_worker(client):
+    from app.jobs.backtests import running_worker
+    with running_worker():
+        yield
+
+
+@pytest.fixture
+def browser_page(client, tmp_path, monkeypatch, browser_backtest_worker):
     if os.environ.get("MME_RUN_BROWSER_TESTS") != "1":
         pytest.skip("Set MME_RUN_BROWSER_TESTS=1 to run the real browser/API flow.")
     from playwright.sync_api import sync_playwright

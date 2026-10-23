@@ -34,3 +34,5 @@ API 與排程啟動都透過 `create_db_and_tables` 執行有版本的增量升�
 第 15 票沒有新增 schema；沿用角色、會話、啟用狀態與設定版本。另完成 PostgreSQL 17.11 `pg_dump`／`pg_restore` 合成資料副本演練，在副本重建舊角色、登入啟用、回測所有權及訊號脈絡結構後升級，核對帳本與研究隔離、多成員管理及重複升級；來源資料不變。此證據不取代正式資料的部署前備份驗收，步驟與環境見 [成員管理與共用部署](member-administration.md)。
 
 `0016_backtest_experiments` 新增 nullable 的完整實驗 JSON 與來源結果外鍵。既有結果維持 null，不以現行條件回填。SQLite／PostgreSQL 舊結構重複升級已透過 API 驗證原結果不變、無快照不能重跑；語意與限制見 [回測實驗](backtest-experiments.md)。
+
+`0017_backtest_jobs` 建立回測任務表，保存擁有者、完整實驗快照、排隊／執行／成功／失敗狀態、時間與結果外鍵。既有回測不補造任務。單次執行與中斷處理見 [回測背景任務](backtest-jobs.md)。
