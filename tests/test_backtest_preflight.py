@@ -184,3 +184,26 @@ def test_preflight_rechecks_changed_market_data_and_rejects_another_members_cont
     report = client.post('/api/v1/backtests/preflight', json=payload).json()
     assert report['stocks'][0]['available_history'] == 199
     assert report['stocks'][0]['reason_codes'] == ['insufficient_history']
+
+
+@pytest.mark.parametrize('values,missing_fields,nontradable', [
+    ({'volume': None, 'turnover': None}, ['volume', 'turnover'], False),
+    ({'volume': 0, 'turnover': 0}, [], True),
+    ({'trading_status': 'suspended'}, [], True),
+])
+def test_preflight_discloses_missing_liquidity_separately_from_known_nontradable_sessions(client, market_clock, values, missing_fields, nontradable):
+    seed_rsi_entry_history()
+    with get_session_factory()() as db:
+        db.execute(update(DailyPrice).where(DailyPrice.trade_date == date(2025, 10, 9)).values(**values))
+        db.commit()
+    payload = request_payload(start='2025-10-08', codes='2330')
+    report = client.post('/api/v1/backtests/preflight', json=payload).json()
+    stock = report['stocks'][0]
+    assert report['can_run'] is True
+    assert stock['status'] == 'limited'
+    assert stock['liquidity_gaps'] == ([{'date': '2025-10-09', 'fields': missing_fields}] if missing_fields else [])
+    assert stock['nontradable_dates'] == (['2025-10-09'] if nontradable else [])
+    created = client.post('/api/v1/backtests/run', json=payload)
+    assert created.status_code == 201, created.text
+    assert created.json()['experiment']['data_preflight'] == report
+    assert created.json()['result']['trades'] == []

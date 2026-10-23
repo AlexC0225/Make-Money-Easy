@@ -26,14 +26,8 @@ def _normalize_codes(raw_value: str) -> list[str]:
     return normalized
 
 
-@router.post("/run", response_model=BacktestResultRead, status_code=status.HTTP_201_CREATED)
-def run_backtest(
-    payload: BacktestRunRequest,
-    db: Session = Depends(get_db_session),
-    member: User = Depends(require_member),
-) -> BacktestResultRead:
-    service = BacktestService(db)
-    spec = BacktestSpec(
+def _backtest_spec(payload: BacktestRunRequest, member: User) -> BacktestSpec:
+    return BacktestSpec(
         portfolio_mode=payload.portfolio_mode,
         user_id=owned_user_id(member, payload.user_id),
         codes=_normalize_codes(payload.code),
@@ -46,6 +40,16 @@ def run_backtest(
         cash_allocation_pct=payload.cash_allocation_pct,
         max_open_positions=payload.max_open_positions,
     )
+
+
+@router.post("/run", response_model=BacktestResultRead, status_code=status.HTTP_201_CREATED)
+def run_backtest(
+    payload: BacktestRunRequest,
+    db: Session = Depends(get_db_session),
+    member: User = Depends(require_member),
+) -> BacktestResultRead:
+    service = BacktestService(db)
+    spec = _backtest_spec(payload, member)
 
     for attempt in range(LOCK_RETRY_ATTEMPTS):
         try:
@@ -87,8 +91,7 @@ def get_backtest_result(
 
 @router.post('/preflight')
 def preflight_backtest(payload: BacktestRunRequest, db: Session = Depends(get_db_session), member: User = Depends(require_member)):
-    spec = BacktestSpec(**payload.model_dump(exclude={'code', 'user_id'}),
-                        user_id=owned_user_id(member, payload.user_id), codes=_normalize_codes(payload.code))
+    spec = _backtest_spec(payload, member)
     try:
         return BacktestService(db).preflight(spec)
     except BacktestServiceError as exc:

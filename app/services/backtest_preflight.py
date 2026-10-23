@@ -41,7 +41,8 @@ def assess_backtest_data(spec, strategy, stocks, prices):
                    data_start=series[0].trade_date.isoformat() if series else None,
                    data_end=series[-1].trade_date.isoformat() if series else None,
                    effective_start=None, effective_end=None, status='ready', reason_codes=[], reasons=[],
-                   missing_dates=[], invalid_price_dates=[], unconfirmed_dates=[], excluded_unfinished_dates=[bar.trade_date.isoformat() for bar in prices.get(code, [])
+                   missing_dates=[], invalid_price_dates=[], unconfirmed_dates=[], liquidity_gaps=[], nontradable_dates=[],
+                   excluded_unfinished_dates=[bar.trade_date.isoformat() for bar in prices.get(code, [])
                                                                 if completed_through and not eligible(bar)])
         requested_index = next((index for index, bar in enumerate(series) if bar.trade_date >= spec.start_date), None)
         if code not in stocks:
@@ -94,6 +95,23 @@ def assess_backtest_data(spec, strategy, stocks, prices):
                     row['status'] = 'limited'
                 row['reason_codes'].append('unconfirmed_history')
                 row['reasons'].append('部分歷史日線缺少有效的收盤後來源確認，僅作有此限制的歷史研究；不代表可執行建議已就緒。')
+            for bar in series:
+                missing_fields = [field for field in ('volume', 'turnover')
+                                  if (value := getattr(bar, field)) is None or not isfinite(value) or value < 0]
+                if missing_fields:
+                    row['liquidity_gaps'].append({'date': bar.trade_date.isoformat(), 'fields': missing_fields})
+                if bar.volume == 0 or bar.trading_status not in (None, 'tradable'):
+                    row['nontradable_dates'].append(bar.trade_date.isoformat())
+            if row['liquidity_gaps']:
+                if row['status'] != 'unavailable':
+                    row['status'] = 'limited'
+                row['reason_codes'].append('liquidity_gaps')
+                row['reasons'].append('成交量或成交額缺漏／無效，可能影響流動性訊號；缺量時依成交政策拒單，不能視為完整資料研究。')
+            if row['nontradable_dates']:
+                if row['status'] != 'unavailable':
+                    row['status'] = 'limited'
+                row['reason_codes'].append('nontradable_sessions')
+                row['reasons'].append('包含零量或已知不可交易日期；保留資料並依成交政策拒單，不將它們當成缺值補齊。')
         rows.append(row)
     usable = [row for row in rows if row['effective_start']]
     report = dict(can_run=bool(rows) and all(row['status'] != 'unavailable' for row in rows),

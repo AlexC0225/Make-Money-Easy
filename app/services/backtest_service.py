@@ -173,20 +173,6 @@ class BacktestService:
         rows = list(self.session.scalars(statement))
         return [self._serialize_backtest_result(row) for row in rows]
 
-    def _run_daily_backtest(self, payload, stocks_by_code, prices_by_code) -> dict:
-        strategy = self.strategy_service.get_strategy(payload.strategy_name)
-        start_indices = {
-            code: self._find_simulation_start_index(
-                prices, payload.start_date, code, strategy.minimum_required_history,
-            ) for code, prices in prices_by_code.items()
-        }
-        return run_daily_backtest(
-            payload, stocks_by_code, prices_by_code, start_indices, self.settings,
-            lambda code, window, context: self.strategy_service.evaluate_strategy(
-                code, payload.strategy_name, window, position_context=context,
-            ),
-        )
-
     def _persist_backtest_result(self, payload: BacktestSpec, stock: Stock, result_payload: dict, *,
                                 snapshot: dict | None = None, source_result_id: int | None = None) -> BacktestResult:
         result_payload['performance'] = build_performance_report(result_payload)
@@ -264,51 +250,6 @@ class BacktestService:
             result=row.result_json,
             created_at=row.created_at,
         )
-
-    def _load_backtest_universe(
-        self,
-        codes: list[str],
-        start_date: date,
-        end_date: date,
-        minimum_required_history: int,
-    ) -> tuple[dict[str, Stock], dict[str, list]]:
-        stocks_by_code: dict[str, Stock] = {}
-        prices_by_code: dict[str, list] = {}
-
-        for code in codes:
-            stock = self.stock_repository.get_by_code(code)
-            if stock is None:
-                raise BacktestServiceError(f"Stock not found: {code}. Please sync the stock first.")
-
-            prices = self.stock_repository.get_daily_prices(stock.id, end_date=end_date)
-            if len(prices) < minimum_required_history:
-                raise BacktestServiceError(
-                    f"Backtest requires at least {minimum_required_history} trading days of history for {code}."
-                )
-            self._find_simulation_start_index(
-                prices=prices,
-                start_date=start_date,
-                code=code,
-                minimum_required_history=minimum_required_history,
-            )
-
-            stocks_by_code[code] = stock
-            prices_by_code[code] = prices
-
-        return stocks_by_code, prices_by_code
-
-    @staticmethod
-    def _find_simulation_start_index(
-        prices: list,
-        start_date: date,
-        code: str,
-        minimum_required_history: int,
-    ) -> int:
-        for index, item in enumerate(prices):
-            if item.trade_date < start_date:
-                continue
-            return max(index, minimum_required_history - 1)
-        raise BacktestServiceError(f"No historical prices found in the selected date range for {code}.")
 
     def _resolve_backtest_codes(self, codes: list[str], user_id: int | None = None) -> list[str]:
         normalized = [code.strip().upper() for code in codes if code.strip()]

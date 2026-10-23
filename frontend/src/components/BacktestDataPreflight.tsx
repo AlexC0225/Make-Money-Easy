@@ -18,6 +18,8 @@ export function BacktestDataPreflight({ report, historical = false }: { report: 
         <p>缺少交易日：{stock.missing_dates.join('、') || '未發現'}</p>
         <p>價位缺損日期：{stock.invalid_price_dates.join('、') || '未發現'}</p>
         <p>歷史來源確認不足：{stock.unconfirmed_dates.join('、') || '無'}</p>
+        <p>量額缺漏：{stock.liquidity_gaps.map((gap) => `${gap.date}（${gap.fields.map((field) => field === 'volume' ? '成交量' : '成交額').join('、')}）`).join('；') || '無'}</p>
+        <p>零量或不可交易日期：{stock.nontradable_dates.join('、') || '無'}</p>
         <p>尚未完成或確認而排除：{stock.excluded_unfinished_dates.join('、') || '無'}</p>
       </details>
     </div>)}
