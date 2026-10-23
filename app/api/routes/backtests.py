@@ -85,6 +85,16 @@ def get_backtest_result(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
+@router.post('/preflight')
+def preflight_backtest(payload: BacktestRunRequest, db: Session = Depends(get_db_session), member: User = Depends(require_member)):
+    spec = BacktestSpec(**payload.model_dump(exclude={'code', 'user_id'}),
+                        user_id=owned_user_id(member, payload.user_id), codes=_normalize_codes(payload.code))
+    try:
+        return BacktestService(db).preflight(spec)
+    except BacktestServiceError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @router.get('/{result_id}/snapshot')
 def get_backtest_snapshot(result_id: int, db: Session = Depends(get_db_session), member: User = Depends(require_member)):
     try:

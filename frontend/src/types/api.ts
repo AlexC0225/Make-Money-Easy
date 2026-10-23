@@ -330,7 +330,27 @@ export type BacktestPerformance = {
   notes: string[]
 }
 
+export type BacktestDataPreflight = {
+  can_run: boolean
+  strategy_name: string
+  strategy_version: string
+  requested_start: string
+  requested_end: string
+  effective_start: string | null
+  effective_end: string | null
+  completed_through: string | null
+  universe_notice: string
+  stocks: Array<{
+    code: string; name: string | null; status: 'ready' | 'limited' | 'unavailable'
+    required_history: number; available_history: number; warmup_rows_before_start: number
+    data_start: string | null; data_end: string | null; effective_start: string | null; effective_end: string | null
+    reason_codes: string[]; reasons: string[]; missing_dates: string[]; invalid_price_dates: string[]
+    excluded_unfinished_dates: string[]; unconfirmed_dates: string[]
+  }>
+}
+
 export type BacktestExperiment = {
+  data_preflight?: BacktestDataPreflight
   schema_version: number
   request: Omit<BacktestRunPayload, 'code' | 'user_id'> & { codes: string[] }
   strategy: { name: string; title: string; description: string; version: string; analysis_context: string; parameters: Record<string, string | number | boolean> }

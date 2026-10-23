@@ -15,6 +15,7 @@ def test_member_sees_signal_and_fill_dates_with_complete_equity_curve(client, br
     page.get_by_label("開始日期").fill(start.isoformat())
     page.get_by_label("結束日期").fill(end.isoformat())
     page.get_by_label("初始資金").fill("200000")
+    page.get_by_role('button', name='檢查回測資料', exact=True).click()
     page.get_by_role("button", name="開始回測", exact=True).click()
 
     expect(page.get_by_role("heading", name="回測權益曲線", exact=True)).to_be_visible()

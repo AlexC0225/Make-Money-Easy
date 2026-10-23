@@ -6,6 +6,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
 import { isApiError } from '../api/client'
 import { BacktestExperimentDetails } from '../components/BacktestExperimentDetails'
+import { BacktestDataPreflight } from '../components/BacktestDataPreflight'
 import { BacktestEquityChart } from '../components/BacktestEquityChart'
 import { BacktestPriceChart } from '../components/BacktestPriceChart'
 import { ExecutionPolicyDetails } from '../components/ExecutionPolicyDetails'
@@ -89,6 +90,13 @@ export function BacktestsPage() {
   const selectedStrategyName = strategyCatalogQuery.data?.some((strategy) => strategy.name === form.strategy_name)
     ? form.strategy_name
     : strategyCatalogQuery.data?.[0]?.name ?? form.strategy_name
+
+  const preflightPayload = { ...form, strategy_name: selectedStrategyName, user_id: activeUserId ?? undefined }
+  const preflightMutation = useMutation({ mutationFn: api.preflightBacktest })
+  const preflightMatchesForm = JSON.stringify(preflightMutation.variables) === JSON.stringify(preflightPayload)
+  const preflightReport = preflightMatchesForm ? preflightMutation.data : undefined
+  const preflightError = isApiError(preflightMutation.error) && typeof preflightMutation.error.detail === 'string'
+    ? preflightMutation.error.detail : preflightMutation.error?.message
 
   const runBacktestMutation = useMutation({
     mutationFn: (payload: BacktestRunPayload) =>
@@ -309,17 +317,25 @@ export function BacktestsPage() {
                   onChange={(event) => setForm((current) => ({ ...current, portfolio_mode: event.target.checked }))} />
                 以投組模式回測
               </label>
+              <button className="secondary-button" type="button"
+                onClick={() => preflightMutation.mutate(preflightPayload)}
+                disabled={preflightMutation.isPending || runBacktestMutation.isPending}>
+                {preflightMutation.isPending ? '檢查資料中…' : '檢查回測資料'}
+              </button>
               <button
                 className="primary-button"
                 type="button"
                 onClick={() => runBacktestMutation.mutate({ ...form, strategy_name: selectedStrategyName })}
-                disabled={runBacktestMutation.isPending}
+                disabled={runBacktestMutation.isPending || preflightMutation.isPending || !preflightReport?.can_run}
               >
                 {runBacktestMutation.isPending ? '回測中...' : '開始回測'}
               </button>
             </div>
 
             {defaultTargetsQuery.error ? <p className="error-text">{defaultTargetsQuery.error.message}</p> : null}
+            {preflightMatchesForm && preflightError ? <p role="alert">{preflightError}</p> : null}
+            {preflightMutation.data && !preflightMatchesForm ? <p>條件已變更，請重新檢查回測資料。</p> : null}
+            {preflightReport ? <BacktestDataPreflight report={preflightReport} /> : <p>先檢查暖機、有效區間與缺漏，再開始回測。</p>}
             {runBacktestMutation.error ? <p className="error-text">{runBacktestMutation.error.message}</p> : null}
             {runBacktestMutation.data ? <p className="success-text">回測完成，已更新右側結果卡片。</p> : null}
           </div>
@@ -335,7 +351,7 @@ export function BacktestsPage() {
                   {highlightedResult.strategy_name} / {targetSummary}
                 </strong>
                 <p>
-                  區間：{highlightedResult.start_date} ~ {highlightedResult.end_date}
+                  要求區間：{highlightedResult.start_date} ~ {highlightedResult.end_date}
                 </p>
                 {highlightedResult.is_portfolio ? <p>股票池：{highlightedResult.portfolio_codes.join(', ')}</p> : null}
                 <p>最多持倉：{highlightedResult.result.max_open_positions ?? '未記錄'}</p>

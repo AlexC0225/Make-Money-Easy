@@ -13,6 +13,7 @@ from app.schemas.strategy import BacktestResultRead
 from app.services.market_data_service import MarketDataService
 from app.services.daily_backtest_engine import run_daily_backtest
 from app.services.backtest_performance import build_performance_report
+from app.services.backtest_preflight import assess_backtest_data
 from app.services.backtest_experiment import capture_experiment, experiment_summary, restore_market, replay_unavailable_reason
 from app.services.strategy_service import StrategyService, StrategyServiceError
 from app.services.twstock_client import TwStockClient
@@ -53,27 +54,24 @@ class BacktestService:
         self.strategy_service = StrategyService(session)
 
     def run_backtest(self, payload: BacktestSpec) -> BacktestResultRead:
-        codes = self._resolve_backtest_codes(payload.codes, user_id=payload.user_id)
-        payload.codes = codes
-
-        strategy = self.strategy_service.get_strategy(payload.strategy_name)
-        stocks_by_code, prices_by_code = self._load_backtest_universe(
-            codes=codes,
-            start_date=payload.start_date,
-            end_date=payload.end_date,
-            minimum_required_history=strategy.minimum_required_history,
-        )
+        strategy, stocks_by_code, prices_by_code, report, start_indices = self._prepare_backtest(payload)
+        if not report['can_run']:
+            raise BacktestServiceError('；'.join(f"{row['code']}：{'；'.join(row['reasons'])}" for row in report['stocks'] if row['status'] == 'unavailable'))
 
         try:
-            result_payload = self._run_daily_backtest(payload, stocks_by_code, prices_by_code)
-            result_stock_id = None if result_payload["is_portfolio"] else stocks_by_code[codes[0]].id
+            result_payload = run_daily_backtest(
+                payload, stocks_by_code, prices_by_code, start_indices, self.settings,
+                lambda code, window, context: self.strategy_service.evaluate_strategy(
+                    code, payload.strategy_name, window, position_context=context,
+                ),
+            )
+            result_stock_id = None if result_payload["is_portfolio"] else stocks_by_code[payload.codes[0]].id
         except StrategyServiceError as exc:
             raise BacktestServiceError(str(exc)) from exc
 
-        snapshot = capture_experiment(payload, strategy, self.settings, stocks_by_code, prices_by_code, {
-            code: self._find_simulation_start_index(series, payload.start_date, code, strategy.minimum_required_history)
-            for code, series in prices_by_code.items()
-        })
+        snapshot = capture_experiment(payload, strategy, self.settings, stocks_by_code, prices_by_code, start_indices)
+        snapshot['data_preflight'] = report
+        self._record_effective_ranges(result_payload, report)
         result_payload.update(engine_version=snapshot['engine_version'], data_version=snapshot['data_version'])
 
         # SQLite can fail to upgrade a long-lived read transaction into a writer
@@ -90,6 +88,30 @@ class BacktestService:
 
         db_row = self._persist_backtest_result(payload, result_stock, result_payload, snapshot=snapshot)
         return self._serialize_backtest_result(db_row)
+
+    def preflight(self, payload: BacktestSpec) -> dict:
+        return self._prepare_backtest(payload)[3]
+
+    def _prepare_backtest(self, payload):
+        payload.codes = self._resolve_backtest_codes(payload.codes, user_id=payload.user_id)
+        try:
+            strategy = self.strategy_service.get_strategy(payload.strategy_name)
+        except StrategyServiceError as exc:
+            raise BacktestServiceError(str(exc)) from exc
+        stocks, prices = {}, {}
+        for code in payload.codes:
+            stock = self.stock_repository.get_by_code(code)
+            if stock is not None:
+                stocks[code] = stock
+                prices[code] = self.stock_repository.get_daily_prices(stock.id, end_date=payload.end_date)
+        report, indices, prices = assess_backtest_data(payload, strategy, stocks, prices)
+        return strategy, stocks, prices, report, indices
+
+    @staticmethod
+    def _record_effective_ranges(result, report):
+        result.update(effective_start=report['effective_start'], effective_end=report['effective_end'],
+                      effective_ranges=[{key: row[key] for key in ('code', 'effective_start', 'effective_end')}
+                                        for row in report['stocks']])
 
     def get_experiment_snapshot(self, result_id: int, *, owner_id: int) -> dict:
         row = self.session.scalar(select(BacktestResult).where(
@@ -124,6 +146,8 @@ class BacktestService:
             ),
         )
         result.update(engine_version=snapshot['engine_version'], data_version=snapshot['data_version'])
+        if snapshot.get('data_preflight'):
+            self._record_effective_ranges(result, snapshot['data_preflight'])
         self.session.rollback()
         row = self._persist_backtest_result(spec, self.session.get(Stock, stock_id), result,
                                            snapshot=snapshot, source_result_id=result_id)

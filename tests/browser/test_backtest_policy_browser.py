@@ -19,6 +19,7 @@ def test_member_sees_saved_policy_and_portfolio_rejection(client, browser_page):
     page.get_by_label("開始日期").fill(start.isoformat())
     page.get_by_label("結束日期").fill(end.isoformat())
     page.get_by_label("以投組模式回測").check()
+    page.get_by_role('button', name='檢查回測資料', exact=True).click()
     page.get_by_role("button", name="開始回測", exact=True).click()
     expect(page.get_by_text("歷史資料標示當日不可交易。", exact=True)).to_be_visible()
     expect(page.get_by_text("收盤判斷，次一資料交易日開盤執行", exact=True)).to_be_visible()

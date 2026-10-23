@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { formatCurrency } from '../lib/format'
 import type { BacktestResult } from '../types/api'
+import { BacktestDataPreflight } from './BacktestDataPreflight'
 
 const parameterLabels: Record<string, string> = {
   minimum_required_history: '最低歷史筆數', trend_period: '趨勢均線期數', rsi_period: 'RSI 期數',
@@ -29,6 +30,8 @@ export function BacktestExperimentDetails({ result, rerun, pending, error }: {
       <p>分析情境：{experiment.strategy.analysis_context === 'after_close' ? '收盤分析' : experiment.strategy.analysis_context}</p>
       <p>保存的本金：{formatCurrency(experiment.request.initial_cash)}</p>
       <p>要求區間：{experiment.request.start_date} ～ {experiment.request.end_date}</p>
+      {experiment.data_preflight ? <BacktestDataPreflight report={experiment.data_preflight} historical />
+        : <p>此舊實驗未保存資料預檢與各股有效區間。</p>}
       <p>股票順序：{experiment.request.codes.join('、')}；{experiment.request.portfolio_mode ? '投組模式' : '單股或依清單組成投組'}</p>
       <p>配置：{experiment.request.position_sizing_mode === 'fixed_shares' ? `固定 ${experiment.request.lot_size} 股` : `可用現金 ${experiment.request.cash_allocation_pct}%`}；最多持有 {experiment.request.max_open_positions} 檔。</p>
       <p>市場整股單位：{experiment.settings.default_lot_size} 股。以下成交政策與成本均為當次保存值。</p>

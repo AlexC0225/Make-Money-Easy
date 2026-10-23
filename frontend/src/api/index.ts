@@ -7,6 +7,7 @@ import type {
   BacktestResult,
   BacktestRunPayload,
   BacktestSnapshot,
+  BacktestDataPreflight,
   HistoricalRange,
   HistoryRangeSyncPayload,
   HistoryRangeSyncResult,
@@ -36,6 +37,9 @@ import type {
 } from '../types/api'
 
 export const api = {
+  preflightBacktest: (payload: BacktestRunPayload) => request<BacktestDataPreflight>('/backtests/preflight', {
+    method: 'POST', body: JSON.stringify(payload),
+  }),
   listMembers: () => request<Member[]>('/members'),
   createMember: (payload: MemberCreatePayload) => request<Member>('/members', {
     method: 'POST', body: JSON.stringify(payload),

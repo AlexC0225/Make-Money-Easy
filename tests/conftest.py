@@ -12,6 +12,39 @@ from app.db.session import get_engine, get_session_factory
 from app.main import create_app
 
 
+@pytest.fixture(autouse=True)
+def external_trading_calendar(monkeypatch):
+    """Deterministic external HTTP calendar; production parser and rules still run.
+
+    Synthetic market histories use weekdays plus an explicit January 1 closure.
+    Tests for other holidays or outages replace this HTTP boundary themselves.
+    """
+    import requests
+    from app.services.trading_calendar_service import TradingCalendarService
+
+    original_get = requests.get
+
+    class CalendarResponse:
+        def __init__(self, year):
+            self.year = year
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {'stat': 'ok', 'queryYear': self.year,
+                    'data': [[f'{self.year}-01-01', '休市', '合成測試日曆']]}
+
+    def get(url, *args, **kwargs):
+        if url == TradingCalendarService.HOLIDAY_API_URL:
+            return CalendarResponse(int(kwargs['params']['queryYear']) + 1911)
+        return original_get(url, *args, **kwargs)
+
+    monkeypatch.setattr(requests, 'get', get)
+    for name in ('_holiday_cache', '_fetched_at', '_failures'):
+        monkeypatch.setattr(TradingCalendarService, name, {})
+
+
 @pytest.fixture
 def database_url(tmp_path, request):
     if getattr(request, 'param', 'sqlite') == 'sqlite':

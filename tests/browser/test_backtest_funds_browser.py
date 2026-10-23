@@ -23,6 +23,7 @@ def test_member_sees_why_backtest_buy_was_skipped(client, browser_page):
     page.get_by_label("開始日期").fill(start.isoformat())
     page.get_by_label("結束日期").fill(end.isoformat())
     page.get_by_label("初始資金").fill("100000")
+    page.get_by_role('button', name='檢查回測資料', exact=True).click()
     page.get_by_role("button", name="開始回測", exact=True).click()
 
     expect(page.get_by_text("這段回測區間內沒有產生實際交易。", exact=True)).to_be_visible()
