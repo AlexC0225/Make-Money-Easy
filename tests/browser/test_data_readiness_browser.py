@@ -31,7 +31,7 @@ def test_member_sees_blocked_signal_and_can_inspect_data_freshness(client, brows
     expect(page.locator('p').filter(has_text=re.compile(r'^來源確認時間：'))).to_have_text(
         re.compile(r'^來源確認時間：2025/10/9 18:00:00(?:（台灣時間）)?$'))
     expect(page.get_by_text(f'預期資料日：{expected.isoformat()}', exact=True)).to_be_visible()
-    expect(page.get_by_text('Signal date 2025/10/10 18:00:00', exact=True)).to_be_visible()
+    expect(page.get_by_text('訊號日期 2025/10/10 18:00:00', exact=True)).to_be_visible()
     expect(page.get_by_text('資料過期', exact=True)).to_be_visible()
     expect(page.get_by_text('行情未涵蓋預期資料日，請重新同步。', exact=True).first).to_be_visible()
     page.goto(f'{url}/market')
