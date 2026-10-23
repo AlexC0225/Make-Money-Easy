@@ -39,7 +39,7 @@ import type {
 
 export const api = {
   submitBacktestJob: (payload: BacktestRunPayload) => request<BacktestJob>('/backtest-jobs', { method: 'POST', body: JSON.stringify(payload) }),
-  listBacktestJobs: () => request<BacktestJob[]>('/backtest-jobs'),
+  listBacktestJobs: (limit = 20, beforeId?: string) => request<BacktestJob[]>('/backtest-jobs', { params: { limit, before_id: beforeId } }),
   getBacktestJob: (id: string) => request<BacktestJob>(`/backtest-jobs/${encodeURIComponent(id)}`),
   preflightBacktest: (payload: BacktestRunPayload) => request<BacktestDataPreflight>('/backtests/preflight', {
     method: 'POST', body: JSON.stringify(payload),

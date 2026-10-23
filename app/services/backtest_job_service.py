@@ -1,15 +1,19 @@
 from uuid import uuid4
+from datetime import timezone
 
-from sqlalchemy import select
+from sqlalchemy import and_, func, or_, select
 
 from app.db.models.backtest_job import BacktestJob
 from app.services.backtest_service import BacktestService, BacktestServiceError
 
 
 def serialize_job(row: BacktestJob) -> dict:
-    return {**{key: getattr(row, key) for key in (
-        'id', 'status', 'result_id', 'error_code', 'error_message',
-        'created_at', 'started_at', 'finished_at')}, 'request': row.experiment_json['request']}
+    data = {key: getattr(row, key) for key in (
+        'id', 'status', 'result_id', 'error_code', 'error_message')}
+    for key in ('created_at', 'started_at', 'finished_at'):
+        value = getattr(row, key)
+        data[key] = (value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value).astimezone(timezone.utc) if value else None
+    return {**data, 'request': row.experiment_json['request']}
 
 
 class BacktestJobService:
@@ -32,7 +36,20 @@ class BacktestJobService:
             raise BacktestServiceError('找不到可存取的回測任務。')
         return serialize_job(row)
 
-    def list(self, owner_id, limit=20):
-        rows = self.session.scalars(select(BacktestJob).where(BacktestJob.owner_id == owner_id)
-                                    .order_by(BacktestJob.created_at.desc(), BacktestJob.id.desc()).limit(limit))
+    def list(self, owner_id, limit=20, before_id=None):
+        # SQLite stores server-default timestamps without fractional seconds;
+        # datetime bind values include fractions. Compare normalized instants,
+        # with UUID as tie-breaker, rather than their differing text formats.
+        sort_time = (func.julianday(BacktestJob.created_at)
+                     if self.session.get_bind().dialect.name == 'sqlite' else BacktestJob.created_at)
+        statement = select(BacktestJob).where(BacktestJob.owner_id == owner_id)
+        if before_id:
+            anchor = self.session.execute(select(sort_time, BacktestJob.id).where(
+                BacktestJob.id == before_id, BacktestJob.owner_id == owner_id))
+            cursor = anchor.first()
+            if cursor is None:
+                raise BacktestServiceError('找不到可存取的回測任務。')
+            statement = statement.where(or_(sort_time < cursor[0],
+                and_(sort_time == cursor[0], BacktestJob.id < cursor[1])))
+        rows = self.session.scalars(statement.order_by(sort_time.desc(), BacktestJob.id.desc()).limit(limit))
         return [serialize_job(row) for row in rows]

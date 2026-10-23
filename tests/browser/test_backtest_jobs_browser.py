@@ -65,3 +65,30 @@ def test_interrupted_job_shows_failure_after_reload_without_a_result_link(client
     expect(detail.get_by_text('失敗', exact=True)).to_be_visible()
     expect(detail.get_by_role('alert')).to_contain_text('執行程序中斷，本次任務未完成。')
     expect(detail.get_by_role('link', name='查看結果', exact=True)).to_have_count(0)
+
+
+def test_older_jobs_are_discoverable_and_times_use_taiwan_in_a_foreign_browser(client, browser_page):
+    from datetime import datetime, timezone
+    from playwright.sync_api import expect
+    from app.db.models.backtest_job import BacktestJob
+    from app.db.session import get_session_factory
+
+    client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
+    seed_rsi_entry_history()
+    oldest = client.post('/api/v1/backtest-jobs', json=job_request()).json()
+    with get_session_factory()() as db:
+        db.get(BacktestJob, oldest['id']).created_at = datetime(2025, 10, 8, tzinfo=timezone.utc)
+        db.commit()
+    for _ in range(20):
+        assert client.post('/api/v1/backtest-jobs', json=job_request()).status_code == 202
+    original_page, url = browser_page
+    with original_page.context.browser.new_context(timezone_id='America/Los_Angeles') as context:
+        page = context.new_page()
+        enter_workspace(client, page, url)
+        page.get_by_role('button', name='較早任務', exact=True).click()
+        expect(page.get_by_role('link', name='開啟任務', exact=True)).to_have_count(1)
+        expect(page.get_by_text('2025/10/8 08:00:00（台灣時間）', exact=False)).to_be_visible()
+        page.get_by_role('link', name='開啟任務', exact=True).click()
+        detail = page.get_by_role('region', name='回測任務詳情', exact=True)
+        expect(detail.get_by_text(f"任務識別：{oldest['id']}", exact=True)).to_be_visible()
+        expect(detail.get_by_text('提交時間：2025/10/8 08:00:00（台灣時間）', exact=True)).to_be_visible()

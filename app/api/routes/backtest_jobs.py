@@ -25,9 +25,12 @@ def submit_backtest_job(payload: BacktestRunRequest, db: Session = Depends(get_d
 
 
 @router.get('')
-def list_backtest_jobs(limit: int = Query(default=20, ge=1, le=100), db: Session = Depends(get_db_session),
+def list_backtest_jobs(limit: int = Query(default=20, ge=1, le=100), before_id: str | None = None, db: Session = Depends(get_db_session),
                        member: User = Depends(require_member)):
-    return BacktestJobService(db).list(member.id, limit)
+    try:
+        return BacktestJobService(db).list(member.id, limit, before_id)
+    except BacktestServiceError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @router.get('/{job_id}')

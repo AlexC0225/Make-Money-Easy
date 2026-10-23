@@ -122,3 +122,18 @@ def test_invalid_or_foreign_submission_does_not_queue_a_job(client):
         assert member.post('/api/v1/backtest-jobs', json={**job_request(), 'code': '9999'}).status_code == 400
         assert member.get('/api/v1/backtest-jobs').json() == []
     assert client.get('/api/v1/backtest-jobs').json() == []
+
+
+def test_job_pages_have_private_cursors_and_unambiguous_timestamps(client):
+    from datetime import datetime
+
+    seed_rsi_entry_history()
+    for _ in range(3):
+        assert client.post('/api/v1/backtest-jobs', json=job_request()).status_code == 202
+    first = client.get('/api/v1/backtest-jobs', params={'limit': 2}).json()
+    second = client.get('/api/v1/backtest-jobs', params={'limit': 2, 'before_id': first[-1]['id']}).json()
+    assert len(first) == 2 and len(second) == 1
+    assert len({job['id'] for job in first + second}) == 3
+    assert datetime.fromisoformat(second[0]['created_at']).utcoffset().total_seconds() == 0
+    with second_member(client)[0] as member:
+        assert member.get('/api/v1/backtest-jobs', params={'before_id': first[-1]['id']}).status_code == 404
