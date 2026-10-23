@@ -392,7 +392,7 @@ class StrategyService:
             execution = StrategyExecutionRead.model_validate(row.snapshot_json['execution_result'])
         return StrategySignalRead(
             data_readiness=readiness,
-            actionable=bool((readiness or {}).get('ready')) and row.signal != 'BLOCKED',
+            actionable=bool((readiness or {}).get('ready')) and row.signal in ('BUY', 'SELL', 'HOLD'),
             id=row.id,
             strategy_name=row.strategy_name,
             stock_code=row.stock.code,

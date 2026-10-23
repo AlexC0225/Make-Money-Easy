@@ -8,6 +8,7 @@ import { BacktestPriceChart } from '../components/BacktestPriceChart'
 import { ExecutionPolicyDetails } from '../components/ExecutionPolicyDetails'
 import { executionTimingLabel } from '../lib/backtest'
 import { Panel } from '../components/Panel'
+import { QueryStatus } from '../components/QueryStatus'
 import { clsx, formatCurrency, formatPercent } from '../lib/format'
 import { getActiveUserId, getBacktestStrategy, setBacktestStrategy } from '../lib/storage'
 import type { BacktestResult, BacktestRunPayload, BacktestTrade } from '../types/api'
@@ -97,6 +98,8 @@ export function BacktestsPage() {
   const backtestsQuery = useQuery({
     queryKey: ['backtests'],
     queryFn: () => api.listBacktests(12),
+    staleTime: 60_000,
+    retry: false,
   })
 
   const selectedStrategyMeta = strategyCatalogQuery.data?.find((item) => item.name === selectedStrategyName)
@@ -440,6 +443,7 @@ export function BacktestsPage() {
       </Panel>
 
       <Panel title="回測紀錄" subtitle="Backtest Logs">
+        <QueryStatus query={backtestsQuery} label="回測紀錄" />
         <div className="signal-list signal-list--scrollable">
           {(backtestsQuery.data ?? []).map((item) => (
             <button
@@ -461,7 +465,7 @@ export function BacktestsPage() {
               </span>
             </button>
           ))}
-          {(backtestsQuery.data ?? []).length === 0 ? <div className="empty-card">目前還沒有回測紀錄。</div> : null}
+          {backtestsQuery.data?.length === 0 ? <div className="empty-card">目前還沒有回測紀錄。</div> : null}
         </div>
       </Panel>
     </div>

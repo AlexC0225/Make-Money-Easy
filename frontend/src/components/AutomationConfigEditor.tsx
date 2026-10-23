@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 
 import { api } from '../api'
-import { isApiError } from '../api/client'
+import { fieldValidationMessage, isApiError } from '../api/client'
 import type { AutomationConfig, AutomationConfigUpdatePayload, StrategyDefinition } from '../types/api'
 
 type NumericField = 'buy_quantity' | 'cash_allocation_pct' | 'max_open_positions'
@@ -68,7 +68,7 @@ export function AutomationConfigEditor({ config, strategies, onSaved }: {
       } else if (error.status === 422 && Array.isArray(error.detail)) {
         const fieldErrors: Record<string, string> = {}
         for (const item of error.detail) {
-          if (Array.isArray(item.loc)) fieldErrors[String(item.loc.at(-1))] = String(item.msg)
+          if (Array.isArray(item.loc)) fieldErrors[String(item.loc.at(-1))] = fieldValidationMessage(item)
         }
         setErrors(fieldErrors)
       }

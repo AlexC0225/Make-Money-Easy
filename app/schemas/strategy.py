@@ -2,6 +2,7 @@ from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
+from pydantic_core import PydanticCustomError
 
 from app.config import get_settings
 from app.schemas.stock import DailyDataReadinessRead
@@ -93,7 +94,7 @@ class AutomationConfigUpdateRequest(BaseModel):
     def validate_buy_quantity(cls, value: int, info: ValidationInfo):
         lot_size = get_settings().default_lot_size
         if info.data.get('position_sizing_mode') == POSITION_SIZING_FIXED_SHARES and value % lot_size != 0:
-            raise ValueError(f"buy_quantity must be a multiple of {lot_size}.")
+            raise PydanticCustomError('round_lot', 'buy_quantity must be a multiple of {lot_size}.', {'lot_size': lot_size})
         return value
 
 

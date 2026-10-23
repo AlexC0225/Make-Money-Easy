@@ -89,7 +89,7 @@ def test_server_field_error_keeps_draft_when_lot_rule_changed(client, browser_pa
     page.get_by_role('button', name='儲存策略設定', exact=True).click()
     expect(quantity).to_have_attribute('aria-invalid', 'true')
     expect(quantity).to_have_value('3000')
-    expect(page.get_by_text('Value error, buy_quantity must be a multiple of 2000.', exact=True)).to_be_visible()
+    expect(page.get_by_text('股數須為 2000 的倍數。', exact=True)).to_be_visible()
     quantity.fill('4000')
     page.get_by_role('button', name='儲存策略設定', exact=True).click()
     expect(page.get_by_text('設定已儲存並生效。', exact=True)).to_be_visible()

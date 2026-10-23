@@ -10,6 +10,7 @@ import { AutomationConfigEditor } from '../components/AutomationConfigEditor'
 import { PositionTable } from '../components/PositionTable'
 import { HoldingAssessment } from '../components/HoldingAssessment'
 import { QuoteQuality } from '../components/QuoteQuality'
+import { QueryStatus } from '../components/QueryStatus'
 import { StatCard } from '../components/StatCard'
 import { StockAutocompleteInput } from '../components/StockAutocompleteInput'
 import { formatCurrency } from '../lib/format'
@@ -158,12 +159,16 @@ export function DashboardPage() {
     queryKey: ['portfolio-summary', activeUserId],
     queryFn: () => api.getPortfolioSummary(activeUserId!),
     enabled: activeUserId !== null,
+    staleTime: 60_000,
+    retry: false,
   })
 
   const positionsQuery = useQuery({
     queryKey: ['positions', activeUserId],
     queryFn: () => api.getPositions(activeUserId!),
     enabled: activeUserId !== null,
+    staleTime: 60_000,
+    retry: false,
   })
 
   const watchlistQuery = useQuery({
@@ -238,14 +243,15 @@ export function DashboardPage() {
         </div>
       </section>
 
+      <QueryStatus query={summaryQuery} label="資產資料" />
       <div className="stats-grid">
-        <StatCard label="可用現金" value={formatCurrency(summaryQuery.data?.available_cash ?? 0)} icon={<Wallet size={18} />} />
-        <StatCard label="持股市值" value={formatCurrency(summaryQuery.data?.market_value ?? 0)} icon={<CandlestickChart size={18} />} />
-        <StatCard label="總權益" value={formatCurrency(summaryQuery.data?.total_equity ?? 0)} />
+        <StatCard label="可用現金" value={summaryQuery.data ? formatCurrency(summaryQuery.data.available_cash) : summaryQuery.isPending ? '讀取中…' : '未知'} icon={<Wallet size={18} />} />
+        <StatCard label="持股市值" value={summaryQuery.data ? formatCurrency(summaryQuery.data.market_value) : summaryQuery.isPending ? '讀取中…' : '未知'} icon={<CandlestickChart size={18} />} />
+        <StatCard label="總權益" value={summaryQuery.data ? formatCurrency(summaryQuery.data.total_equity) : summaryQuery.isPending ? '讀取中…' : '未知'} />
         <StatCard
           label="未實現損益"
-          value={formatCurrency(summaryQuery.data?.unrealized_pnl ?? 0)}
-          accent={(summaryQuery.data?.unrealized_pnl ?? 0) >= 0 ? 'positive' : 'negative'}
+          value={summaryQuery.data ? formatCurrency(summaryQuery.data.unrealized_pnl) : summaryQuery.isPending ? '讀取中…' : '未知'}
+          accent={summaryQuery.data ? summaryQuery.data.unrealized_pnl >= 0 ? 'positive' : 'negative' : 'default'}
         />
       </div>
 
@@ -368,7 +374,8 @@ export function DashboardPage() {
       </Panel> : null}
 
       <Panel title="目前持倉" subtitle="Portfolio">
-        <PositionTable positions={positionsQuery.data ?? []} />
+        <QueryStatus query={positionsQuery} label="持倉" />
+        {positionsQuery.data !== undefined ? <PositionTable positions={positionsQuery.data} /> : null}
       </Panel>
     </div>
   )

@@ -7,23 +7,15 @@ import { BacktestEquityChart } from '../components/BacktestEquityChart'
 import { BacktestPriceChart } from '../components/BacktestPriceChart'
 import { ExecutionPolicyDetails } from '../components/ExecutionPolicyDetails'
 import { executionTimingLabel as getExecutionTimingLabel } from '../lib/backtest'
+import { QueryStatus } from '../components/QueryStatus'
+import { signalCategory as normalizeSignalTab, signalTabLabels, type SignalTab } from '../lib/signals'
 import { Panel } from '../components/Panel'
 import { clsx, formatCurrency, formatPercent } from '../lib/format'
 import { getActiveUserId, getBacktestStrategy, setBacktestStrategy } from '../lib/storage'
 import type { BacktestResult, BacktestRunPayload, BacktestTrade } from '../types/api'
 
-type SignalTab = 'SELL' | 'HOLD' | 'BUY'
-
 function signalBadge(signal: string) {
   return `signal-badge signal-badge--${signal.toLowerCase()}`
-}
-
-function normalizeSignalTab(signal: string): SignalTab {
-  const normalized = signal.trim().toUpperCase()
-  if (normalized === 'SELL' || normalized === 'HOLD' || normalized === 'BUY') {
-    return normalized
-  }
-  return 'HOLD'
 }
 
 function describeStrategy(strategyName?: string) {
@@ -105,11 +97,15 @@ export function LogsPage() {
   const signalsQuery = useQuery({
     queryKey: ['signals', 'all'],
     queryFn: () => api.listSignals({ limit: 20 }),
+    staleTime: 30_000,
+    retry: false,
   })
 
   const backtestsQuery = useQuery({
     queryKey: ['backtests'],
     queryFn: () => api.listBacktests(12),
+    staleTime: 60_000,
+    retry: false,
   })
 
   const selectedStrategyMeta = strategyCatalogQuery.data?.find((item) => item.name === selectedStrategyName)
@@ -136,8 +132,8 @@ export function LogsPage() {
   const trades: BacktestTrade[] = highlightedResult ? [...highlightedResult.result.trades].reverse() : []
   const executionTimingLabel = getExecutionTimingLabel(highlightedResult)
   const targetSummary = highlightedResult ? summarizeTarget(highlightedResult) : ''
-  const signalTabs: SignalTab[] = ['SELL', 'HOLD', 'BUY']
-  const filteredSignals = (signalsQuery.data ?? []).filter((signal) => normalizeSignalTab(signal.signal) === selectedSignalTab)
+  const signalTabs: SignalTab[] = ['SELL', 'HOLD', 'BUY', 'BLOCKED', 'UNKNOWN']
+  const filteredSignals = (signalsQuery.data ?? []).filter((signal) => normalizeSignalTab(signal) === selectedSignalTab)
 
   return (
     <div className="page-grid">
@@ -388,6 +384,7 @@ export function LogsPage() {
 
       <div className="dashboard-columns dashboard-columns--wide">
         <Panel title="回測紀錄" subtitle="Backtest Logs">
+          <QueryStatus query={backtestsQuery} label="回測紀錄" />
           <div className="signal-list signal-list--scrollable">
             {(backtestsQuery.data ?? []).map((item) => (
               <button
@@ -409,15 +406,16 @@ export function LogsPage() {
                 </span>
               </button>
             ))}
-            {(backtestsQuery.data ?? []).length === 0 ? <div className="empty-card">目前還沒有回測紀錄。</div> : null}
+            {backtestsQuery.data?.length === 0 ? <div className="empty-card">目前還沒有回測紀錄。</div> : null}
           </div>
         </Panel>
 
         <Panel title="最新訊號" subtitle="Signals">
+          <QueryStatus query={signalsQuery} label="策略訊號" />
           <div className="stack-form">
             <div className="tab-row" role="tablist" aria-label="訊號類型">
               {signalTabs.map((tab) => {
-                const count = (signalsQuery.data ?? []).filter((signal) => normalizeSignalTab(signal.signal) === tab).length
+                const count = (signalsQuery.data ?? []).filter((signal) => normalizeSignalTab(signal) === tab).length
                 return (
                   <button
                     key={tab}
@@ -427,7 +425,7 @@ export function LogsPage() {
                     aria-selected={selectedSignalTab === tab}
                     onClick={() => setSelectedSignalTab(tab)}
                   >
-                    {tab} {count}
+                    {signalTabLabels[tab]} {signalsQuery.data ? count : '?'}
                   </button>
                 )
               })}
@@ -445,7 +443,7 @@ export function LogsPage() {
                   <span className={signalBadge(signal.signal)}>{signal.signal}</span>
                 </article>
               ))}
-              {(signalsQuery.data ?? []).length === 0 ? <div className="empty-card">目前還沒有策略訊號。</div> : null}
+              {signalsQuery.data?.length === 0 ? <div className="empty-card">目前還沒有策略訊號。</div> : null}
               {(signalsQuery.data ?? []).length > 0 && filteredSignals.length === 0 ? (
                 <div className="empty-card">目前沒有 {selectedSignalTab} 訊號。</div>
               ) : null}
