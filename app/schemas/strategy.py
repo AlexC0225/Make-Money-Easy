@@ -89,6 +89,7 @@ class AutomationConfigUpdateRequest(BaseModel):
 
 
 class BacktestResultRead(BaseModel):
+    performance_status: Literal["recorded", "unknown"] = "unknown"
     execution_policy_status: Literal["recorded", "legacy_same_close", "unknown"] = "unknown"
     execution_policy_notice: str | None = None
     id: int
@@ -101,9 +102,9 @@ class BacktestResultRead(BaseModel):
     end_date: date
     total_return: float
     max_drawdown: float
-    win_rate: float
-    profit_factor: float
-    sharpe_ratio: float
+    win_rate: float | None
+    profit_factor: float | None
+    sharpe_ratio: float | None
     result: dict
     created_at: datetime
 

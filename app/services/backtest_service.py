@@ -1,7 +1,5 @@
 from datetime import date
 from dataclasses import dataclass
-from math import sqrt
-from statistics import mean, pstdev
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -13,6 +11,7 @@ from app.db.repositories.stock_repository import StockRepository
 from app.schemas.strategy import BacktestResultRead
 from app.services.market_data_service import MarketDataService
 from app.services.daily_backtest_engine import run_daily_backtest
+from app.services.backtest_performance import build_performance_report
 from app.services.strategy_service import StrategyService, StrategyServiceError
 from app.services.twstock_client import TwStockClient
 
@@ -112,31 +111,21 @@ class BacktestService:
         )
 
     def _persist_backtest_result(self, payload: BacktestSpec, stock: Stock, result_payload: dict) -> BacktestResult:
-        equity_values = [point["equity"] for point in result_payload["equity_curve"]]
-        daily_returns = self._daily_returns(equity_values)
-        closed_trade_pnls = [
-            float(trade["pnl"])
-            for trade in result_payload["trades"]
-            if trade["side"] == "SELL" and "pnl" in trade
-        ]
-        closed_trade_returns = [
-            float(trade["return"])
-            for trade in result_payload["trades"]
-            if trade["side"] == "SELL" and "return" in trade
-        ]
-        gross_profit = sum(item for item in closed_trade_pnls if item > 0)
-        gross_loss = abs(sum(item for item in closed_trade_pnls if item < 0))
+        result_payload['performance'] = build_performance_report(result_payload)
+        metrics = result_payload['performance']['metrics']
 
         db_row = BacktestResult(
             strategy_name=payload.strategy_name,
             stock_id=stock.id,
             start_date=payload.start_date,
             end_date=payload.end_date,
-            total_return=round((result_payload["final_equity"] - payload.initial_cash) / payload.initial_cash, 6),
-            max_drawdown=round(self._max_drawdown(equity_values), 6),
-            win_rate=round(self._win_rate(closed_trade_returns), 6),
-            profit_factor=round(gross_profit / gross_loss, 6) if gross_loss > 0 else 0.0,
-            sharpe_ratio=round(self._sharpe_ratio(daily_returns), 6),
+            total_return=metrics['total_return']['value'],
+            max_drawdown=metrics['max_drawdown']['value'],
+            # Legacy non-null columns remain compatible with existing databases.
+            # The versioned JSON and API expose undefined metrics as null + status.
+            win_rate=metrics['win_rate']['value'] or 0.0,
+            profit_factor=metrics['profit_factor']['value'] or 0.0,
+            sharpe_ratio=metrics['sharpe_ratio']['value'] or 0.0,
             result_json=result_payload,
         )
         self.session.add(db_row)
@@ -156,6 +145,7 @@ class BacktestService:
         stock_name = f"{len(portfolio_codes)}-stock portfolio" if is_portfolio else row.stock.name
 
         return BacktestResultRead(
+            performance_status="recorded" if result_json.get('performance') else "unknown",
             execution_policy_status=(
                 "recorded" if result_json.get("execution_policy") else
                 "legacy_same_close" if row.strategy_name == "hybrid_tw_strategy" and not result_json.get("execution_timing") else
@@ -177,9 +167,9 @@ class BacktestService:
             end_date=row.end_date,
             total_return=row.total_return,
             max_drawdown=row.max_drawdown,
-            win_rate=row.win_rate,
-            profit_factor=row.profit_factor,
-            sharpe_ratio=row.sharpe_ratio,
+            win_rate=result_json['performance']['metrics']['win_rate']['value'] if result_json.get('performance') else row.win_rate,
+            profit_factor=result_json['performance']['metrics']['profit_factor']['value'] if result_json.get('performance') else row.profit_factor,
+            sharpe_ratio=result_json['performance']['metrics']['sharpe_ratio']['value'] if result_json.get('performance') else row.sharpe_ratio,
             result=row.result_json,
             created_at=row.created_at,
         )
@@ -257,40 +247,3 @@ class BacktestService:
             industry="PORTFOLIO",
             is_active=False,
         )
-
-    @staticmethod
-    def _daily_returns(equity_curve: list[float]) -> list[float]:
-        returns: list[float] = []
-        for previous, current in zip(equity_curve, equity_curve[1:]):
-            if previous == 0:
-                continue
-            returns.append((current - previous) / previous)
-        return returns
-
-    @staticmethod
-    def _max_drawdown(equity_curve: list[float]) -> float:
-        if not equity_curve:
-            return 0.0
-        peak = equity_curve[0]
-        max_drawdown = 0.0
-        for equity in equity_curve:
-            peak = max(peak, equity)
-            drawdown = (peak - equity) / peak if peak else 0.0
-            max_drawdown = max(max_drawdown, drawdown)
-        return max_drawdown
-
-    @staticmethod
-    def _win_rate(closed_trade_returns: list[float]) -> float:
-        if not closed_trade_returns:
-            return 0.0
-        wins = sum(1 for item in closed_trade_returns if item > 0)
-        return wins / len(closed_trade_returns)
-
-    @staticmethod
-    def _sharpe_ratio(daily_returns: list[float]) -> float:
-        if len(daily_returns) < 2:
-            return 0.0
-        volatility = pstdev(daily_returns)
-        if volatility == 0:
-            return 0.0
-        return mean(daily_returns) / volatility * sqrt(252)

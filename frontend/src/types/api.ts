@@ -238,7 +238,27 @@ export type AutomationRunResult = {
   }>
 }
 
+export type PerformanceMetric = {
+  value: number | null
+  status: 'ok' | 'no_trades' | 'no_closed_trades' | 'no_losses' | 'insufficient_sample' | 'zero_variance'
+}
+
+export type BacktestPerformance = {
+  version: number
+  definitions: Record<'total_return' | 'max_drawdown' | 'win_rate' | 'profit_factor' | 'sharpe_ratio', string>
+  metrics: Record<'total_return' | 'max_drawdown' | 'win_rate' | 'profit_factor' | 'sharpe_ratio', PerformanceMetric>
+  return_sample_count: number
+  drawdown_curve: Array<{ date: string; phase: string; drawdown: number }>
+  costs: { fees: number; taxes: number; total: number }
+  realized_pnl: number
+  unrealized_pnl: number
+  closed_trade_count: number
+  open_positions: Array<{ stock_code: string; stock_name: string; quantity: number; entry_cost: number; market_value: number; unrealized_pnl: number }>
+  notes: string[]
+}
+
 export type BacktestResult = {
+  performance_status?: 'recorded' | 'unknown'
   execution_policy_status?: 'recorded' | 'legacy_same_close' | 'unknown'
   execution_policy_notice?: string | null
   id: number
@@ -251,10 +271,11 @@ export type BacktestResult = {
   end_date: string
   total_return: number
   max_drawdown: number
-  win_rate: number
-  profit_factor: number
-  sharpe_ratio: number
+  win_rate: number | null
+  profit_factor: number | null
+  sharpe_ratio: number | null
   result: {
+    performance?: BacktestPerformance
     initial_cash: number
     final_equity: number
     final_cash?: number

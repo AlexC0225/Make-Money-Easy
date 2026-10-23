@@ -1,3 +1,4 @@
+import { BacktestPerformanceReport } from '../components/BacktestPerformanceReport'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
@@ -299,48 +300,9 @@ export function LogsPage() {
               </div>
 
               <ExecutionPolicyDetails result={highlightedResult} />
-              <div className="metric-grid">
-                <article className="metric-card">
-                  <span>總報酬</span>
-                  <strong className={highlightedResult.total_return >= 0 ? 'positive' : 'negative'}>
-                    {formatPercent(highlightedResult.total_return)}
-                  </strong>
-                </article>
-                <article className="metric-card">
-                  <span>最大回撤</span>
-                  <strong>{formatPercent(highlightedResult.max_drawdown)}</strong>
-                </article>
-                <article className="metric-card">
-                  <span>勝率</span>
-                  <strong>{formatPercent(highlightedResult.win_rate)}</strong>
-                </article>
-                <article className="metric-card">
-                  <span>Sharpe</span>
-                  <strong>{highlightedResult.sharpe_ratio.toFixed(2)}</strong>
-                </article>
-              </div>
+              <BacktestPerformanceReport result={highlightedResult} />
 
-              <div className="setup-summary-grid">
-                <article className="setup-summary-card">
-                  <span>期末權益</span>
-                  <strong>{formatCurrency(highlightedResult.result.final_equity)}</strong>
-                  <p>回測結束時的總資產。</p>
-                </article>
-                <article className="setup-summary-card">
-                  <span>已完成交易</span>
-                  <strong>{highlightedResult.result.closed_trade_count}</strong>
-                  <p>以賣出完成結算的交易筆數。</p>
-                </article>
-                <article className="setup-summary-card">
-                  <span>{highlightedResult.is_portfolio ? '目前持倉檔數' : '目前持股數量'}</span>
-                  <strong>
-                    {highlightedResult.is_portfolio
-                      ? highlightedResult.result.open_position_count ?? 0
-                      : highlightedResult.result.open_position_quantity}
-                  </strong>
-                  <p>{highlightedResult.is_portfolio ? '回測結束時仍持有的股票檔數。' : '回測結束時尚未賣出的股數。'}</p>
-                </article>
-              </div>
+
             </div>
           ) : (
             <div className="empty-card">執行一次回測後，這裡會顯示績效摘要與回測設定。</div>

@@ -123,6 +123,7 @@ def run_daily_backtest(
                     current_date, "BUY", price, quantity, signal.reason, code, stock.name,
                     signal_date=signal.trade_date,
                 ))
+                trades[-1].update(fee=calculate_fee(price * quantity, settings.default_fee_rate), tax=0.0)
             elif position:
                 amount = price * position.quantity
                 proceeds = amount - calculate_fee(amount, settings.default_fee_rate) - calculate_tax(amount, settings.default_tax_rate)
@@ -133,6 +134,7 @@ def run_daily_backtest(
                     current_date, "SELL", price, position.quantity, signal.reason, code, stock.name,
                     pnl=pnl, return_value=pnl / position.entry_cost, signal_date=signal.trade_date,
                 ))
+                trades[-1].update(fee=calculate_fee(amount, settings.default_fee_rate), tax=calculate_tax(amount, settings.default_tax_rate))
                 del positions[code]
 
         pending = {}
@@ -179,5 +181,7 @@ def run_daily_backtest(
             "entry_price": round(position.entry_price, 2), "market_price": last_close.get(code, position.entry_price),
             "market_value": round(position.quantity * last_close.get(code, position.entry_price), 2),
             "entry_date": position.entry_date.isoformat(),
+            "entry_cost": round(position.entry_cost, 2),
+            "unrealized_pnl": round(position.quantity * last_close.get(code, position.entry_price) - position.entry_cost, 2),
         } for code, position in positions.items()],
     }
