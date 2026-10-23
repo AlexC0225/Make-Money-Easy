@@ -34,6 +34,7 @@ class UserService:
         )
         self.user_repository.create_account(user_id=user.id, initial_cash=payload.initial_cash)
         user.is_admin = True
+        user.login_enabled = True
         self.session.flush()
         self.session.refresh(user)
         return user
@@ -51,6 +52,7 @@ class UserService:
             raise UserServiceError('Multi-member access is not enabled yet.')
         user.hashed_password = hash_password(password)
         user.is_admin = True
+        user.login_enabled = True
         user.failed_login_count = 0
         user.login_locked_until = None
         self.session.execute(delete(AuthSession).where(AuthSession.user_id == user.id))

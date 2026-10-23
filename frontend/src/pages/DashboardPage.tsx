@@ -230,7 +230,7 @@ export function DashboardPage() {
   const manualExecutionSummary = runAutomationNowMutation.data
     ? runAutomationNowMutation.data.skipped
       ? `這次手動執行已略過：${runAutomationNowMutation.data.reason ?? '無可執行項目'}。`
-      : `這次手動執行已處理 ${runAutomationNowMutation.data.processed_users} 位使用者，套用 ${runAutomationNowMutation.data.applied_users} 位，產生 ${runAutomationNowMutation.data.execution_details.length} 筆執行明細。`
+      : `你的策略計畫已檢查完成，共 ${runAutomationNowMutation.data.execution_details.length} 筆執行明細。`
     : null
 
   return (

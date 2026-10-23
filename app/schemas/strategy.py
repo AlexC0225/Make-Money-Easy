@@ -50,7 +50,7 @@ class StrategySignalRead(BaseModel):
 
 
 class StrategyRunRequest(BaseModel):
-    user_id: int = Field(ge=1)
+    user_id: int | None = Field(default=None, ge=1)
     code: str = Field(min_length=1)
     strategy_name: str = Field(min_length=1)
     execute_trade: bool = False

@@ -1,6 +1,6 @@
 """Ordered additive migrations for existing SQLite and PostgreSQL workspaces."""
 
-from sqlalchemy import Column, DateTime, MetaData, String, Table, func, inspect, select
+from sqlalchemy import Column, DateTime, MetaData, String, Table, func, inspect, select, text
 
 
 revision_table = Table(
@@ -32,6 +32,7 @@ REVISIONS = (
         ("failed_login_count", "INTEGER NOT NULL DEFAULT 0"),
         ("login_locked_until", "TIMESTAMP WITH TIME ZONE"),
     )),
+    ("0013_member_login_enabled", "users", (("login_enabled", "BOOLEAN NOT NULL DEFAULT FALSE"),)),
 )
 
 
@@ -84,4 +85,6 @@ def upgrade_schema(engine, metadata) -> None:
             for name, definition in additions:
                 if name not in columns:
                     connection.exec_driver_sql(f"ALTER TABLE {table_name} ADD COLUMN {name} {definition}")
+            if revision == '0013_member_login_enabled':
+                connection.execute(text("UPDATE users SET login_enabled=TRUE WHERE id=(SELECT MIN(id) FROM users) AND hashed_password LIKE :password_format"), {'password_format': 'scrypt_v1$%'})
             connection.execute(revision_table.insert().values(revision=revision))

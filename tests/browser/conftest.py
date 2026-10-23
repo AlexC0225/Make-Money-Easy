@@ -77,5 +77,7 @@ def browser_page(client, tmp_path, monkeypatch):
         playwright = resources.enter_context(sync_playwright())
         browser = playwright.chromium.launch(channel=os.environ.get("MME_BROWSER_CHANNEL"))
         resources.callback(browser.close)
-        page = browser.new_page(viewport={"width": 1440, "height": 1100})
+        context = browser.new_context(viewport={"width": 1440, "height": 1100})
+        resources.callback(context.close)
+        page = context.new_page()
         yield page, url

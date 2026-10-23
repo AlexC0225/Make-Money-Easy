@@ -94,7 +94,7 @@ class AutomationService:
 
         return market_data_service._normalize_codes(all_codes)
 
-    def run_daily_automation(self) -> AutomationRunSummary:
+    def run_daily_automation(self, user_id: int | None = None) -> AutomationRunSummary:
         strategy_service = StrategyService(self.session)
         market_data_service = MarketDataService(self.session, self.twstock_client)
         processed_users = 0
@@ -102,7 +102,7 @@ class AutomationService:
         failed_users: list[int] = []
         execution_details: list[dict[str, object]] = []
 
-        for config in self.user_repository.list_enabled_automation_configs():
+        for config in self.user_repository.list_enabled_automation_configs(user_id=user_id):
             processed_users += 1
             try:
                 holding_codes = market_data_service.list_holding_codes(config.user_id)

@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 
 
 class WatchlistCreateRequest(BaseModel):
-    user_id: int
+    user_id: int | None = None
     code: str = Field(min_length=1, max_length=16)
     note: str | None = Field(default=None, max_length=255)
 

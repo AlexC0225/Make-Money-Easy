@@ -42,9 +42,8 @@ class AuthService:
     def login(self, login: str, password: str):
         lock_credential_change(self.db)
         user = self.users.get_by_login(login)
-        # Until multi-member rollout, only the existing first workspace member may sign in.
-        first = self.users.get_single_user()
-        if user is None or first is None or user.id != first.id:
+        # Only operator-enabled identities authenticate; public/member creation remains closed.
+        if user is None or not user.login_enabled:
             return None
         now = auth_now()
         locked_until = user.login_locked_until
@@ -81,7 +80,8 @@ class AuthService:
             expiry = expiry.replace(tzinfo=timezone.utc)
         if expiry <= auth_now():
             return None
-        return self.users.get_user(session.user_id)
+        user = self.users.get_user(session.user_id)
+        return user if user is not None and user.login_enabled else None
 
     def revoke(self, token: str | None):
         if token:

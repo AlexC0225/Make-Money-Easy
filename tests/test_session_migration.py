@@ -29,10 +29,10 @@ def test_copied_legacy_workspace_preserves_ledger_and_ownership_after_credential
     with sqlite3.connect(get_engine().url.database) as source, sqlite3.connect(copy_path) as copy:
         source.backup(copy)
         copy.execute('DROP TABLE auth_sessions')
-        for column in ('is_admin', 'failed_login_count', 'login_locked_until'):
+        for column in ('is_admin', 'failed_login_count', 'login_locked_until', 'login_enabled'):
             copy.execute(f'ALTER TABLE users DROP COLUMN {column}')
         copy.execute("UPDATE users SET hashed_password='legacy-sha256-placeholder'")
-        copy.execute("DELETE FROM schema_revisions WHERE revision IN ('0010_verified_sessions', '0011_member_admin_role', '0012_login_throttle')")
+        copy.execute("DELETE FROM schema_revisions WHERE revision IN ('0010_verified_sessions', '0011_member_admin_role', '0012_login_throttle', '0013_member_login_enabled')")
         copy.commit()
 
     def switch_database(url):

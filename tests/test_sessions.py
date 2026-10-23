@@ -11,6 +11,7 @@ def seed_member():
     with get_session_factory()() as db:
         repo = UserRepository(db)
         user = repo.create_user('researcher', 'researcher@example.com', hash_password(PASSWORD))
+        user.login_enabled = True
         repo.create_account(user.id, 123_456)
         db.commit()
         return user.id

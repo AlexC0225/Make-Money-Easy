@@ -1,7 +1,11 @@
 from collections.abc import Iterator
+import os
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
 
 from app.config import get_settings
 from app.db.session import get_engine, get_session_factory
@@ -9,9 +13,29 @@ from app.main import create_app
 
 
 @pytest.fixture
-def raw_client(tmp_path, monkeypatch) -> Iterator[TestClient]:
-    db_path = tmp_path / "test.db"
-    monkeypatch.setenv("MME_DATABASE_URL", f"sqlite:///{db_path.as_posix()}")
+def database_url(tmp_path, request):
+    if getattr(request, 'param', 'sqlite') == 'sqlite':
+        yield f"sqlite:///{(tmp_path / 'test.db').as_posix()}"
+        return
+    base_url = os.environ.get('MME_TEST_POSTGRES_URL')
+    if not base_url:
+        pytest.skip('Set MME_TEST_POSTGRES_URL to run PostgreSQL contracts in isolated schemas.')
+    schema = f'mme_test_{uuid4().hex}'
+    admin = create_engine(base_url)
+    with admin.begin() as db:
+        db.execute(text(f'CREATE SCHEMA {schema}'))
+    try:
+        yield make_url(base_url).update_query_dict({'options': f'-csearch_path={schema}'}).render_as_string(hide_password=False)
+    finally:
+        get_engine().dispose()
+        with admin.begin() as db:
+            db.execute(text(f'DROP SCHEMA {schema} CASCADE'))
+        admin.dispose()
+
+
+@pytest.fixture
+def raw_client(database_url, monkeypatch) -> Iterator[TestClient]:
+    monkeypatch.setenv("MME_DATABASE_URL", database_url)
     monkeypatch.setenv("MME_SCHEDULER_ENABLED", "false")
     monkeypatch.setenv("MME_SESSION_COOKIE_SECURE", "false")
 

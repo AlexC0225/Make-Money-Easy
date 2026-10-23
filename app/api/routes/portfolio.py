@@ -3,7 +3,7 @@ from datetime import timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db_session, get_twstock_client
+from app.api.deps import get_db_session, get_twstock_client, require_member, owned_user_id
 from app.schemas.portfolio import (
     PortfolioBootstrapRequest,
     PortfolioBootstrapResponse,
@@ -20,9 +20,10 @@ router = APIRouter(prefix="/portfolio", tags=["portfolio"])
 
 
 @router.get('/orders', response_model=list[OrderRead])
-def list_orders(user_id: int = Query(..., ge=1), limit: int = Query(default=30, ge=1, le=200),
-                db: Session = Depends(get_db_session), client: TwStockClient = Depends(get_twstock_client)):
-    rows = OrderService(db, client).list_orders(user_id, limit=limit)
+def list_orders(user_id: int | None = Query(default=None, ge=1), limit: int = Query(default=30, ge=1, le=200),
+                db: Session = Depends(get_db_session), client: TwStockClient = Depends(get_twstock_client),
+                member=Depends(require_member)):
+    rows = OrderService(db, client).list_orders(owned_user_id(member, user_id), limit=limit)
     return [OrderRead(id=row.id, stock_code=row.stock.code, stock_name=row.stock.name,
         side=row.side, quantity=row.quantity, status=row.status, filled_quantity=row.filled_quantity,
         avg_fill_price=row.avg_fill_price, rejection_code=row.rejection_code,
@@ -36,10 +37,12 @@ def bootstrap_portfolio(
     payload: PortfolioBootstrapRequest,
     db: Session = Depends(get_db_session),
     client: TwStockClient = Depends(get_twstock_client),
+    member=Depends(require_member),
 ) -> PortfolioBootstrapResponse:
     service = PortfolioService(db)
     try:
-        result = service.bootstrap_portfolio(payload, client)
+        owner = owned_user_id(member, payload.user_id)
+        result = service.bootstrap_portfolio(payload.model_copy(update={'user_id': owner}), client)
         db.commit()
     except ValueError as exc:
         db.rollback()
@@ -49,37 +52,40 @@ def bootstrap_portfolio(
 
 @router.get("", response_model=PortfolioSummaryRead)
 def get_portfolio_summary(
-    user_id: int = Query(..., ge=1),
+    user_id: int | None = Query(default=None, ge=1),
     db: Session = Depends(get_db_session),
+    member=Depends(require_member),
 ) -> PortfolioSummaryRead:
     service = PortfolioService(db)
     try:
-        return service.get_summary(user_id)
+        return service.get_summary(owned_user_id(member, user_id))
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
 @router.get("/positions", response_model=list[PositionRead])
 def list_positions(
-    user_id: int = Query(..., ge=1),
+    user_id: int | None = Query(default=None, ge=1),
     include_closed: bool = Query(default=False),
     db: Session = Depends(get_db_session),
+    member=Depends(require_member),
 ) -> list[PositionRead]:
     service = PortfolioService(db)
     try:
-        return service.list_positions(user_id=user_id, include_closed=include_closed)
+        return service.list_positions(user_id=owned_user_id(member, user_id), include_closed=include_closed)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
 @router.get("/trades", response_model=list[TradeRead])
 def list_trades(
-    user_id: int = Query(..., ge=1),
+    user_id: int | None = Query(default=None, ge=1),
     limit: int = Query(default=20, ge=1, le=200),
     db: Session = Depends(get_db_session),
     client: TwStockClient = Depends(get_twstock_client),
+    member=Depends(require_member),
 ) -> list[TradeRead]:
-    trades = OrderService(db, client).list_trades(user_id=user_id)
+    trades = OrderService(db, client).list_trades(user_id=owned_user_id(member, user_id))
     return [
         TradeRead(
             id=trade.id,

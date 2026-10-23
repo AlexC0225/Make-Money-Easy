@@ -76,14 +76,10 @@ class PortfolioService:
         twstock_client: TwStockClient,
     ) -> PortfolioBootstrapResponse:
         if payload.user_id is None:
-            existing_user = self.user_repository.get_single_user()
-            if existing_user is None:
-                raise ValueError('Workspace credentials must be initialized by the operator.')
-            user = existing_user
-        else:
-            user = self.user_repository.get_user(payload.user_id)
-            if user is None:
-                raise ValueError("User not found.")
+            raise ValueError('A verified owner is required to initialize a portfolio.')
+        user = self.user_repository.get_user(payload.user_id)
+        if user is None:
+            raise ValueError("User not found.")
 
         user.username = payload.username
         user.email = payload.email

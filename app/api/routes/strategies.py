@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db_session, get_twstock_client
+from app.api.deps import get_db_session, get_twstock_client, require_member, owned_user_id
 from app.schemas.strategy import (
     AutomationConfigRead,
     AutomationConfigUpdateRequest,
@@ -28,13 +28,14 @@ def run_strategy(
     payload: StrategyRunRequest,
     db: Session = Depends(get_db_session),
     client: TwStockClient = Depends(get_twstock_client),
+    member=Depends(require_member),
 ) -> StrategySignalRead:
     service = StrategyService(db)
     try:
         result = service.run_strategy(
             code=payload.code.strip(),
             strategy_name=payload.strategy_name,
-            user_id=payload.user_id,
+            user_id=owned_user_id(member, payload.user_id),
             execute_trade=payload.execute_trade,
             position_sizing_mode=payload.position_sizing_mode,
             buy_quantity=payload.buy_quantity,
@@ -53,10 +54,11 @@ def get_automation_config(
     user_id: int,
     db: Session = Depends(get_db_session),
     client: TwStockClient = Depends(get_twstock_client),
+    member=Depends(require_member),
 ) -> AutomationConfigRead:
     service = AutomationService(db, client)
     try:
-        config = service.get_or_create_config(user_id)
+        config = service.get_or_create_config(owned_user_id(member, user_id))
         db.commit()
         return config
     except AutomationServiceError as exc:
@@ -70,10 +72,11 @@ def update_automation_config(
     payload: AutomationConfigUpdateRequest,
     db: Session = Depends(get_db_session),
     client: TwStockClient = Depends(get_twstock_client),
+    member=Depends(require_member),
 ) -> AutomationConfigRead:
     service = AutomationService(db, client)
     try:
-        config = service.update_config(user_id, payload)
+        config = service.update_config(owned_user_id(member, user_id), payload)
         db.commit()
         return config
     except AutomationConfigConflict as exc:

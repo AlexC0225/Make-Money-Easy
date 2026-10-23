@@ -6,7 +6,7 @@ from app.services.twstock_client import TwStockClient
 from app.services import daily_data_readiness
 
 
-def run_daily_workspace_automation_job() -> dict[str, object]:
+def run_daily_workspace_automation_job(user_id: int | None = None) -> dict[str, object]:
     logger = JobLoggingService()
     job_name = "run-daily-workspace-automation"
     logger.log_event(job_name=job_name, status="RUNNING", event="started")
@@ -25,7 +25,7 @@ def run_daily_workspace_automation_job() -> dict[str, object]:
     session = get_session_factory()()
     try:
         service = AutomationService(session, TwStockClient())
-        summary = service.run_daily_automation()
+        summary = service.run_daily_automation(user_id=user_id)
         session.commit()
         result = {
             "skipped": False,

@@ -30,6 +30,12 @@ def require_admin(user=Depends(require_member)):
     return user
 
 
+def owned_user_id(member, claimed_user_id: int | None = None) -> int:
+    if claimed_user_id is not None and claimed_user_id != member.id:
+        raise HTTPException(status_code=404, detail='找不到要求的個人資源。')
+    return member.id
+
+
 def require_trusted_request(request: Request):
     if request.method in ('GET', 'HEAD', 'OPTIONS'):
         return

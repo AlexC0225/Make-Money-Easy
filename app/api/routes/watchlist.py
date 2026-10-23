@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db_session, get_twstock_client
+from app.api.deps import get_db_session, get_twstock_client, require_member, owned_user_id
 from app.schemas.watchlist import WatchlistCreateRequest, WatchlistItemRead
 from app.services.twstock_client import TwStockClient
 from app.services.watchlist_service import WatchlistService, WatchlistServiceError
@@ -11,11 +11,12 @@ router = APIRouter(prefix="/watchlist", tags=["watchlist"])
 
 @router.get("", response_model=list[WatchlistItemRead])
 def list_watchlist(
-    user_id: int = Query(..., ge=1),
+    user_id: int | None = Query(default=None, ge=1),
     db: Session = Depends(get_db_session),
     client: TwStockClient = Depends(get_twstock_client),
+    member=Depends(require_member),
 ) -> list[WatchlistItemRead]:
-    return WatchlistService(db, client).list_items(user_id=user_id)
+    return WatchlistService(db, client).list_items(user_id=owned_user_id(member, user_id))
 
 
 @router.post("", response_model=WatchlistItemRead, status_code=status.HTTP_201_CREATED)
@@ -23,10 +24,11 @@ def add_watchlist_item(
     payload: WatchlistCreateRequest,
     db: Session = Depends(get_db_session),
     client: TwStockClient = Depends(get_twstock_client),
+    member=Depends(require_member),
 ) -> WatchlistItemRead:
     service = WatchlistService(db, client)
     try:
-        item = service.add_item(user_id=payload.user_id, code=payload.code, note=payload.note)
+        item = service.add_item(user_id=owned_user_id(member, payload.user_id), code=payload.code, note=payload.note)
         db.commit()
         return item
     except WatchlistServiceError as exc:
@@ -37,13 +39,14 @@ def add_watchlist_item(
 @router.delete("/{code}", status_code=status.HTTP_204_NO_CONTENT)
 def remove_watchlist_item(
     code: str,
-    user_id: int = Query(..., ge=1),
+    user_id: int | None = Query(default=None, ge=1),
     db: Session = Depends(get_db_session),
     client: TwStockClient = Depends(get_twstock_client),
+    member=Depends(require_member),
 ) -> None:
     service = WatchlistService(db, client)
     try:
-        service.remove_item(user_id=user_id, code=code)
+        service.remove_item(user_id=owned_user_id(member, user_id), code=code)
         db.commit()
     except WatchlistServiceError as exc:
         db.rollback()

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db_session, get_twstock_client, require_admin
+from app.api.deps import get_db_session, get_twstock_client, require_admin, require_member, owned_user_id
 from app.schemas.job import (
     AutomationRunResponse,
     HistoryRangeSyncRequest,
@@ -20,7 +20,7 @@ from app.services.sync_progress_service import SyncProgressService
 from app.services.market_data_service import MarketDataService, MarketDataServiceError
 from app.services.twstock_client import TwStockClient, TwStockClientError
 
-router = APIRouter(prefix="/jobs", tags=["jobs"], dependencies=[Depends(require_admin)])
+router = APIRouter(prefix="/jobs", tags=["jobs"])
 
 
 def _raise_database_http_exception(exc: SQLAlchemyError) -> None:
@@ -56,12 +56,12 @@ def _serialize_tradable_pool_items(selection) -> list[dict[str, str | None]]:
 
 
 @router.post("/run/automation", response_model=AutomationRunResponse)
-def run_workspace_automation() -> AutomationRunResponse:
-    result = run_daily_workspace_automation_job()
+def run_workspace_automation(member=Depends(require_member)) -> AutomationRunResponse:
+    result = run_daily_workspace_automation_job(user_id=member.id)
     return AutomationRunResponse(**result)
 
 
-@router.post("/sync/stocks", response_model=StockUniverseSyncResponse)
+@router.post("/sync/stocks", response_model=StockUniverseSyncResponse, dependencies=[Depends(require_admin)])
 def sync_stock_universe(
     run_id: str | None = Query(default=None, min_length=1),
     db: Session = Depends(get_db_session),
@@ -89,10 +89,11 @@ def get_sync_targets(
     user_id: int | None = Query(default=None, ge=1),
     db: Session = Depends(get_db_session),
     client: TwStockClient = Depends(get_twstock_client),
+    member=Depends(require_member),
 ) -> SyncTargetPreviewResponse:
     service = MarketDataService(db, client)
     try:
-        selection = service.resolve_sync_targets(codes=None, user_id=user_id)
+        selection = service.resolve_sync_targets(codes=None, user_id=owned_user_id(member, user_id))
     except MarketDataServiceError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
@@ -110,11 +111,12 @@ def get_sync_targets(
     )
 
 
-@router.post("/sync/history", response_model=HistorySyncResponse)
+@router.post("/sync/history", response_model=HistorySyncResponse, dependencies=[Depends(require_admin)])
 def sync_history_batch(
     payload: HistorySyncRequest,
     db: Session = Depends(get_db_session),
     client: TwStockClient = Depends(get_twstock_client),
+    member=Depends(require_member),
 ) -> HistorySyncResponse:
     service = MarketDataService(db, client)
     progress_service = SyncProgressService()
@@ -123,7 +125,7 @@ def sync_history_batch(
             codes=payload.codes,
             year=payload.year,
             month=payload.month,
-            user_id=payload.user_id,
+            user_id=owned_user_id(member, payload.user_id),
             progress_run_id=payload.run_id,
         )
     except (TwStockClientError, MarketDataServiceError) as exc:
@@ -159,11 +161,12 @@ def sync_history_batch(
     )
 
 
-@router.post("/sync/history-range", response_model=HistoryRangeSyncResponse)
+@router.post("/sync/history-range", response_model=HistoryRangeSyncResponse, dependencies=[Depends(require_admin)])
 def sync_history_range_batch(
     payload: HistoryRangeSyncRequest,
     db: Session = Depends(get_db_session),
     client: TwStockClient = Depends(get_twstock_client),
+    member=Depends(require_member),
 ) -> HistoryRangeSyncResponse:
     service = MarketDataService(db, client)
     progress_service = SyncProgressService()
@@ -174,7 +177,7 @@ def sync_history_range_batch(
             codes=payload.codes,
             start_date=start_date,
             end_date=end_date,
-            user_id=payload.user_id,
+            user_id=owned_user_id(member, payload.user_id),
             progress_run_id=payload.run_id,
         )
     except (TwStockClientError, ValueError, MarketDataServiceError) as exc:
@@ -210,7 +213,7 @@ def sync_history_range_batch(
     )
 
 
-@router.get("/sync/progress/{run_id}", response_model=SyncProgressResponse)
+@router.get("/sync/progress/{run_id}", response_model=SyncProgressResponse, dependencies=[Depends(require_admin)])
 def get_sync_progress(run_id: str) -> SyncProgressResponse:
     state = SyncProgressService().get_run(run_id)
     if state is None:

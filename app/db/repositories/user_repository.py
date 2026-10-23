@@ -67,12 +67,14 @@ class UserRepository:
             return None
         return self.get_automation_config_by_user_id(user_id)
 
-    def list_enabled_automation_configs(self) -> list[AutomationConfig]:
+    def list_enabled_automation_configs(self, user_id: int | None = None) -> list[AutomationConfig]:
         statement = (
             select(AutomationConfig)
             .where(AutomationConfig.enabled.is_(True))
             .order_by(AutomationConfig.user_id.asc(), AutomationConfig.id.asc())
         )
+        if user_id is not None:
+            statement = statement.where(AutomationConfig.user_id == user_id)
         return list(self.session.scalars(statement))
 
     def create_automation_config(
