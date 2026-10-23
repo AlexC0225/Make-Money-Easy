@@ -140,7 +140,7 @@ def test_legacy_quote_table_upgrade_preserves_prices_and_allows_unknown_time(cli
         connection.exec_driver_sql('ALTER TABLE orders DROP COLUMN quote_evidence')
         connection.exec_driver_sql("DELETE FROM schema_revisions WHERE revision IN ('0004_quote_provenance','0005_order_quote_evidence','0006_nullable_quote_time')")
     quote_source['payload'].pop('timestamp')
-    with TestClient(create_app()) as upgraded:
+    with TestClient(create_app(), cookies=client.cookies, headers={'X-MME-Request': '1'}) as upgraded:
         lookup = upgraded.get('/api/v1/stocks/search?q=9999')
         assert lookup.status_code == 200
         assert lookup.json()[0]['latest_price'] == 99

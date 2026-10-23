@@ -69,7 +69,7 @@ def test_existing_workspace_upgrades_without_losing_prices_or_backtests(client):
         connection.exec_driver_sql("ALTER TABLE daily_prices DROP COLUMN trading_status")
         connection.exec_driver_sql("DROP TABLE schema_revisions")
     for _ in range(2):
-        with TestClient(create_app()) as upgraded:
+        with TestClient(create_app(), cookies=client.cookies, headers={'X-MME-Request': '1'}) as upgraded:
             saved = upgraded.get(f"/api/v1/backtests/{previous['id']}")
             assert saved.status_code == 200
             assert saved.json()["result"] == previous["result"]

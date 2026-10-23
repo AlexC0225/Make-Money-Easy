@@ -131,7 +131,7 @@ def test_existing_positions_upgrade_without_inventing_monitoring_result(client, 
     with get_engine().begin() as connection:
         connection.exec_driver_sql('ALTER TABLE positions DROP COLUMN last_assessment')
         connection.exec_driver_sql("DELETE FROM schema_revisions WHERE revision='0008_position_assessment'")
-    with TestClient(create_app()) as upgraded:
+    with TestClient(create_app(), cookies=client.cookies, headers={'X-MME-Request': '1'}) as upgraded:
         position = upgraded.get(f'/api/v1/portfolio/positions?user_id={user_id}').json()[0]
         assert position['quantity'] == 1000
         assert position['avg_cost'] == 90

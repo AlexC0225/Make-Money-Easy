@@ -1,4 +1,5 @@
 import os
+import json
 from contextlib import ExitStack
 from pathlib import Path
 import shutil
@@ -28,7 +29,7 @@ def stop_server(server, thread):
 
 
 @pytest.fixture
-def browser_page(client, tmp_path):
+def browser_page(client, tmp_path, monkeypatch):
     if os.environ.get("MME_RUN_BROWSER_TESTS") != "1":
         pytest.skip("Set MME_RUN_BROWSER_TESTS=1 to run the real browser/API flow.")
     from playwright.sync_api import sync_playwright
@@ -54,6 +55,7 @@ def browser_page(client, tmp_path):
         url = f"http://127.0.0.1:{frontend_port}"
         from app.config import get_settings
         get_settings().cors_origins.append(url)
+        monkeypatch.setenv('MME_CORS_ORIGINS', json.dumps(get_settings().cors_origins))
         log = resources.enter_context((tmp_path / "vite.log").open("w", encoding="utf-8"))
         process = subprocess.Popen(
             [node, str(frontend / "node_modules/vite/bin/vite.js"), "--host", "127.0.0.1",

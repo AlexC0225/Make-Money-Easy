@@ -215,7 +215,7 @@ def test_legacy_prices_upgrade_with_unknown_confirmation_time(client, market_clo
     with get_engine().begin() as connection:
         connection.exec_driver_sql('ALTER TABLE daily_prices DROP COLUMN source_fetched_at')
         connection.exec_driver_sql("DELETE FROM schema_revisions WHERE revision='0003_daily_source_fetched_at'")
-    with TestClient(create_app()) as upgraded:
+    with TestClient(create_app(), cookies=client.cookies, headers={'X-MME-Request': '1'}) as upgraded:
         response = upgraded.get('/api/v1/stocks/2330/readiness')
         assert response.status_code == 200
         assert response.json()['latest_data_date'] == end.isoformat()

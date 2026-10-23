@@ -81,7 +81,7 @@ def test_existing_config_upgrade_preserves_values_and_starts_version_one(client)
     with get_engine().begin() as connection:
         connection.exec_driver_sql('ALTER TABLE automation_configs DROP COLUMN version')
         connection.exec_driver_sql("DELETE FROM schema_revisions WHERE revision='0009_automation_version'")
-    with TestClient(create_app()) as upgraded:
+    with TestClient(create_app(), cookies=client.cookies, headers={'X-MME-Request': '1'}) as upgraded:
         config = upgraded.get(url).json()
         assert config['version'] == 1
         assert config['buy_quantity'] == 2000

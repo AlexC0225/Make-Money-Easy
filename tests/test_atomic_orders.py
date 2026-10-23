@@ -142,7 +142,7 @@ def test_legacy_order_upgrade_keeps_fill_and_unknown_rejection_fields(client, ma
         connection.exec_driver_sql('ALTER TABLE orders DROP COLUMN rejection_code')
         connection.exec_driver_sql('ALTER TABLE orders DROP COLUMN rejection_reason')
         connection.exec_driver_sql("DELETE FROM schema_revisions WHERE revision='0007_order_rejection'")
-    with TestClient(create_app()) as upgraded:
+    with TestClient(create_app(), cookies=client.cookies, headers={'X-MME-Request': '1'}) as upgraded:
         response = upgraded.get(f'/api/v1/portfolio/orders?user_id={request["user_id"]}')
         assert response.status_code == 200
         order = response.json()[0]
