@@ -67,7 +67,7 @@ class PortfolioService:
         statement = select(Account).where(Account.user_id == user_id)
         account = self.session.scalar(statement)
         if account is None:
-            raise ValueError("Account not found.")
+            raise ValueError("找不到對應的帳戶")
         return account
 
     def bootstrap_portfolio(
