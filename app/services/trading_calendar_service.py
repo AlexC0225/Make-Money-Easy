@@ -1,7 +1,8 @@
 from datetime import date, datetime
+from threading import Lock
+from time import monotonic
 
 import requests
-from time import monotonic
 
 
 class TradingCalendarServiceError(Exception):
@@ -10,9 +11,12 @@ class TradingCalendarServiceError(Exception):
 
 class TradingCalendarService:
     HOLIDAY_API_URL = "https://www.twse.com.tw/holidaySchedule/holidaySchedule"
-    REQUEST_TIMEOUT_SECONDS = 20
+    REQUEST_TIMEOUT_SECONDS = 5
+    FAILURE_RETRY_SECONDS = 30
     _holiday_cache: dict[int, set[date]] = {}
     _fetched_at: dict[int, float] = {}
+    _failures: dict[int, tuple[float, str]] = {}
+    _fetch_lock = Lock()
 
     def is_trading_day(self, target_date: date | None = None) -> bool:
         candidate = target_date or datetime.now().date()
@@ -21,10 +25,25 @@ class TradingCalendarService:
         return candidate not in self._get_holiday_dates(candidate.year)
 
     def _get_holiday_dates(self, year: int) -> set[date]:
-        cached = self._holiday_cache.get(year)
-        if cached is not None and monotonic() - self._fetched_at.get(year, 0) < 3600:
-            return cached
+        # Serialize refreshes so concurrent requests share both success and failure.
+        with self._fetch_lock:
+            cached = self._holiday_cache.get(year)
+            if cached is not None and monotonic() - self._fetched_at.get(year, 0) < 3600:
+                return cached
+            failure = self._failures.get(year)
+            if failure is not None and monotonic() - failure[0] < self.FAILURE_RETRY_SECONDS:
+                raise TradingCalendarServiceError(failure[1])
+            try:
+                holidays = self._fetch_holiday_dates(year)
+            except TradingCalendarServiceError as exc:
+                self._failures[year] = (monotonic(), str(exc))
+                raise
+            self._holiday_cache[year] = holidays
+            self._fetched_at[year] = monotonic()
+            self._failures.pop(year, None)
+            return holidays
 
+    def _fetch_holiday_dates(self, year: int) -> set[date]:
         roc_year = year - 1911
         try:
             response = requests.get(
@@ -55,6 +74,4 @@ class TradingCalendarService:
                 continue
             holidays.add(target_date)
 
-        self._holiday_cache[year] = holidays
-        self._fetched_at[year] = monotonic()
         return holidays

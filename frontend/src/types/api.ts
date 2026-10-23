@@ -159,7 +159,7 @@ export type StrategyDefinition = {
 }
 
 export type DailyDataReadiness = {
-  status: 'ready' | 'pending' | 'stale' | 'missing' | 'incomplete' | 'insufficient_history' | 'calendar_unavailable' | 'signal_stale' | 'unknown'
+  status: 'ready' | 'pending' | 'stale' | 'missing' | 'incomplete' | 'insufficient_history' | 'calendar_unavailable' | 'signal_stale' | 'unknown' | 'not_tradable'
   ready: boolean
   latest_data_date: string | null
   expected_data_date: string | null

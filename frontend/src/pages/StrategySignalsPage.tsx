@@ -30,7 +30,7 @@ function formatDateTime(value?: string | null) {
     return 'n/a'
   }
 
-  return new Date(value).toLocaleString('zh-TW', { hour12: false })
+  return new Date(value).toLocaleString('zh-TW', { hour12: false, timeZone: 'Asia/Taipei' })
 }
 
 function getIndustryLabel(industry?: string | null) {

@@ -444,6 +444,7 @@ def test_noop_refetch_cannot_claim_ready_without_calendar(client, monkeypatch):
 
     import requests
     monkeypatch.setattr('app.services.trading_calendar_service.TradingCalendarService._holiday_cache', {})
+    monkeypatch.setattr('app.services.trading_calendar_service.TradingCalendarService._failures', {})
     def unavailable(*args, **kwargs):
         raise requests.RequestException('calendar unavailable')
     monkeypatch.setattr('app.services.trading_calendar_service.requests.get', unavailable)

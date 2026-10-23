@@ -83,7 +83,7 @@ class StrategyService:
             raise StrategyServiceError("Stock not found. Please sync the stock first.")
 
         prices = self.stock_repository.get_daily_prices(stock.id)
-        readiness = DailyDataReadiness().assess(prices, minimum_history=strategy.minimum_required_history)
+        readiness = DailyDataReadiness().assess(prices, minimum_history=strategy.minimum_required_history, for_execution=True)
         if not readiness.ready:
             row = StrategyRun(
                 strategy_name=strategy_name, stock_id=stock.id, signal='BLOCKED', signal_reason=readiness.reason,
@@ -197,6 +197,7 @@ class StrategyService:
                 readiness_by_key[key] = DailyDataReadiness().assess(
                     self.stock_repository.get_daily_prices(row.stock_id),
                     minimum_history=strategy.minimum_required_history if strategy else 1,
+                    for_execution=True,
                 )
             readiness = readiness_by_key[key]
             if readiness.ready and (row.signal_time.date() != readiness.expected_data_date or row.signal == 'BLOCKED'):

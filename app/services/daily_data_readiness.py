@@ -36,7 +36,7 @@ class DailyDataReadiness:
         raise TradingCalendarServiceError('No trading session found in calendar.')
 
     def assess(self, prices: list, *, minimum_history: int = 1, requested_end: date | None = None,
-               start_date: date | None = None) -> DailyDataReadinessRead:
+               start_date: date | None = None, for_execution: bool = False) -> DailyDataReadinessRead:
         now = market_now()
         latest = max((bar.trade_date for bar in prices if bar.trade_date <= now.date()), default=None)
         common = dict(checked_at=now, latest_data_date=latest)
@@ -77,6 +77,9 @@ class DailyDataReadiness:
                 values = [bar.open_price, bar.high_price, bar.low_price, bar.close_price]
                 if any(value is None or not isfinite(value) or value <= 0 for value in values) or bar.volume is None or bar.volume < 0:
                     return DailyDataReadinessRead(**common, status='incomplete', reason=f'{bar.trade_date} 的日線價量欄位不完整。')
+            if for_execution and (latest_bar.volume == 0 or latest_bar.trading_status not in {None, 'tradable'}):
+                return DailyDataReadinessRead(**common, status='not_tradable', retryable=False,
+                    reason='最新日線為零量或不可交易狀態，暫停可執行建議。')
             return DailyDataReadinessRead(**common, status='ready', ready=True, retryable=False, reason='資料已涵蓋預期交易日及所需歷史區間。')
         except TradingCalendarServiceError:
             return DailyDataReadinessRead(**common, status='calendar_unavailable', reason='無法確認交易日曆，暫停可執行建議並允許重試。')

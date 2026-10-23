@@ -89,7 +89,7 @@ def get_stock_history(
 def get_daily_readiness(code: str, db: Session = Depends(get_db_session)) -> DailyDataReadinessRead:
     repository = StockRepository(db)
     stock = repository.get_by_code(code)
-    return DailyDataReadiness().assess(repository.get_daily_prices(stock.id) if stock else [])
+    return DailyDataReadiness().assess(repository.get_daily_prices(stock.id) if stock else [], for_execution=True)
 
 
 @router.get("/{code}/history-range", response_model=HistoricalRangeResponse)

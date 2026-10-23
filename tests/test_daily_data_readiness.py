@@ -29,6 +29,7 @@ def market_clock(monkeypatch):
     monkeypatch.setattr('app.services.trading_calendar_service.requests.get', lambda *args, **kwargs: CalendarResponse())
     from app.services.trading_calendar_service import TradingCalendarService
     monkeypatch.setattr(TradingCalendarService, '_holiday_cache', {})
+    monkeypatch.setattr(TradingCalendarService, '_failures', {}, raising=False)
     return state
 
 
@@ -216,3 +217,75 @@ def test_legacy_prices_upgrade_with_unknown_confirmation_time(client, market_clo
         assert response.json()['latest_data_date'] == end.isoformat()
         assert response.json()['status'] == 'pending'
         assert response.json()['source_fetched_at'] is None
+
+
+@pytest.mark.parametrize('volume,status', [(0, None), (100_000, 'suspended')])
+def test_latest_nontradable_day_blocks_recommendation_and_trading(client, market_clock, volume, status):
+    _, end = seed_rsi_entry_history()
+    market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
+    with get_session_factory()() as session:
+        bar = session.query(DailyPrice).filter_by(trade_date=end).one()
+        bar.volume, bar.trading_status = volume, status
+        session.commit()
+    user_id = workspace_user(client)
+    response = client.post('/api/v1/strategies/run', json={
+        'user_id': user_id, 'code': '2330', 'strategy_name': 'connors_rsi2_long', 'execute_trade': True,
+    })
+    assert response.status_code == 200
+    assert response.json()['signal'] == 'BLOCKED'
+    assert response.json()['data_readiness']['status'] == 'not_tradable'
+    assert response.json()['execution']['applied'] is False
+    assert client.get(f'/api/v1/portfolio/trades?user_id={user_id}').json() == []
+
+
+def test_past_suspension_does_not_permanently_block_current_valid_data(client, market_clock):
+    _, end = seed_rsi_entry_history()
+    market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
+    with get_session_factory()() as session:
+        bar = session.query(DailyPrice).filter_by(trade_date=end - timedelta(days=1)).one()
+        bar.volume, bar.trading_status = 0, 'suspended'
+        session.commit()
+    response = client.post('/api/v1/strategies/run', json={
+        'user_id': workspace_user(client), 'code': '2330', 'strategy_name': 'connors_rsi2_long',
+    })
+    assert response.json()['actionable'] is True
+
+
+def test_calendar_outage_keeps_signal_list_responsive_and_nonactionable(client, market_clock, monkeypatch):
+    from time import monotonic, sleep
+    import requests
+    from app.db.models.strategy import StrategyRun
+    from app.services import trading_calendar_service
+
+    calendar_time = {'value': monotonic()}
+    available_source = trading_calendar_service.requests.get
+    monkeypatch.setattr(trading_calendar_service, 'monotonic', lambda: calendar_time['value'])
+
+    with get_session_factory()() as session:
+        for index in range(20):
+            stock = Stock(code=str(1000 + index), name=f'Stock {index}', market='TSEC')
+            session.add(stock)
+            session.flush()
+            session.add(StrategyRun(stock_id=stock.id, strategy_name='connors_rsi2_long',
+                                    signal='BUY', signal_time=market_clock['now']))
+        session.commit()
+
+    def unavailable(*args, **kwargs):
+        sleep(0.15)
+        raise requests.RequestException('calendar unavailable')
+
+    monkeypatch.setattr('app.services.trading_calendar_service.requests.get', unavailable)
+    started = monotonic()
+    response = client.get('/api/v1/strategies/signals?latest_only=true')
+    elapsed = monotonic() - started
+    assert response.status_code == 200
+    assert len(response.json()) == 20
+    assert all(row['data_readiness']['status'] == 'calendar_unavailable' and not row['actionable']
+               for row in response.json())
+    assert elapsed < 2, f'Signal list took {elapsed:.2f}s during a calendar outage'
+    monkeypatch.setattr(trading_calendar_service.requests, 'get', available_source)
+    calendar_time['value'] += 31
+    recovered = client.get('/api/v1/strategies/signals?latest_only=true')
+    assert recovered.status_code == 200
+    assert all(row['data_readiness']['status'] == 'pending' and not row['actionable']
+               for row in recovered.json())

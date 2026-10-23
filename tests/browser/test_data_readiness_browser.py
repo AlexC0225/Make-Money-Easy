@@ -1,5 +1,6 @@
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
+import re
 
 from tests.test_daily_data_readiness import market_clock
 from tests.test_backtest_funds import seed_rsi_entry_history
@@ -15,6 +16,8 @@ def test_member_sees_blocked_signal_and_can_inspect_data_freshness(client, brows
     expected = end + timedelta(days=1)
     market_clock['now'] = datetime.combine(expected, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
     page, url = browser_page
+    timezone_session = page.context.new_cdp_session(page)
+    timezone_session.send('Emulation.setTimezoneOverride', {'timezoneId': 'America/New_York'})
     enter_workspace(client, page, url)
     user_id = int(page.evaluate("localStorage.getItem('mme-active-user-id')"))
     response = client.post('/api/v1/strategies/run', json={
@@ -22,8 +25,11 @@ def test_member_sees_blocked_signal_and_can_inspect_data_freshness(client, brows
     })
     assert response.status_code == 200
     page.goto(f'{url}/signals')
+    assert page.evaluate('Intl.DateTimeFormat().resolvedOptions().timeZone') == 'America/New_York'
     page.get_by_role('tab', name='不可執行 1').click()
     expect(page.get_by_text(f'最後資料日：{end.isoformat()}', exact=True)).to_be_visible()
+    expect(page.locator('p').filter(has_text=re.compile(r'^來源確認時間：'))).to_have_text(
+        re.compile(r'^來源確認時間：2025/10/9 18:00:00(?:（台灣時間）)?$'))
     expect(page.get_by_text(f'預期資料日：{expected.isoformat()}', exact=True)).to_be_visible()
     expect(page.get_by_text('資料過期', exact=True)).to_be_visible()
     expect(page.get_by_text('行情未涵蓋預期資料日，請重新同步。', exact=True).first).to_be_visible()

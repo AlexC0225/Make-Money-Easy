@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class DailyDataReadinessRead(BaseModel):
-    status: Literal['ready', 'pending', 'stale', 'missing', 'incomplete', 'insufficient_history', 'calendar_unavailable', 'signal_stale', 'unknown']
+    status: Literal['ready', 'pending', 'stale', 'missing', 'incomplete', 'insufficient_history', 'calendar_unavailable', 'signal_stale', 'unknown', 'not_tradable']
     ready: bool = False
     latest_data_date: date | None = None
     expected_data_date: date | None = None
