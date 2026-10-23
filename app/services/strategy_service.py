@@ -1,4 +1,5 @@
-from datetime import datetime
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
@@ -87,7 +88,8 @@ class StrategyService:
         if not readiness.ready:
             row = StrategyRun(
                 strategy_name=strategy_name, stock_id=stock.id, signal='BLOCKED', signal_reason=readiness.reason,
-                signal_time=daily_data_readiness.market_now(), snapshot_json={'data_readiness': readiness.model_dump(mode='json')},
+                signal_time=daily_data_readiness.market_now().astimezone(timezone.utc),
+                snapshot_json={'data_readiness': readiness.model_dump(mode='json'), 'signal_time_storage': 'utc_v1'},
             )
             self.session.add(row)
             self.session.flush()
@@ -105,6 +107,7 @@ class StrategyService:
         )
 
         snapshot = {
+            'signal_time_storage': 'utc_v1',
             'data_readiness': readiness.model_dump(mode='json'),
             **signal.snapshot,
             "trade_frequency": strategy.trade_frequency,
@@ -115,7 +118,7 @@ class StrategyService:
             stock_id=stock.id,
             signal=signal.signal,
             signal_reason=signal.reason,
-            signal_time=datetime.combine(signal.trade_date, datetime.min.time()),
+            signal_time=datetime.combine(signal.trade_date, datetime.min.time(), ZoneInfo('Asia/Taipei')).astimezone(timezone.utc),
             snapshot_json=snapshot,
         )
         self.session.add(strategy_run)
@@ -200,7 +203,7 @@ class StrategyService:
                     for_execution=True,
                 )
             readiness = readiness_by_key[key]
-            if readiness.ready and (row.signal_time.date() != readiness.expected_data_date or row.signal == 'BLOCKED'):
+            if readiness.ready and (self._signal_time(row).date() != readiness.expected_data_date or row.signal == 'BLOCKED'):
                 readiness = readiness.model_copy(update={
                     'status': 'signal_stale', 'ready': False, 'retryable': False,
                     'reason': '此訊號不屬於目前預期資料日，請重新執行策略分析。',
@@ -374,6 +377,16 @@ class StrategyService:
         }
 
     @staticmethod
+    def _signal_time(row: StrategyRun) -> datetime:
+        # Historical signals used Taiwan-local midnight (BLOCKED used the local check time).
+        # New records persist UTC; SQLite strips the timezone, so record its encoding.
+        value = row.signal_time
+        if value.tzinfo is None:
+            storage_zone = timezone.utc if (row.snapshot_json or {}).get('signal_time_storage') == 'utc_v1' else ZoneInfo('Asia/Taipei')
+            value = value.replace(tzinfo=storage_zone)
+        return value.astimezone(ZoneInfo('Asia/Taipei'))
+
+    @staticmethod
     def _serialize_signal_run(
         row: StrategyRun,
         execution: StrategyExecutionRead | None = None,
@@ -390,8 +403,8 @@ class StrategyService:
             industry=row.stock.industry,
             signal=row.signal,
             signal_reason=row.signal_reason,
-            signal_time=row.signal_time,
-            created_at=row.created_at,
+            signal_time=StrategyService._signal_time(row),
+            created_at=(row.created_at.replace(tzinfo=timezone.utc) if row.created_at.tzinfo is None else row.created_at) if row.created_at else None,
             snapshot=row.snapshot_json,
             execution=execution,
         )

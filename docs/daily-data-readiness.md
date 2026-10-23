@@ -25,6 +25,8 @@
 
 策略入口未就緒時保存 BLOCKED 診斷，返回原因及零成交，不呼叫策略求值或交易執行。讀取已保存訊號時重新檢查目前預期日；舊 BUY／SELL 不因行情補齊就自動變成新建議。原 snapshot 保持不變，API 的 `data_readiness` 是目前檢查，`actionable` 僅表示資料與訊號時效通過，不保證其他交易條件或成交。
 
+`signal_time` 沿用日線資料日的台灣午夜語意，BLOCKED 則是實際檢查時間；`created_at` 才是紀錄建立時間。新訊號以 UTC 保存，snapshot 的 `signal_time_storage=utc_v1` 標記 SQLite 無 offset 值的解讀方式。API 明確輸出訊號時間的 +08:00；舊訊號的 naive 值依原本台灣時間語意解讀，不改寫歷史資料。資料庫產生的 naive `created_at` 按 UTC 解讀。
+
 日曆使用[證交所市場開休市日期](https://www.twse.com.tw/zh/trading/holiday.html)來源，排除「開始交易日／最後交易日」等開市標記；無效或空回應不快取為空假日表。有效年度快取一小時。臨時休市仍受此來源是否發布及快取時效限制，未宣稱已整合所有緊急公告。
 
 日曆 HTTP 連線／讀取逾時設為 5 秒；失敗暫存 30 秒後允許重試，期間仍回傳 calendar_unavailable。同一程序的刷新使用鎖，並行請求共用結果，避免清單逐檔或重複輪詢等待同一故障來源。

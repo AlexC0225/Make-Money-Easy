@@ -96,6 +96,10 @@ def test_complete_data_allows_real_signal_but_saved_signal_expires_next_session(
     assert created.status_code == 200
     assert created.json()['signal'] == 'BUY'
     assert created.json()['actionable'] is True
+    assert datetime.fromisoformat(created.json()['signal_time']).utcoffset() == timedelta(hours=8)
+    assert datetime.fromisoformat(created.json()['created_at']).utcoffset() == timedelta(0)
+    reread = client.get('/api/v1/strategies/signals?latest_only=true').json()[0]
+    assert reread['signal_time'] == created.json()['signal_time']
     original_snapshot = created.json()['snapshot']
     next_day = last_day + timedelta(days=1)
     market_clock['now'] += timedelta(days=1)
