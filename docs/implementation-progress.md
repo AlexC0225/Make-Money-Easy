@@ -210,10 +210,28 @@
 
 審查結果：Standards 1 項 heuristic 已修正，Spec 0 項，無未解決阻擋事項。
 
+## #12：每位成員的自選股與交易資料獨立
+
+已實作：個人資產、持倉、委託、成交、自選股、初始化及策略設定都依已驗證身分存取；管理者亦不能指定其他成員。手動策略只執行本人計畫，同步預覽使用本人選股與持倉；登入／登出通知所有分頁清除快取並重新驗證。
+
+- 實作提交 `077d6f8`、`abe9639`，本地 main，尚未推送。
+- 16 個 SQLite／PostgreSQL API 案例驗證所有權、真實交易、設定、同步、個人手動執行與登入啟用遷移。未確定可登入的舊成員保持停用。
+- 2 個跨成員／跨分頁瀏覽器案例在 SQLite 與 PostgreSQL 通過；另 2 個真實流程驗證停用及失敗摘要。
+- 完整回歸 235 passed，含 32 個瀏覽器案例；審查修正後會員瀏覽器檔 4 passed。TypeScript／build 通過，保留既有 bundle 大小及 websockets 警告。
+- 操作邊界見 [成員交易資料所有權](member-portfolio-ownership.md)。本票不宣稱回測或股票候選已隔離，分別由 #13、#14 處理。
+
+### Standards
+
+1 項硬性規範問題已修正：停用及失敗的手動計畫不再宣稱完成，新增真實瀏覽器驗證；複查通過。無其他 heuristic。
+
+### Spec
+
+未發現本票驗收缺漏或不必要擴張。審查結果：無未解決阻擋事項。
+
 ## 全專案檢查待處理
 
 前端全專案 lint 目前為 4 errors、1 warning，位於 DashboardPage、SetupPage、StockAutocompleteInput，主要是 render/effect 狀態與 hook 規則；建置可通過。BacktestsPage、LogsPage 與 LoginPage 的狀態衍生問題已修復。後續相關頁面修改時處理其餘問題，全部票完成前必須重新驗證。
 
 ## 下一項
 
-#12：每位成員的自選股與交易資料獨立，在 SQLite 與 PostgreSQL 驗證所有權。
+#13：個人回測與歷史研究紀錄隔離，未知歸屬不公開。
