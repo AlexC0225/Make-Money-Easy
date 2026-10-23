@@ -69,7 +69,7 @@ def test_rerun_uses_retained_prices_and_costs_and_creates_a_linked_result(client
     assert client.get(f"/api/v1/backtests/{replay['id']}/snapshot").json() == client.get(f"/api/v1/backtests/{original['id']}/snapshot").json()
 
 
-@pytest.mark.parametrize('missing', ['strategy', 'engine', 'market_content', 'request', 'start_indices'])
+@pytest.mark.parametrize('missing', ['strategy', 'engine', 'market_content', 'request', 'start_indices', 'lot_size_setting'])
 def test_rerun_refuses_unavailable_versions_or_incomplete_saved_prices(client, missing):
     from copy import deepcopy
     from app.db.models.strategy import BacktestResult
@@ -87,6 +87,8 @@ def test_rerun_refuses_unavailable_versions_or_incomplete_saved_prices(client, m
             del snapshot['request']['initial_cash']
         elif missing == 'start_indices':
             del snapshot['start_indices']['2330']
+        elif missing == 'lot_size_setting':
+            del snapshot['settings']['default_lot_size']
         else:
             snapshot[missing]['version'] = 'retired'
         row.experiment_json = snapshot

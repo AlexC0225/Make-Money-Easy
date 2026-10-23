@@ -6,6 +6,7 @@ from importlib import import_module, metadata
 import inspect
 import json
 import platform
+from math import isfinite
 
 from app.services.daily_backtest_engine import daily_execution_policy
 from app.db.models.market_data import DailyPrice
@@ -116,7 +117,13 @@ def replay_unavailable_reason(snapshot, strategies, settings) -> str | None:
                 or set(snapshot['request']['codes']) != set(snapshot['market'])
                 or any(not value['prices'] for value in snapshot['market'].values())):
             return '保存的行情快照不完整或內容不一致，無法原樣重跑。'
-        original_settings = settings.model_copy(update=snapshot['settings'])
+        saved_settings = snapshot['settings']
+        if (set(saved_settings) != {'default_fee_rate', 'default_tax_rate', 'default_lot_size'}
+                or type(saved_settings['default_lot_size']) is not int or saved_settings['default_lot_size'] <= 0
+                or any(type(saved_settings[key]) not in (int, float) or not isfinite(saved_settings[key])
+                       or saved_settings[key] < 0 for key in ('default_fee_rate', 'default_tax_rate'))):
+            return '實驗快照缺少有效的成本或整股設定，無法原樣重跑。'
+        original_settings = settings.model_copy(update=saved_settings)
         if snapshot['execution_policy'] != daily_execution_policy(original_settings):
             return '原成交政策目前不可用，無法原樣重跑。'
     except (KeyError, TypeError, ValueError):

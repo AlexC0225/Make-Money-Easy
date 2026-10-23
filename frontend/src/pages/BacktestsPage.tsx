@@ -120,13 +120,14 @@ export function BacktestsPage() {
   const highlightedResult = selectedResultQuery.data ?? null
   const rerunMutation = useMutation({
     mutationFn: api.rerunBacktest,
-    onSuccess: async (result) => {
-      navigate(`/backtests/${result.id}`)
+    onSuccess: async (result, sourceId) => {
+      if (selectedBacktestId === sourceId) navigate(`/backtests/${result.id}`)
       await queryClient.invalidateQueries({ queryKey: ['backtests', activeUserId] })
     },
   })
-  const rerunError = isApiError(rerunMutation.error) && typeof rerunMutation.error.detail === 'string'
-    ? rerunMutation.error.detail : rerunMutation.error?.message
+  const rerunError = rerunMutation.variables !== selectedBacktestId ? undefined
+    : isApiError(rerunMutation.error) && typeof rerunMutation.error.detail === 'string'
+      ? rerunMutation.error.detail : rerunMutation.error?.message
   const pageResults = (backtestsQuery.data ?? []).slice(0, pageSize)
 
   const highlightedHistoryQuery = useQuery({
@@ -485,7 +486,7 @@ export function BacktestsPage() {
               className={clsx('signal-item signal-item-button', item.id === highlightedResult?.id && 'signal-item-button--active')}
               key={item.id}
               type="button"
-              onClick={() => { rerunMutation.reset(); navigate(`/backtests/${item.id}${beforeId ? `?before_id=${beforeId}` : ''}`) }}
+              onClick={() => navigate(`/backtests/${item.id}${beforeId ? `?before_id=${beforeId}` : ''}`)}
             >
               <div>
                 <p>回測 #{item.id}</p>

@@ -54,3 +54,32 @@ def test_member_can_page_to_older_results_and_legacy_results_explain_missing_sna
     expect(page.get_by_role('button', name='依原快照重跑', exact=True)).to_be_disabled()
     page.get_by_role('button', name='最新紀錄', exact=True).click()
     expect(page.get_by_text('回測 #13', exact=True)).to_be_visible()
+
+
+def test_switching_history_keeps_pending_rerun_visible_and_does_not_redirect_later(client, browser_page):
+    from playwright.sync_api import expect
+
+    client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
+    start, end = seed_rsi_entry_history()
+    original = run_rsi_backtest(client, start, end, initial_cash=100_142)
+    other = run_rsi_backtest(client, start, end, initial_cash=10_000)
+    page, url = browser_page
+    enter_workspace(client, page, url)
+    page.goto(f"{url}/backtests/{original['id']}")
+    pending = []
+    page.route('**/api/v1/backtests/*/rerun', lambda route: pending.append(route))
+    try:
+        page.get_by_role('button', name='依原快照重跑', exact=True).click()
+        expect(page.get_by_role('button', name='重跑中…', exact=True)).to_be_disabled()
+        page.get_by_role('button').filter(has=page.get_by_text(f"回測 #{other['id']}", exact=True)).click()
+        expect(page).to_have_url(f"{url}/backtests/{other['id']}")
+        expect(page.get_by_role('button', name='重跑中…', exact=True)).to_be_disabled()
+        pending.pop().continue_()
+        expect(page.get_by_role('button', name='依原快照重跑', exact=True)).to_be_enabled()
+        expect(page).to_have_url(f"{url}/backtests/{other['id']}")
+        results = client.get('/api/v1/backtests').json()
+        assert len(results) == 3
+        assert results[0]['source_result_id'] == original['id']
+    finally:
+        for route in pending:
+            route.abort()
