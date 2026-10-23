@@ -3,7 +3,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db_session, get_twstock_client
+from app.api.deps import get_db_session, get_twstock_client, require_admin
 from app.db.repositories.stock_repository import StockRepository
 from app.schemas.stock import (
     HistoricalRangeResponse,
@@ -172,7 +172,7 @@ def get_realtime_quote(
         ) from exc
 
 
-@router.post("/{code}/sync", response_model=StockSyncResponse)
+@router.post("/{code}/sync", response_model=StockSyncResponse, dependencies=[Depends(require_admin)])
 def sync_stock_history(
     code: str,
     year: int = Query(..., ge=1990, le=2100),

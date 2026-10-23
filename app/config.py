@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     quote_max_age_seconds: int = Field(default=120, gt=0, le=3600)
     scheduler_timezone: str = "Asia/Taipei"
     scheduler_enabled: bool = True
+    session_max_age_seconds: int = Field(default=28_800, ge=60, le=86_400)
+    session_cookie_secure: bool = True
     cors_origins: list[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",

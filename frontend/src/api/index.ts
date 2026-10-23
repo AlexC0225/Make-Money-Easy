@@ -41,6 +41,8 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   getSingletonUser: () => request<SingleUserResponse>('/users/singleton'),
+  getSession: () => request<LoginResponse>('/users/me'),
+  logoutUser: () => request<void>('/users/logout', { method: 'POST' }),
   loginUser: (payload: LoginPayload) =>
     request<LoginResponse>('/users/login', {
       method: 'POST',

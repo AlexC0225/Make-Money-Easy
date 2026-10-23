@@ -52,6 +52,8 @@ def browser_page(client, tmp_path):
         resources.callback(stop_server, server, thread)
         env = {**os.environ, "VITE_API_PROXY_TARGET": f"http://127.0.0.1:{api_port}"}
         url = f"http://127.0.0.1:{frontend_port}"
+        from app.config import get_settings
+        get_settings().cors_origins.append(url)
         log = resources.enter_context((tmp_path / "vite.log").open("w", encoding="utf-8"))
         process = subprocess.Popen(
             [node, str(frontend / "node_modules/vite/bin/vite.js"), "--host", "127.0.0.1",

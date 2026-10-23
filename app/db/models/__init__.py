@@ -1,4 +1,5 @@
 from app.db.models.automation import AutomationConfig
+from app.db.models.auth import AuthSession
 from app.db.models.market_data import DailyPrice, RealtimeQuote
 from app.db.models.order import Order, Trade
 from app.db.models.portfolio import Position
@@ -8,6 +9,7 @@ from app.db.models.watchlist import WatchlistItem
 from app.db.models.user import Account, User
 
 __all__ = [
+    "AuthSession",
     "AutomationConfig",
     "Account",
     "BacktestResult",

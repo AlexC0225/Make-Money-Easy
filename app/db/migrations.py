@@ -26,6 +26,12 @@ REVISIONS = (
     )),
     ("0008_position_assessment", "positions", (("last_assessment", "JSON"),)),
     ("0009_automation_version", "automation_configs", (("version", "INTEGER NOT NULL DEFAULT 1"),)),
+    ("0010_verified_sessions", "auth_sessions", ()),
+    ("0011_member_admin_role", "users", (("is_admin", "BOOLEAN NOT NULL DEFAULT FALSE"),)),
+    ("0012_login_throttle", "users", (
+        ("failed_login_count", "INTEGER NOT NULL DEFAULT 0"),
+        ("login_locked_until", "TIMESTAMP WITH TIME ZONE"),
+    )),
 )
 
 

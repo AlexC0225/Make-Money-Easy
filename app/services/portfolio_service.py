@@ -12,7 +12,6 @@ from app.schemas.portfolio import (
     PositionRead,
 )
 from app.services.twstock_client import TwStockClient
-from app.services.user_service import UserService
 
 
 class PortfolioService:
@@ -78,7 +77,9 @@ class PortfolioService:
     ) -> PortfolioBootstrapResponse:
         if payload.user_id is None:
             existing_user = self.user_repository.get_single_user()
-            user = existing_user if existing_user is not None else UserService(self.session).create_user(payload)
+            if existing_user is None:
+                raise ValueError('Workspace credentials must be initialized by the operator.')
+            user = existing_user
         else:
             user = self.user_repository.get_user(payload.user_id)
             if user is None:

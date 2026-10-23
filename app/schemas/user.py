@@ -23,6 +23,7 @@ class UserCreate(BaseModel):
 
 class UserLoginRequest(BaseModel):
     login: str = Field(min_length=3, max_length=255)
+    password: str = Field(min_length=1, max_length=128)
 
 
 class UserRead(BaseModel):
@@ -30,6 +31,7 @@ class UserRead(BaseModel):
     username: str
     email: EmailStr
     created_at: datetime
+    is_admin: bool
 
     model_config = ConfigDict(from_attributes=True)
 

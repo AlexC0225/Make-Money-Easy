@@ -22,7 +22,7 @@ export function isApiError(error: unknown): error is ApiError {
 
 function errorMessage(detail: unknown, status: number) {
   if (status >= 500) return '服務暫時無法使用，請稍後重試。'
-  if (status === 401) return '登入已失效，請重新登入。'
+  if (status === 401) return typeof detail === 'string' && /[\u3400-\u9fff]/.test(detail) ? detail : '登入已失效，請重新登入。'
   if (status === 403) return '沒有權限執行此操作。'
   if (status === 429) return '請求過於頻繁，請稍後重試。'
   if (status === 422) return '請修正欄位後再儲存。'
@@ -58,15 +58,20 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   const response = await fetch(`${API_PREFIX}${path}${search.size ? `?${search}` : ''}`, {
     headers: {
       'Content-Type': 'application/json',
+      'X-MME-Request': '1',
       ...headers,
     },
     ...rest,
+    credentials: 'same-origin',
   }).catch((error: unknown) => {
     if (error instanceof DOMException && error.name === 'AbortError') throw error
     throw new ApiError('連線失敗，請檢查網路後重試。', 0)
   })
 
   if (!response.ok) {
+    if (response.status === 401 && path !== '/users/login' && path !== '/users/me') {
+      window.dispatchEvent(new Event('mme-session-expired'))
+    }
     const payload = (await response.json().catch(() => null)) as { detail?: unknown } | null
     const detail = payload?.detail
     throw new ApiError(errorMessage(detail, response.status), response.status, detail)

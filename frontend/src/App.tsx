@@ -1,5 +1,5 @@
 ﻿import { useEffect, useState, type ReactElement } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import {
   Activity,
   BriefcaseBusiness,
@@ -9,13 +9,14 @@ import {
   LogOut,
   X,
 } from 'lucide-react'
-import { Link, Navigate, NavLink, Route, Routes, useNavigate } from 'react-router-dom'
+import { Link, Navigate, NavLink, Route, Routes } from 'react-router-dom'
 
 import { api } from './api'
 import { isApiError } from './api/client'
+import { SessionProvider } from './components/SessionProvider'
+import { useSession } from './lib/session'
 import {
   clearActiveSyncRun,
-  clearActiveUserId,
   getActiveSyncRun,
   getActiveUserId,
   subscribeStorageUpdated,
@@ -72,11 +73,12 @@ function isSyncLookupGracePeriod(activeSyncRun: ActiveSyncRun | null) {
 }
 
 function RequireSession({ children }: { children: ReactElement }) {
-  return getActiveUserId() === null ? <Navigate to="/login" replace /> : children
+  return useSession().user === null ? <Navigate to="/login" replace /> : children
 }
 
 function AppShell() {
-  const navigate = useNavigate()
+  const session = useSession()
+  const logout = useMutation({ mutationFn: session.logout })
   const activeUserId = getActiveUserId()
   const [activeSyncRun, setActiveSyncRunState] = useState<ActiveSyncRun | null>(() => getActiveSyncRun())
 
@@ -169,16 +171,14 @@ function AppShell() {
             <button
               className="ghost-button ghost-button--sidebar"
               type="button"
-              onClick={() => {
-                clearActiveUserId()
-                clearActiveSyncRun()
-                navigate('/login')
-              }}
+              disabled={logout.isPending}
+              onClick={() => logout.mutate()}
             >
               <LogOut size={16} />
               登出
             </button>
           ) : null}
+          {logout.error ? <p role="alert">{logout.error.message}</p> : null}
         </div>
       </aside>
 
@@ -266,13 +266,20 @@ function AppShell() {
   )
 }
 
-function App() {
+function SessionRoutes() {
+  const session = useSession()
+  if (session.status === 'checking') return <p role="status">正在驗證登入狀態…</p>
+  if (session.status === 'error') return <main><p role="alert">無法確認登入狀態，請重試。</p><button onClick={session.retry}>重試</button></main>
   return (
     <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/*" element={<AppShell />} />
+      <Route path="/login" element={session.user ? <Navigate to="/dashboard" replace /> : <LoginPage />} />
+      <Route path="/*" element={session.user ? <AppShell /> : <Navigate to="/login" replace />} />
     </Routes>
   )
+}
+
+function App() {
+  return <SessionProvider><SessionRoutes /></SessionProvider>
 }
 
 export default App

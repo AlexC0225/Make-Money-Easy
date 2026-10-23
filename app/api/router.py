@@ -1,13 +1,10 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+from app.api.deps import require_member, require_trusted_request
 
 from app.api.routes import backtests, jobs, market, portfolio, stocks, strategies, users, watchlist
 
-api_router = APIRouter()
+api_router = APIRouter(dependencies=[Depends(require_trusted_request)])
 api_router.include_router(users.router)
-api_router.include_router(stocks.router)
-api_router.include_router(portfolio.router)
-api_router.include_router(strategies.router)
-api_router.include_router(backtests.router)
-api_router.include_router(jobs.router)
-api_router.include_router(market.router)
-api_router.include_router(watchlist.router)
+for router in (stocks.router, portfolio.router, strategies.router, backtests.router,
+               jobs.router, market.router, watchlist.router):
+    api_router.include_router(router, dependencies=[Depends(require_member)])

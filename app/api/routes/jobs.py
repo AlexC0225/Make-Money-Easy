@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db_session, get_twstock_client
+from app.api.deps import get_db_session, get_twstock_client, require_admin
 from app.schemas.job import (
     AutomationRunResponse,
     HistoryRangeSyncRequest,
@@ -20,7 +20,7 @@ from app.services.sync_progress_service import SyncProgressService
 from app.services.market_data_service import MarketDataService, MarketDataServiceError
 from app.services.twstock_client import TwStockClient, TwStockClientError
 
-router = APIRouter(prefix="/jobs", tags=["jobs"])
+router = APIRouter(prefix="/jobs", tags=["jobs"], dependencies=[Depends(require_admin)])
 
 
 def _raise_database_http_exception(exc: SQLAlchemyError) -> None:

@@ -22,3 +22,5 @@ API 與排程啟動都透過 `create_db_and_tables` 執行有版本的增量升�
 `0008_position_assessment` 為持倉新增 nullable 的最近自動化評估 JSON，舊持倉保留原數量與成本，評估維持 null。SQLite 升級已由持倉 API 驗證。語意見 [持倉監控](holding-monitoring.md)。
 
 `0009_automation_version` 為既有策略設定加入整數版本 1，保留其他值；後續儲存以版本條件更新。舊客戶端須先讀取 version 並以 expected_version 送出更新。SQLite 升級由 API 驗證，契約見 [策略設定](automation-settings.md)。
+
+`0010_verified_sessions` 建立伺服器會話；`0011_member_admin_role` 新增明確管理角色（預設 false）；`0012_login_throttle` 加入失敗次數與暫時鎖定期限。既有無密碼憑證不再接受；管理者須於互動終端初始化密碼，不刪除帳本。SQLite 舊庫副本已透過 API 驗證原使用者、帳戶、持倉、委託、成交、自選股及設定保留，重複升級亦同。操作見 [登入與憑證初始化](authentication.md)。

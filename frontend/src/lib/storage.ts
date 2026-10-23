@@ -3,6 +3,7 @@ const AUTO_TRADE_STRATEGY_KEY = 'mme-auto-trade-strategy'
 const BACKTEST_STRATEGY_KEY = 'mme-backtest-strategy'
 const ACTIVE_SYNC_RUN_KEY = 'mme-active-sync-run'
 const STORAGE_UPDATED_EVENT = 'mme-storage-updated'
+let verifiedUserId: number | null = null
 
 export type ActiveSyncRun = {
   run_id: string
@@ -16,21 +17,17 @@ function emitStorageUpdated(key: string) {
 }
 
 export function getActiveUserId(): number | null {
-  const raw = window.localStorage.getItem(ACTIVE_USER_KEY)
-  if (!raw) {
-    return null
-  }
-
-  const parsed = Number(raw)
-  return Number.isFinite(parsed) ? parsed : null
+  return verifiedUserId
 }
 
 export function setActiveUserId(userId: number) {
+  verifiedUserId = userId
   window.localStorage.setItem(ACTIVE_USER_KEY, String(userId))
   emitStorageUpdated(ACTIVE_USER_KEY)
 }
 
 export function clearActiveUserId() {
+  verifiedUserId = null
   window.localStorage.removeItem(ACTIVE_USER_KEY)
   emitStorageUpdated(ACTIVE_USER_KEY)
 }

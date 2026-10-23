@@ -41,6 +41,7 @@ export type UserAccount = {
 }
 
 export type UserProfile = {
+  is_admin: boolean
   id: number
   username: string
   email: string
@@ -50,6 +51,7 @@ export type UserProfile = {
 
 export type LoginPayload = {
   login: string
+  password: string
 }
 
 export type LoginResponse = {

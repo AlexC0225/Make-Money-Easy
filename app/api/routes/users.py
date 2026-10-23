@@ -1,73 +1,56 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db_session
-from app.schemas.user import SingleUserResponse, UserCreate, UserLoginRequest, UserLoginResponse, UserWithAccountRead
-from app.services.portfolio_service import PortfolioService
-from app.services.user_service import UserService, UserServiceError
+from app.api.deps import get_db_session, require_member
+from app.config import get_settings
+from app.schemas.user import SingleUserResponse, UserLoginRequest, UserLoginResponse, UserWithAccountRead
+from app.services.auth_service import AuthService, LoginThrottled, SESSION_COOKIE
 
-router = APIRouter(prefix="/users", tags=["users"])
+router = APIRouter(prefix='/users', tags=['users'])
 
 
-@router.post("", response_model=UserWithAccountRead, status_code=status.HTTP_201_CREATED)
-def create_user(
-    payload: UserCreate,
-    db: Session = Depends(get_db_session),
-) -> UserWithAccountRead:
-    service = UserService(db)
+@router.post('/login', response_model=UserLoginResponse)
+def login_user(payload: UserLoginRequest, request: Request, response: Response,
+               db: Session = Depends(get_db_session)):
+    auth = AuthService(db)
     try:
-        user = service.create_user(payload)
+        result = auth.login(payload.login, payload.password)
+    except LoginThrottled:
+        raise HTTPException(status_code=429, detail='登入嘗試過多，請 15 分鐘後再試。')
+    if result is None:
         db.commit()
-        db.refresh(user)
-    except UserServiceError as exc:
-        db.rollback()
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-
-    return UserWithAccountRead.model_validate(user)
-
-
-@router.post("/login", response_model=UserLoginResponse)
-def login_user(
-    payload: UserLoginRequest,
-    db: Session = Depends(get_db_session),
-) -> UserLoginResponse:
-    service = UserService(db)
-    try:
-        user = service.authenticate(payload.login)
-    except UserServiceError as exc:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
-
-    return UserLoginResponse(
-        user=UserWithAccountRead.model_validate(user),
-        active_user_id=user.id,
-    )
+        raise HTTPException(status_code=401, detail='帳號或密碼不正確，或尚未啟用登入。')
+    user, token = result
+    auth.revoke(request.cookies.get(SESSION_COOKIE))
+    db.commit()
+    settings = get_settings()
+    response.set_cookie(SESSION_COOKIE, token, httponly=True, secure=settings.session_cookie_secure,
+                        samesite='strict', max_age=settings.session_max_age_seconds, path='/')
+    response.headers['Cache-Control'] = 'no-store'
+    return UserLoginResponse(user=UserWithAccountRead.model_validate(user), active_user_id=user.id)
 
 
-@router.get("/singleton", response_model=SingleUserResponse)
-def get_singleton_user(
-    db: Session = Depends(get_db_session),
-) -> SingleUserResponse:
-    service = UserService(db)
-    user = service.get_single_user()
-    if user is None:
-        return SingleUserResponse(requires_setup=True)
-
-    return SingleUserResponse(
-        user=UserWithAccountRead.model_validate(user),
-        active_user_id=user.id,
-        requires_setup=False,
-    )
+@router.post('/logout', status_code=204)
+def logout_user(request: Request, response: Response, db: Session = Depends(get_db_session)):
+    AuthService(db).revoke(request.cookies.get(SESSION_COOKIE))
+    db.commit()
+    response.delete_cookie(SESSION_COOKIE, path='/', secure=get_settings().session_cookie_secure,
+                           httponly=True, samesite='strict')
 
 
-@router.get("/{user_id}", response_model=UserWithAccountRead)
-def get_user(
-    user_id: int,
-    db: Session = Depends(get_db_session),
-) -> UserWithAccountRead:
-    service = PortfolioService(db)
-    try:
-        account = service._get_account(user_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    user = account.user
+@router.get('/singleton', response_model=SingleUserResponse)
+def get_singleton_user(user=Depends(require_member)):
+    return SingleUserResponse(user=UserWithAccountRead.model_validate(user), active_user_id=user.id,
+                              requires_setup=False)
+
+
+@router.get('/me', response_model=UserLoginResponse)
+def get_current_user(user=Depends(require_member)):
+    return UserLoginResponse(user=UserWithAccountRead.model_validate(user), active_user_id=user.id)
+
+
+@router.get('/{user_id}', response_model=UserWithAccountRead)
+def get_user(user_id: int, user=Depends(require_member)):
+    if user_id != user.id:
+        raise HTTPException(status_code=404, detail='找不到對應的帳戶')
     return UserWithAccountRead.model_validate(user)

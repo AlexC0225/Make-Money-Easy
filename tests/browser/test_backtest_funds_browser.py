@@ -2,11 +2,13 @@ from tests.test_backtest_funds import seed_legacy_backtest, seed_rsi_entry_histo
 
 
 def enter_workspace(client, page, url):
-    created = client.post("/api/v1/users", json={"username": "researcher", "email": "researcher@example.com"})
-    assert created.status_code == 201
-    login = client.post("/api/v1/users/login", json={"login": "researcher"})
-    assert login.status_code == 200
-    page.add_init_script(f"localStorage.setItem('mme-active-user-id', '{login.json()['active_user_id']}')")
+    from tests.auth_helpers import TEST_PASSWORD
+    member = client.get('/api/v1/users/me').json()
+    login = page.context.request.post(f'{url}/api/v1/users/login', data={
+        'login': member['user']['email'], 'password': TEST_PASSWORD,
+    }, headers={'X-MME-Request': '1'})
+    assert login.status == 200
+    page.add_init_script(f"localStorage.setItem('mme-active-user-id', '{member['active_user_id']}')")
     page.goto(f"{url}/backtests")
 
 
