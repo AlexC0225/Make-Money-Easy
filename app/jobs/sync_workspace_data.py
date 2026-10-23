@@ -1,4 +1,4 @@
-from datetime import datetime
+from app.services import daily_data_readiness
 
 from app.db.session import get_session_factory
 from app.services.automation_service import AutomationService
@@ -13,7 +13,7 @@ def run_close_sync_workspace_data_job() -> dict[str, object]:
     job_name = "sync-workspace-close-data"
     logger.log_event(job_name=job_name, status="RUNNING", event="started")
 
-    now = datetime.now()
+    now = daily_data_readiness.market_now()
     if not TradingCalendarService().is_trading_day(now.date()):
         result = {
             "skipped": True,
@@ -35,22 +35,25 @@ def run_close_sync_workspace_data_job() -> dict[str, object]:
         automation_service = AutomationService(session, twstock_client)
         codes = automation_service.resolve_daily_sync_codes()
         market_data_service = MarketDataService(session, twstock_client)
+        target_date = daily_data_readiness.DailyDataReadiness().expected_date(now)
         _, synced_codes, synced_rows, skipped_codes, failed_codes = market_data_service.sync_history_batch(
             codes=codes,
-            year=now.year,
-            month=now.month,
+            year=target_date.year,
+            month=target_date.month,
         )
         result = {
             "skipped": False,
-            "year": now.year,
-            "month": now.month,
+            'readiness': {code: state.model_dump(mode='json') for code, state in market_data_service.history_readiness.items()},
+            'retry_codes': [code for code, state in market_data_service.history_readiness.items() if state.retryable],
+            "year": target_date.year,
+            "month": target_date.month,
             "codes": codes,
             "synced_codes": synced_codes,
             "synced_rows": synced_rows,
             "skipped_codes": skipped_codes,
             "failed_codes": failed_codes,
         }
-        logger.log_event(job_name=job_name, status="SUCCESS", payload=result)
+        logger.log_event(job_name=job_name, status="PENDING" if result['retry_codes'] else "SUCCESS", payload=result)
         return result
     except Exception as exc:
         session.rollback()

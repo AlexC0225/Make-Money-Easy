@@ -1,4 +1,7 @@
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
+from tests.test_daily_data_readiness import market_clock
+from tests.test_backtest_funds import seed_rsi_entry_history
 
 from app.api.deps import get_twstock_client
 from app.db.models.market_data import DailyPrice
@@ -6,38 +9,15 @@ from app.db.models.stock import Stock
 from app.db.models.strategy import StrategyRun
 from app.db.session import get_session_factory
 from app.schemas.stock import RealtimeQuoteRead
-from app.services.strategy_service import StrategyService
-from app.strategies.base import StrategySignal
 
 
-def _seed_strategy_stock() -> None:
-    session = get_session_factory()()
-    try:
-        stock = Stock(code="2330", name="TSMC", market="TSEC", industry="Semiconductor", is_active=True)
-        session.add(stock)
-        session.flush()
-
-        start_date = date(2025, 1, 1)
-        for offset in range(240):
-            trade_date = start_date + timedelta(days=offset)
-            close_price = 800.0 + (offset * 1.5)
-            session.add(
-                DailyPrice(
-                    stock_id=stock.id,
-                    trade_date=trade_date,
-                    open_price=close_price - 2,
-                    high_price=close_price + 6,
-                    low_price=close_price - 6,
-                    close_price=close_price,
-                    volume=100_000 + (offset * 100),
-                    turnover=close_price * (100_000 + (offset * 100)),
-                    transaction_count=1_000 + offset,
-                )
-            )
-
-        session.commit()
-    finally:
-        session.close()
+def _seed_strategy_stock(clock, buy=False):
+    _, end = seed_rsi_entry_history()
+    clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
+    if not buy:
+        with get_session_factory()() as session:
+            session.query(DailyPrice).filter_by(trade_date=end).one().close_price = 120
+            session.commit()
 
 
 def _seed_strategy_signal_history() -> None:
@@ -89,8 +69,8 @@ def _seed_strategy_signal_history() -> None:
         session.close()
 
 
-def test_run_strategy_can_record_signal_for_workspace_user(client):
-    _seed_strategy_stock()
+def test_run_strategy_can_record_signal_for_workspace_user(client, market_clock):
+    _seed_strategy_stock(market_clock)
 
     bootstrap_response = client.post(
         "/api/v1/portfolio/bootstrap",
@@ -152,20 +132,10 @@ class HighPriceTwStockClient:
         )
 
 
-def test_run_strategy_cash_percent_can_buy_odd_lot_when_budget_is_below_full_lot(client, monkeypatch):
-    _seed_strategy_stock()
+def test_run_strategy_cash_percent_can_buy_odd_lot_when_budget_is_below_full_lot(client, market_clock):
+    _seed_strategy_stock(market_clock, buy=True)
     client.app.dependency_overrides[get_twstock_client] = HighPriceTwStockClient
-    monkeypatch.setattr(
-        StrategyService,
-        "evaluate_strategy",
-        lambda self, code, strategy_name, prices, position_context=None: StrategySignal(
-            strategy_name=strategy_name,
-            signal="BUY",
-            reason="forced-entry",
-            trade_date=date(2026, 3, 30),
-            snapshot={},
-        ),
-    )
+
 
     bootstrap_response = client.post(
         "/api/v1/portfolio/bootstrap",
@@ -200,20 +170,10 @@ def test_run_strategy_cash_percent_can_buy_odd_lot_when_budget_is_below_full_lot
     assert payload["execution"]["quantity"] == 6
 
 
-def test_list_portfolio_trades_returns_executed_trade_details(client, monkeypatch):
-    _seed_strategy_stock()
+def test_list_portfolio_trades_returns_executed_trade_details(client, market_clock):
+    _seed_strategy_stock(market_clock, buy=True)
     client.app.dependency_overrides[get_twstock_client] = HighPriceTwStockClient
-    monkeypatch.setattr(
-        StrategyService,
-        "evaluate_strategy",
-        lambda self, code, strategy_name, prices, position_context=None: StrategySignal(
-            strategy_name=strategy_name,
-            signal="BUY",
-            reason="forced-entry",
-            trade_date=date(2026, 3, 30),
-            snapshot={},
-        ),
-    )
+
 
     bootstrap_response = client.post(
         "/api/v1/portfolio/bootstrap",

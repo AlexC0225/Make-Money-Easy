@@ -9,6 +9,9 @@ from app.jobs.run_automation import run_daily_workspace_automation_job
 from app.jobs.sync_workspace_data import run_close_sync_workspace_data_job
 from app.services.job_logging_service import JobLoggingService
 from tests.test_stocks import FakeTwStockClient
+from tests.test_daily_data_readiness import market_clock
+from zoneinfo import ZoneInfo
+from datetime import timezone
 
 
 def _read_daily_job_records(log_dir):
@@ -70,11 +73,16 @@ def test_sync_workspace_job_writes_daily_log_when_skipped(client, tmp_path, monk
     get_settings.cache_clear()
 
 
-def test_automation_job_writes_execution_status_details(client, tmp_path, monkeypatch):
+def test_automation_job_writes_execution_status_details(client, tmp_path, monkeypatch, market_clock):
     log_dir = tmp_path / "job-logs"
     monkeypatch.setenv("MME_JOB_LOG_DIR", str(log_dir))
     get_settings.cache_clear()
     _seed_automation_stock()
+    market_clock['now'] = datetime(2025, 8, 28, 18, tzinfo=ZoneInfo('Asia/Taipei'))
+    with get_session_factory()() as session:
+        for bar in session.query(DailyPrice):
+            bar.source_fetched_at = market_clock['now'].astimezone(timezone.utc)
+        session.commit()
 
     bootstrap_response = client.post(
         "/api/v1/portfolio/bootstrap",
@@ -98,7 +106,6 @@ def test_automation_job_writes_execution_status_details(client, tmp_path, monkey
     )
     assert watchlist_response.status_code == 201
 
-    monkeypatch.setattr("app.jobs.run_automation.TradingCalendarService.is_trading_day", lambda self: True)
     monkeypatch.setattr("app.jobs.run_automation.TwStockClient", FakeTwStockClient)
 
     result = run_daily_workspace_automation_job()

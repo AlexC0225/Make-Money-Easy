@@ -158,7 +158,22 @@ export type StrategyDefinition = {
   is_long_only: boolean
 }
 
+export type DailyDataReadiness = {
+  status: 'ready' | 'pending' | 'stale' | 'missing' | 'incomplete' | 'insufficient_history' | 'calendar_unavailable' | 'signal_stale' | 'unknown'
+  ready: boolean
+  latest_data_date: string | null
+  expected_data_date: string | null
+  checked_at: string
+  source_fetched_at?: string | null
+  retryable: boolean
+  reason: string
+  missing_dates: string[]
+  policy_version: string
+}
+
 export type StrategySignal = {
+  data_readiness?: DailyDataReadiness | null
+  actionable?: boolean
   id: number
   strategy_name: string
   stock_code: string
@@ -410,6 +425,8 @@ export type SyncProgress = {
 }
 
 export type HistoryRangeSyncResult = SyncTargetPreview & {
+  readiness?: Record<string, DailyDataReadiness>
+  retry_codes?: string[]
   start_date: string
   end_date: string
   synced_codes: number

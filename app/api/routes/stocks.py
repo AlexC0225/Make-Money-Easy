@@ -12,7 +12,10 @@ from app.schemas.stock import (
     StockLookupRead,
     StockRead,
     StockSyncResponse,
+    DailyDataReadinessRead,
 )
+from app.services.daily_data_readiness import DailyDataReadiness
+from app.services import daily_data_readiness
 from app.services.twstock_client import TwStockClient, TwStockClientError
 
 router = APIRouter(prefix="/stocks", tags=["stocks"])
@@ -82,6 +85,13 @@ def get_stock_history(
         ) from exc
 
 
+@router.get('/{code}/readiness', response_model=DailyDataReadinessRead)
+def get_daily_readiness(code: str, db: Session = Depends(get_db_session)) -> DailyDataReadinessRead:
+    repository = StockRepository(db)
+    stock = repository.get_by_code(code)
+    return DailyDataReadiness().assess(repository.get_daily_prices(stock.id) if stock else [])
+
+
 @router.get("/{code}/history-range", response_model=HistoricalRangeResponse)
 def get_stock_history_range(
     code: str,
@@ -112,11 +122,12 @@ def get_stock_history_range(
                 detail="No historical prices found for this date range.",
             )
 
-        repository.upsert_daily_prices(stock_id=stock.id, prices=synced_prices)
+        repository.upsert_daily_prices(stock_id=stock.id, prices=synced_prices, fetched_at=daily_data_readiness.market_now())
         db.commit()
         prices = repository.get_daily_prices(stock.id, start_date=start_date, end_date=end_date)
 
     return HistoricalRangeResponse(
+        data_readiness=DailyDataReadiness().assess(prices, start_date=start_date, requested_end=end_date),
         code=code,
         start_date=start_date,
         end_date=end_date,
@@ -179,10 +190,11 @@ def sync_stock_history(
 
     repository = StockRepository(db)
     stock = repository.upsert_stock(**metadata)
-    synced_count = repository.upsert_daily_prices(stock_id=stock.id, prices=history)
+    synced_count = repository.upsert_daily_prices(stock_id=stock.id, prices=history, fetched_at=daily_data_readiness.market_now())
     db.commit()
 
     return StockSyncResponse(
+        data_readiness=DailyDataReadiness().assess(repository.get_daily_prices(stock.id)),
         code=stock.code,
         name=stock.name,
         year=year,

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '../api'
 import { Panel } from '../components/Panel'
+import { DailyDataStatus } from '../components/DailyDataStatus'
 import { getActiveUserId } from '../lib/storage'
 import type { WatchlistItem } from '../types/api'
 
@@ -116,6 +117,8 @@ export function MarketPage() {
   const queryClient = useQueryClient()
   const activeUserId = getActiveUserId()
   const [watchCode, setWatchCode] = useState('')
+  const [qualityCode, setQualityCode] = useState('')
+  const qualityCheck = useMutation({ mutationFn: (code: string) => api.getDailyReadiness(code) })
 
   const watchlistQuery = useQuery({
     queryKey: ['watchlist', activeUserId],
@@ -154,6 +157,14 @@ export function MarketPage() {
 
   return (
     <div className="page-grid">
+      <Panel title="收盤資料品質" subtitle="Daily Data">
+        <div className="stack-form">
+          <label>檢查資料的股票代碼<input value={qualityCode} onChange={(event) => setQualityCode(event.target.value)} placeholder="2330" /></label>
+          <button className="primary-button" disabled={!qualityCode.trim() || qualityCheck.isPending} onClick={() => qualityCheck.mutate(qualityCode.trim())}>檢查收盤資料</button>
+          {qualityCheck.data ? <section><strong>{qualityCheck.variables} 資料檢查</strong><DailyDataStatus state={qualityCheck.data} /></section> : null}
+          {qualityCheck.error ? <p className="error-text">{qualityCheck.error.message}</p> : null}
+        </div>
+      </Panel>
       <section className="hero-strip">
         <div>
           <p className="hero-kicker">Watchlist</p>

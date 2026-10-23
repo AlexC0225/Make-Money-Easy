@@ -4,6 +4,19 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class DailyDataReadinessRead(BaseModel):
+    status: Literal['ready', 'pending', 'stale', 'missing', 'incomplete', 'insufficient_history', 'calendar_unavailable', 'signal_stale', 'unknown']
+    ready: bool = False
+    latest_data_date: date | None = None
+    expected_data_date: date | None = None
+    checked_at: datetime
+    source_fetched_at: datetime | None = None
+    retryable: bool = True
+    reason: str
+    policy_version: str = 'daily_readiness_v1'
+    missing_dates: list[date] = Field(default_factory=list)
+
+
 class StockRead(BaseModel):
     id: int
     code: str
@@ -43,6 +56,7 @@ class HistoricalPricesResponse(BaseModel):
 
 
 class HistoricalRangeResponse(BaseModel):
+    data_readiness: DailyDataReadinessRead | None = None
     code: str
     start_date: date
     end_date: date
@@ -69,6 +83,7 @@ class RealtimeQuoteRead(BaseModel):
 
 
 class StockSyncResponse(BaseModel):
+    data_readiness: DailyDataReadinessRead | None = None
     code: str
     name: str
     year: int

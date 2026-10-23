@@ -17,6 +17,7 @@ REVISIONS = (
         ("max_open_positions", "INTEGER NOT NULL DEFAULT 20"),
     )),
     ("0002_daily_trading_status", "daily_prices", (("trading_status", "VARCHAR(32)"),)),
+    ("0003_daily_source_fetched_at", "daily_prices", (("source_fetched_at", "TIMESTAMP WITH TIME ZONE"),)),
 )
 
 

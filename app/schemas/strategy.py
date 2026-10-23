@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
 from app.config import get_settings
+from app.schemas.stock import DailyDataReadinessRead
 from app.services.position_sizing_service import POSITION_SIZING_CASH_PERCENT, POSITION_SIZING_FIXED_SHARES
 
 
@@ -29,6 +30,8 @@ class StrategyExecutionRead(BaseModel):
 
 
 class StrategySignalRead(BaseModel):
+    data_readiness: DailyDataReadinessRead | None = None
+    actionable: bool = False
     id: int
     strategy_name: str
     stock_code: str

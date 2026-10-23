@@ -429,7 +429,7 @@ def test_sync_progress_tracks_skipped_codes_after_history_range_sync(client):
     assert progress_payload["failed_codes"] == []
 
 
-def test_sync_history_range_marks_noop_refetch_as_skipped(client, monkeypatch):
+def test_noop_refetch_cannot_claim_ready_without_calendar(client, monkeypatch):
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
 
     first_response = client.post(
@@ -442,10 +442,11 @@ def test_sync_history_range_marks_noop_refetch_as_skipped(client, monkeypatch):
     )
     assert first_response.status_code == 200
 
-    monkeypatch.setattr(
-        "app.services.market_data_service.MarketDataService._has_complete_trading_day_coverage",
-        lambda self, stock_id, start_date, end_date: False,
-    )
+    import requests
+    monkeypatch.setattr('app.services.trading_calendar_service.TradingCalendarService._holiday_cache', {})
+    def unavailable(*args, **kwargs):
+        raise requests.RequestException('calendar unavailable')
+    monkeypatch.setattr('app.services.trading_calendar_service.requests.get', unavailable)
 
     second_response = client.post(
         "/api/v1/jobs/sync/history-range",
@@ -458,9 +459,11 @@ def test_sync_history_range_marks_noop_refetch_as_skipped(client, monkeypatch):
 
     assert second_response.status_code == 200
     payload = second_response.json()
-    assert payload["synced_codes"] == 0
+    assert payload["synced_codes"] == 1
     assert payload["synced_rows"] == 0
-    assert payload["skipped_codes"] == ["2330"]
+    assert payload["skipped_codes"] == []
+    assert payload['retry_codes'] == ['2330']
+    assert payload['readiness']['2330']['status'] == 'calendar_unavailable'
     assert payload["failed_codes"] == []
 
 
@@ -501,12 +504,9 @@ def test_sync_history_range_treats_same_day_end_date_as_already_covered_before_d
     )
     assert first_response.status_code == 200
 
-    class FakeDateTime:
-        @classmethod
-        def now(cls, tz=None):
-            return datetime(2026, 3, 31, 12, 0, 0, tzinfo=tz)
-
-    monkeypatch.setattr("app.services.market_data_service.datetime", FakeDateTime)
+    from zoneinfo import ZoneInfo
+    monkeypatch.setattr("app.services.daily_data_readiness.market_now",
+                        lambda: datetime(2026, 3, 31, 12, tzinfo=ZoneInfo('Asia/Taipei')))
     monkeypatch.setattr(
         "app.services.trading_calendar_service.TradingCalendarService._get_holiday_dates",
         lambda self, year: set(),

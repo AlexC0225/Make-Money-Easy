@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, timezone
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
@@ -127,7 +127,7 @@ class StockRepository:
         self.session.flush()
         return stock
 
-    def upsert_daily_prices(self, stock_id: int, prices: list[HistoricalPriceRead]) -> int:
+    def upsert_daily_prices(self, stock_id: int, prices: list[HistoricalPriceRead], *, fetched_at: datetime | None = None) -> int:
         synced_count = 0
         for item in prices:
             statement = select(DailyPrice).where(
@@ -155,6 +155,9 @@ class StockRepository:
                 )
 
             daily_price.open_price = item.open_price
+            if fetched_at is not None:
+                # Store UTC consistently; SQLite drops timezone metadata on reads.
+                daily_price.source_fetched_at = fetched_at.astimezone(timezone.utc)
             daily_price.high_price = item.high_price
             daily_price.low_price = item.low_price
             daily_price.close_price = item.close_price

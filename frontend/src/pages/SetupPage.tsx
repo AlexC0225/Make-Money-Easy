@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom'
 import { api } from '../api'
 import { isApiError } from '../api/client'
 import { Panel } from '../components/Panel'
+import { DailyDataStatus } from '../components/DailyDataStatus'
 import { PositionEditor } from '../components/PositionEditor'
 import { formatCurrency } from '../lib/format'
 import {
@@ -339,8 +340,11 @@ export function SetupPage() {
     syncedRangeCodeCount === 0 &&
     skippedRangeCount > 0 &&
     failedRangeCount === 0
-  const syncHistoryRangeResultClassName = skippedAllRangeCodes ? 'muted-text' : 'success-text'
-  const syncHistoryRangeResultMessage = skippedAllRangeCodes
+  const retryRangeCodes = syncHistoryRangeResult?.retry_codes ?? []
+  const syncHistoryRangeResultClassName = skippedAllRangeCodes || retryRangeCodes.length > 0 ? 'muted-text' : 'success-text'
+  const syncHistoryRangeResultMessage = retryRangeCodes.length > 0
+    ? `已寫入 ${syncedRangeRowCount} 筆資料，但 ${retryRangeCodes.length} 檔尚未就緒：${retryRangeCodes.join('、')}。可再次按同步歷史資料重試。`
+    : skippedAllRangeCodes
     ? `指定區間已有資料，本次未重複同步，已跳過 ${skippedRangeCount} 檔標的。模式：${syncedRangeSelectionLabel}。股票：${syncedRangeCodeSummary || '無'}。`
     : `已同步 ${syncedRangeRowCount} 筆資料，涵蓋 ${syncedRangeCodeCount} 檔標的。已跳過 ${skippedRangeCount} 檔已存在區間資料的標的。模式：${syncedRangeSelectionLabel}。股票：${syncedRangeCodeSummary || '無'}。`
 
@@ -708,6 +712,9 @@ export function SetupPage() {
           {syncTargetsQuery.error ? <p className="error-text">{syncTargetsQuery.error.message}</p> : null}
           {syncStocksMutation.data ? <p className="success-text">股票池已更新，共整理 {syncStocksMutation.data.synced_count} 檔標的。</p> : null}
           {syncHistoryRangeResult ? <p className={syncHistoryRangeResultClassName}>{syncHistoryRangeResultMessage}</p> : null}
+          {Object.entries(syncHistoryRangeResult?.readiness ?? {}).map(([code, state]) => <section key={code}>
+            <h3>{code} 同步資料品質</h3><DailyDataStatus state={state} />
+          </section>)}
           {skippedRangeCodes.length > 0 ? <p className="muted-text">已跳過標的：{skippedRangeCodes.join('、')}</p> : null}
           {failedRangeCodes.length > 0 ? <p className="error-text">失敗標的：{failedRangeCodes.join('、')}</p> : null}
           {syncStocksMutation.error ? <p className="error-text">{syncStocksMutation.error.message}</p> : null}

@@ -21,6 +21,7 @@ class DailyPrice(Base):
     turnover: Mapped[float | None] = mapped_column(Float, nullable=True)
     transaction_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     trading_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    source_fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     stock: Mapped["Stock"] = relationship(back_populates="daily_prices")

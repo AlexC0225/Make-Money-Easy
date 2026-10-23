@@ -3,10 +3,12 @@ import { useQuery } from '@tanstack/react-query'
 
 import { api } from '../api'
 import { Panel } from '../components/Panel'
+import { DailyDataStatus } from '../components/DailyDataStatus'
+import type { StrategySignal } from '../types/api'
 import { clsx, formatCurrency } from '../lib/format'
 import { getActiveUserId } from '../lib/storage'
 
-type SignalTab = 'SELL' | 'HOLD' | 'BUY'
+type SignalTab = 'SELL' | 'HOLD' | 'BUY' | 'BLOCKED'
 
 const ALL_INDUSTRIES = '__ALL_INDUSTRIES__'
 
@@ -14,8 +16,9 @@ function signalBadge(signal: string) {
   return `signal-badge signal-badge--${signal.toLowerCase()}`
 }
 
-function normalizeSignalTab(signal: string): SignalTab {
-  const normalized = signal.trim().toUpperCase()
+function normalizeSignalTab(signal: StrategySignal): SignalTab {
+  if (!signal.actionable) return 'BLOCKED'
+  const normalized = signal.signal.trim().toUpperCase()
   if (normalized === 'SELL' || normalized === 'HOLD' || normalized === 'BUY') {
     return normalized
   }
@@ -42,12 +45,13 @@ export function StrategySignalsPage() {
   const activeUserId = getActiveUserId()
   const [selectedSignalTab, setSelectedSignalTab] = useState<SignalTab>('SELL')
   const [selectedIndustry, setSelectedIndustry] = useState<string>(ALL_INDUSTRIES)
-  const signalTabs: SignalTab[] = ['SELL', 'HOLD', 'BUY']
+  const signalTabs: SignalTab[] = ['SELL', 'HOLD', 'BUY', 'BLOCKED']
 
   const signalsQuery = useQuery({
     queryKey: ['signals', 'latest'],
     queryFn: () => api.listSignals({ latestOnly: true }),
     staleTime: 30_000,
+    refetchInterval: 30_000,
   })
 
   const tradesQuery = useQuery({
@@ -69,7 +73,7 @@ export function StrategySignalsPage() {
     return getIndustryLabel(signal.industry) === selectedIndustry
   })
   const filteredSignals = industryScopedSignals.filter(
-    (signal) => normalizeSignalTab(signal.signal) === selectedSignalTab,
+    (signal) => normalizeSignalTab(signal) === selectedSignalTab,
   )
 
   return (
@@ -92,15 +96,15 @@ export function StrategySignalsPage() {
         </article>
         <article className="metric-card">
           <span>SELL signals</span>
-          <strong>{industryScopedSignals.filter((signal) => normalizeSignalTab(signal.signal) === 'SELL').length}</strong>
+          <strong>{industryScopedSignals.filter((signal) => normalizeSignalTab(signal) === 'SELL').length}</strong>
         </article>
         <article className="metric-card">
           <span>HOLD signals</span>
-          <strong>{industryScopedSignals.filter((signal) => normalizeSignalTab(signal.signal) === 'HOLD').length}</strong>
+          <strong>{industryScopedSignals.filter((signal) => normalizeSignalTab(signal) === 'HOLD').length}</strong>
         </article>
         <article className="metric-card">
           <span>BUY signals</span>
-          <strong>{industryScopedSignals.filter((signal) => normalizeSignalTab(signal.signal) === 'BUY').length}</strong>
+          <strong>{industryScopedSignals.filter((signal) => normalizeSignalTab(signal) === 'BUY').length}</strong>
         </article>
       </div>
 
@@ -127,7 +131,7 @@ export function StrategySignalsPage() {
           <div className="stack-form">
             <div className="tab-row" role="tablist" aria-label="Signal tabs">
               {signalTabs.map((tab) => {
-                const count = industryScopedSignals.filter((signal) => normalizeSignalTab(signal.signal) === tab).length
+                const count = industryScopedSignals.filter((signal) => normalizeSignalTab(signal) === tab).length
                 return (
                   <button
                     key={tab}
@@ -137,7 +141,7 @@ export function StrategySignalsPage() {
                     aria-selected={selectedSignalTab === tab}
                     onClick={() => setSelectedSignalTab(tab)}
                   >
-                    {tab} {count}
+                    {tab === 'BLOCKED' ? '不可執行' : tab} {count}
                   </button>
                 )
               })}
@@ -154,12 +158,13 @@ export function StrategySignalsPage() {
                       <span className="signal-industry-tag">{getIndustryLabel(signal.industry)}</span>
                     </div>
                     <p>{signal.execution?.message ?? signal.signal_reason ?? 'No signal reason was recorded.'}</p>
+                    <DailyDataStatus state={signal.data_readiness} />
                     <div className="signal-meta">
                       <span>Updated {formatDateTime(signal.created_at)}</span>
                       <span>Signal date {formatDateTime(signal.signal_time)}</span>
                     </div>
                   </div>
-                  <span className={signalBadge(signal.signal)}>{signal.signal}</span>
+                  <span className={signalBadge(signal.actionable ? signal.signal : 'HOLD')}>{signal.actionable ? signal.signal : '不可執行'}</span>
                 </article>
               ))}
               {latestSignals.length === 0 ? <div className="empty-card">No strategy signals are available yet.</div> : null}

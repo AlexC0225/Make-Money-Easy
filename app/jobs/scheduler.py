@@ -31,6 +31,12 @@ def build_scheduler() -> BackgroundScheduler:
         id="run-daily-workspace-automation",
         replace_existing=True,
     )
+    scheduler.add_job(
+        run_close_sync_workspace_data_job,
+        CronTrigger(hour='7,15-20', minute=0, timezone=settings.scheduler_timezone),
+        id='retry-workspace-close-data',
+        replace_existing=True,
+    )
     return scheduler
 
 

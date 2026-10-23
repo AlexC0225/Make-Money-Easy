@@ -13,6 +13,8 @@ from app.db.models.strategy import StrategyRun
 from app.db.repositories.stock_repository import StockRepository
 from app.schemas.strategy import StrategyDefinitionRead, StrategyExecutionRead, StrategySignalRead
 from app.services.order_service import OrderService, TradingServiceError
+from app.services.daily_data_readiness import DailyDataReadiness
+from app.services import daily_data_readiness
 from app.services.position_sizing_service import (
     POSITION_SIZING_FIXED_SHARES,
     PositionSizingServiceError,
@@ -81,8 +83,18 @@ class StrategyService:
             raise StrategyServiceError("Stock not found. Please sync the stock first.")
 
         prices = self.stock_repository.get_daily_prices(stock.id)
-        if not prices:
-            raise StrategyServiceError("Historical prices not found. Please sync data first.")
+        readiness = DailyDataReadiness().assess(prices, minimum_history=strategy.minimum_required_history)
+        if not readiness.ready:
+            row = StrategyRun(
+                strategy_name=strategy_name, stock_id=stock.id, signal='BLOCKED', signal_reason=readiness.reason,
+                signal_time=daily_data_readiness.market_now(), snapshot_json={'data_readiness': readiness.model_dump(mode='json')},
+            )
+            self.session.add(row)
+            self.session.flush()
+            return self._serialize_signal_run(row, execution=StrategyExecutionRead(
+                applied=False, action='NONE', quantity=0, status='BLOCKED', message=readiness.reason,
+            ) if execute_trade else None)
+        prices = [bar for bar in prices if bar.trade_date <= readiness.expected_data_date]
 
         position_context = self._build_position_context(user_id=user_id, stock_id=stock.id) if user_id else None
         signal = self.evaluate_strategy(
@@ -93,6 +105,7 @@ class StrategyService:
         )
 
         snapshot = {
+            'data_readiness': readiness.model_dump(mode='json'),
             **signal.snapshot,
             "trade_frequency": strategy.trade_frequency,
             "execution_timing": strategy.execution_timing,
@@ -175,7 +188,29 @@ class StrategyService:
         if effective_limit is not None:
             rows = rows[:effective_limit]
 
-        return [self._serialize_signal_run(row) for row in rows]
+        results = []
+        readiness_by_key = {}
+        for row in rows:
+            key = (row.stock_id, row.strategy_name)
+            if key not in readiness_by_key:
+                strategy = self.strategies.get(row.strategy_name)
+                readiness_by_key[key] = DailyDataReadiness().assess(
+                    self.stock_repository.get_daily_prices(row.stock_id),
+                    minimum_history=strategy.minimum_required_history if strategy else 1,
+                )
+            readiness = readiness_by_key[key]
+            if readiness.ready and (row.signal_time.date() != readiness.expected_data_date or row.signal == 'BLOCKED'):
+                readiness = readiness.model_copy(update={
+                    'status': 'signal_stale', 'ready': False, 'retryable': False,
+                    'reason': '此訊號不屬於目前預期資料日，請重新執行策略分析。',
+                })
+            elif readiness.ready and not (row.snapshot_json or {}).get('data_readiness'):
+                readiness = readiness.model_copy(update={
+                    'status': 'unknown', 'ready': False, 'retryable': False,
+                    'reason': '舊訊號未保存資料就緒檢查，請重新分析。',
+                })
+            results.append(self._serialize_signal_run(row, readiness=readiness.model_dump(mode='json')))
+        return results
 
     def evaluate_strategy(
         self,
@@ -341,8 +376,12 @@ class StrategyService:
     def _serialize_signal_run(
         row: StrategyRun,
         execution: StrategyExecutionRead | None = None,
+        readiness: dict | None = None,
     ) -> StrategySignalRead:
+        readiness = readiness or (row.snapshot_json or {}).get('data_readiness')
         return StrategySignalRead(
+            data_readiness=readiness,
+            actionable=bool((readiness or {}).get('ready')) and row.signal != 'BLOCKED',
             id=row.id,
             strategy_name=row.strategy_name,
             stock_code=row.stock.code,

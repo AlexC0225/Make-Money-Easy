@@ -1,6 +1,7 @@
 import { request } from './client'
 import type {
   AutomationConfig,
+  DailyDataReadiness,
   AutomationConfigUpdatePayload,
   AutomationRunResult,
   BacktestResult,
@@ -31,6 +32,7 @@ import type {
 } from '../types/api'
 
 export const api = {
+  getDailyReadiness: (code: string) => request<DailyDataReadiness>(`/stocks/${encodeURIComponent(code)}/readiness`),
   bootstrapPortfolio: (payload: PortfolioBootstrapPayload) =>
     request<PortfolioBootstrapResponse>('/portfolio/bootstrap', {
       method: 'POST',

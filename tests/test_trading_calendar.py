@@ -31,7 +31,7 @@ def test_holiday_schedule_uses_roc_year_when_fetching(monkeypatch):
             return None
 
         def json(self):
-            return {"data": []}
+            return {"stat": "ok", "data": [["2025-01-01", "holiday", "closed"]]}
 
     def fake_get(url, params, timeout):
         captured_params.update(params)

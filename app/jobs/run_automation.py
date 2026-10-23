@@ -3,6 +3,7 @@ from app.services.job_logging_service import JobLoggingService
 from app.services.automation_service import AutomationService
 from app.services.trading_calendar_service import TradingCalendarService
 from app.services.twstock_client import TwStockClient
+from app.services import daily_data_readiness
 
 
 def run_daily_workspace_automation_job() -> dict[str, object]:
@@ -10,7 +11,7 @@ def run_daily_workspace_automation_job() -> dict[str, object]:
     job_name = "run-daily-workspace-automation"
     logger.log_event(job_name=job_name, status="RUNNING", event="started")
 
-    if not TradingCalendarService().is_trading_day():
+    if not TradingCalendarService().is_trading_day(daily_data_readiness.market_now().date()):
         result = {
             "skipped": True,
             "reason": "non_trading_day",

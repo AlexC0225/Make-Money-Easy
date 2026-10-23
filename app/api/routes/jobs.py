@@ -136,6 +136,8 @@ def sync_history_batch(
         _raise_database_http_exception(exc)
 
     return HistorySyncResponse(
+        readiness=service.history_readiness,
+        retry_codes=[code for code, state in service.history_readiness.items() if state.retryable],
         selection_mode=selection.selection_mode,
         codes=selection.codes,
         watchlist_codes=selection.watchlist_codes,
@@ -183,6 +185,8 @@ def sync_history_range_batch(
         _raise_database_http_exception(exc)
 
     return HistoryRangeSyncResponse(
+        readiness=service.history_readiness,
+        retry_codes=[code for code, state in service.history_readiness.items() if state.retryable],
         selection_mode=selection.selection_mode,
         codes=selection.codes,
         watchlist_codes=selection.watchlist_codes,

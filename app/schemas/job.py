@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from pydantic import BaseModel, Field
+from app.schemas.stock import DailyDataReadinessRead
 
 
 class SyncTargetStockRead(BaseModel):
@@ -50,6 +51,8 @@ class SyncTargetPreviewResponse(BaseModel):
 
 
 class HistorySyncResponse(SyncTargetPreviewResponse):
+    readiness: dict[str, DailyDataReadinessRead] = Field(default_factory=dict)
+    retry_codes: list[str] = Field(default_factory=list)
     year: int
     month: int
     synced_codes: int
@@ -59,6 +62,8 @@ class HistorySyncResponse(SyncTargetPreviewResponse):
 
 
 class HistoryRangeSyncResponse(SyncTargetPreviewResponse):
+    readiness: dict[str, DailyDataReadinessRead] = Field(default_factory=dict)
+    retry_codes: list[str] = Field(default_factory=list)
     start_date: str
     end_date: str
     synced_codes: int

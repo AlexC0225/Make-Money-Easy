@@ -1,4 +1,5 @@
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -25,6 +26,7 @@ def seed_rsi_entry_history(codes=("2330",)):
             session.flush()
             for trade_date, close in zip(dates, closes):
                 session.add(DailyPrice(
+                    source_fetched_at=datetime.combine(trade_date, time(18), ZoneInfo('Asia/Taipei')).astimezone(timezone.utc),
                     stock_id=stock.id,
                     trade_date=trade_date,
                     open_price=close,
