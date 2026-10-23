@@ -51,6 +51,7 @@ class PortfolioService:
 
         return [
             PositionRead(
+                last_assessment=position.last_assessment,
                 stock_code=position.stock.code,
                 stock_name=position.stock.name,
                 quantity=position.quantity,

@@ -1,5 +1,6 @@
 import type { Position } from '../types/api'
 import { clsx, formatCurrency, formatNumber } from '../lib/format'
+import { HoldingAssessment } from './HoldingAssessment'
 
 type PositionTableProps = {
   positions: Position[]
@@ -21,6 +22,7 @@ export function PositionTable({ positions }: PositionTableProps) {
             <th>均價</th>
             <th>市價</th>
             <th>未實現損益</th>
+            <th>最近持倉評估</th>
           </tr>
         </thead>
         <tbody>
@@ -34,6 +36,7 @@ export function PositionTable({ positions }: PositionTableProps) {
               <td className={clsx(position.unrealized_pnl >= 0 ? 'positive' : 'negative')}>
                 {formatCurrency(position.unrealized_pnl)}
               </td>
+              <td><HoldingAssessment assessment={position.last_assessment} /></td>
             </tr>
           ))}
         </tbody>

@@ -98,6 +98,8 @@ def get_sync_targets(
 
     return SyncTargetPreviewResponse(
         selection_mode=selection.selection_mode,
+        holding_codes=selection.holding_codes,
+        entry_candidate_codes=selection.entry_candidate_codes,
         codes=selection.codes,
         watchlist_codes=selection.watchlist_codes,
         default_pool_codes=selection.default_pool_codes,
@@ -139,6 +141,8 @@ def sync_history_batch(
         readiness=service.history_readiness,
         retry_codes=[code for code, state in service.history_readiness.items() if state.retryable],
         selection_mode=selection.selection_mode,
+        holding_codes=selection.holding_codes,
+        entry_candidate_codes=selection.entry_candidate_codes,
         codes=selection.codes,
         watchlist_codes=selection.watchlist_codes,
         default_pool_codes=selection.default_pool_codes,
@@ -188,6 +192,8 @@ def sync_history_range_batch(
         readiness=service.history_readiness,
         retry_codes=[code for code, state in service.history_readiness.items() if state.retryable],
         selection_mode=selection.selection_mode,
+        holding_codes=selection.holding_codes,
+        entry_candidate_codes=selection.entry_candidate_codes,
         codes=selection.codes,
         watchlist_codes=selection.watchlist_codes,
         default_pool_codes=selection.default_pool_codes,

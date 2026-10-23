@@ -1,4 +1,15 @@
+export type PositionAssessment = {
+  checked_at: string
+  strategy_name: string
+  status: 'evaluated' | 'unevaluated'
+  signal: string | null
+  reason: string
+  execution_status: string
+  execution_message: string
+}
+
 export type Position = {
+  last_assessment: PositionAssessment | null
   stock_code: string
   stock_name: string
   quantity: number
@@ -252,6 +263,8 @@ export type AutomationRunResult = {
   applied_users: number
   failed_users: number[]
   execution_details: Array<{
+    evaluation_scope?: 'holding' | 'entry'
+    assessment?: PositionAssessment
     user_id?: number
     code?: string | null
     strategy_name?: string
@@ -412,6 +425,8 @@ export type HistoryRangeSyncPayload = {
 }
 
 export type SyncTargetPreview = {
+  holding_codes: string[]
+  entry_candidate_codes: string[]
   selection_mode: string
   codes: string[]
   watchlist_codes: string[]

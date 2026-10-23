@@ -1,9 +1,21 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field
 
 
+class PositionAssessmentRead(BaseModel):
+    checked_at: datetime
+    strategy_name: str
+    status: Literal['evaluated', 'unevaluated']
+    signal: str | None = None
+    reason: str
+    execution_status: str
+    execution_message: str
+
+
 class PositionRead(BaseModel):
+    last_assessment: PositionAssessmentRead | None = None
     stock_code: str
     stock_name: str
     quantity: int

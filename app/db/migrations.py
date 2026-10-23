@@ -24,6 +24,7 @@ REVISIONS = (
     ("0007_order_rejection", "orders", (
         ("rejection_code", "VARCHAR(64)"), ("rejection_reason", "VARCHAR(255)"),
     )),
+    ("0008_position_assessment", "positions", (("last_assessment", "JSON"),)),
 )
 
 

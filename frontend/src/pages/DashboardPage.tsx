@@ -7,6 +7,7 @@ import { api } from '../api'
 import { KLineChart } from '../components/KLineChart'
 import { Panel } from '../components/Panel'
 import { PositionTable } from '../components/PositionTable'
+import { HoldingAssessment } from '../components/HoldingAssessment'
 import { QuoteQuality } from '../components/QuoteQuality'
 import { StatCard } from '../components/StatCard'
 import { StockAutocompleteInput } from '../components/StockAutocompleteInput'
@@ -547,6 +548,17 @@ export function DashboardPage() {
           </div>
         </Panel>
       </div>
+
+      {runAutomationNowMutation.data?.execution_details.length ? <Panel title="本次執行明細" subtitle="先檢查持倉，再處理入場候選">
+        <div className="table-wrap"><table className="data-table">
+          <thead><tr><th>代碼</th><th>檢查範圍</th><th>結果</th></tr></thead>
+          <tbody>{runAutomationNowMutation.data.execution_details.filter((detail) => detail.user_id === activeUserId).map((detail, index) => <tr key={`${detail.code}-${index}`}>
+            <td>{detail.code ?? '—'}</td>
+            <td>{detail.evaluation_scope === 'holding' ? '持倉監控' : '入場候選'}</td>
+            <td>{detail.assessment ? <HoldingAssessment assessment={detail.assessment} /> : detail.execution?.message}</td>
+          </tr>)}</tbody>
+        </table></div>
+      </Panel> : null}
 
       <Panel title="目前持倉" subtitle="Portfolio">
         <PositionTable positions={positionsQuery.data ?? []} />

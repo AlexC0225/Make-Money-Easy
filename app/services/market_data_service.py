@@ -1,11 +1,12 @@
 from calendar import monthrange
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Callable
 
 from sqlalchemy import select
 
 from app.db.models.stock import Stock
+from app.db.models.portfolio import Position
 from app.db.models.watchlist import WatchlistItem
 from app.db.repositories.stock_repository import StockRepository
 from app.services.sync_progress_service import SyncProgressService
@@ -35,6 +36,8 @@ class SyncTargetSelection:
     tradable_pool_codes: list[str]
     tradable_pool_items: list[SyncTargetStockItem]
     selection_mode: str
+    holding_codes: list[str] = field(default_factory=list)
+    entry_candidate_codes: list[str] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -219,10 +222,12 @@ class MarketDataService:
         codes: list[str] | None,
         user_id: int | None = None,
     ) -> SyncTargetSelection:
+        holding_codes = self.list_holding_codes(user_id)
         manual_codes = self._normalize_codes(codes)
         if manual_codes:
             return SyncTargetSelection(
-                codes=manual_codes,
+                codes=self._normalize_codes([*holding_codes, *manual_codes]),
+                holding_codes=holding_codes,
                 watchlist_codes=[],
                 default_pool_codes=[],
                 default_pool_industries=[],
@@ -237,7 +242,7 @@ class MarketDataService:
         default_pool_codes = self.list_default_sync_pool_codes()
         tradable_pool_items = self.list_default_tradable_pool_items()
         tradable_pool_codes = [item.code for item in tradable_pool_items]
-        target_codes = self._normalize_codes([*watchlist_codes, *default_pool_codes])
+        target_codes = self._normalize_codes([*holding_codes, *watchlist_codes, *default_pool_codes])
         if not target_codes:
             raise MarketDataServiceError("No symbols available for synchronization.")
 
@@ -250,6 +255,8 @@ class MarketDataService:
             tradable_pool_codes=tradable_pool_codes,
             tradable_pool_items=tradable_pool_items,
             selection_mode="default",
+            holding_codes=holding_codes,
+            entry_candidate_codes=self._normalize_codes([*watchlist_codes, *tradable_pool_codes]),
         )
 
     def list_default_sync_pool_codes(self) -> list[str]:
@@ -291,6 +298,16 @@ class MarketDataService:
         watchlist_codes = self._list_watchlist_codes(user_id)
         tradable_codes = self.list_default_tradable_pool_codes()
         return self._normalize_codes([*watchlist_codes, *tradable_codes])
+
+    def list_holding_codes(self, user_id: int | None) -> list[str]:
+        if user_id is None:
+            return []
+        # Delisted, inactive or illiquid holdings still require monitoring.
+        return list(self.session.scalars(
+            select(Stock.code).join(Position, Position.stock_id == Stock.id)
+            .where(Position.user_id == user_id, Position.quantity > 0)
+            .order_by(Stock.code)
+        ))
 
     def _list_watchlist_codes(self, user_id: int | None) -> list[str]:
         if user_id is None:

@@ -40,6 +40,8 @@ class HistoryRangeSyncRequest(BaseModel):
 
 
 class SyncTargetPreviewResponse(BaseModel):
+    holding_codes: list[str] = Field(default_factory=list)
+    entry_candidate_codes: list[str] = Field(default_factory=list)
     selection_mode: str
     codes: list[str]
     watchlist_codes: list[str]

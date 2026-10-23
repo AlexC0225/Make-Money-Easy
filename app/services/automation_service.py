@@ -1,8 +1,15 @@
 from dataclasses import dataclass
 
+from sqlalchemy import select
+
+from app.db.models.portfolio import Position
+from app.db.models.stock import Stock
+
 from app.db.repositories.user_repository import UserRepository
 from app.config import get_settings
 from app.schemas.strategy import AutomationConfigRead, AutomationConfigUpdateRequest
+from app.schemas.portfolio import PositionAssessmentRead
+from app.services import daily_data_readiness
 from app.services.market_data_service import MarketDataService
 from app.services.position_sizing_service import POSITION_SIZING_FIXED_SHARES
 from app.services.strategy_service import StrategyService, StrategyServiceError
@@ -107,9 +114,21 @@ class AutomationService:
         for config in self.user_repository.list_enabled_automation_configs():
             processed_users += 1
             try:
-                target_codes = market_data_service.resolve_trading_target_codes(user_id=config.user_id)
+                holding_codes = market_data_service.list_holding_codes(config.user_id)
+                entry_codes = market_data_service.resolve_trading_target_codes(user_id=config.user_id)
+                target_codes = market_data_service._normalize_codes([*holding_codes, *entry_codes])
                 succeeded = 0
                 for code in target_codes:
+                    scope = 'holding' if code in holding_codes else 'entry'
+                    detail = {
+                        'evaluation_scope': scope,
+                        'user_id': config.user_id,
+                        'code': code,
+                        'strategy_name': config.strategy_name,
+                        'position_sizing_mode': config.position_sizing_mode,
+                        'cash_allocation_pct': config.cash_allocation_pct,
+                        'max_open_positions': config.max_open_positions,
+                    }
                     try:
                         result = strategy_service.run_strategy(
                             code=code,
@@ -122,47 +141,29 @@ class AutomationService:
                             max_open_positions=config.max_open_positions,
                             twstock_client=self.twstock_client,
                         )
-                        execution_details.append(
-                            {
-                                "user_id": config.user_id,
-                                "code": code,
-                                "strategy_name": config.strategy_name,
-                                "position_sizing_mode": config.position_sizing_mode,
-                                "cash_allocation_pct": config.cash_allocation_pct,
-                                "max_open_positions": config.max_open_positions,
-                                "signal": result.signal,
-                                "signal_reason": result.signal_reason,
-                                "execution": {
-                                    "applied": result.execution.applied if result.execution else False,
-                                    "action": result.execution.action if result.execution else "NONE",
-                                    "quantity": result.execution.quantity if result.execution else 0,
-                                    "status": result.execution.status if result.execution else "UNKNOWN",
-                                    "message": result.execution.message if result.execution else "Execution result unavailable.",
-                                },
-                            }
-                        )
+                        detail.update({
+                            'signal': result.signal,
+                            'signal_reason': result.signal_reason,
+                            'execution': {
+                                'applied': result.execution.applied if result.execution else False,
+                                'action': result.execution.action if result.execution else 'NONE',
+                                'quantity': result.execution.quantity if result.execution else 0,
+                                'status': result.execution.status if result.execution else 'UNKNOWN',
+                                'message': result.execution.message if result.execution else 'Execution result unavailable.',
+                            },
+                        })
                         succeeded += 1
                     except StrategyServiceError as exc:
-                        execution_details.append(
-                            {
-                                "user_id": config.user_id,
-                                "code": code,
-                                "strategy_name": config.strategy_name,
-                                "position_sizing_mode": config.position_sizing_mode,
-                                "cash_allocation_pct": config.cash_allocation_pct,
-                                "max_open_positions": config.max_open_positions,
-                                "signal": "ERROR",
-                                "signal_reason": None,
-                                "execution": {
-                                    "applied": False,
-                                    "action": "NONE",
-                                    "quantity": 0,
-                                    "status": "FAILED",
-                                    "message": str(exc),
-                                },
-                            }
-                        )
-                        continue
+                        detail.update({
+                            'signal': 'ERROR', 'signal_reason': None,
+                            'execution': {
+                                'applied': False, 'action': 'NONE', 'quantity': 0,
+                                'status': 'FAILED', 'message': str(exc),
+                            },
+                        })
+                    if scope == 'holding':
+                        self._record_holding_assessment(detail)
+                    execution_details.append(detail)
                 if succeeded > 0:
                     applied_users += 1
                 else:
@@ -195,3 +196,23 @@ class AutomationService:
             failed_users=failed_users,
             execution_details=execution_details,
         )
+
+    def _record_holding_assessment(self, detail: dict) -> None:
+        execution = detail['execution']
+        assessed = detail['signal'] not in ('ERROR', 'BLOCKED')
+        assessment = PositionAssessmentRead(
+            checked_at=daily_data_readiness.market_now(),
+            strategy_name=detail['strategy_name'],
+            status='evaluated' if assessed else 'unevaluated',
+            signal=detail['signal'] if assessed else None,
+            reason=detail['signal_reason'] or execution['message'],
+            execution_status=execution['status'],
+            execution_message=execution['message'],
+        ).model_dump(mode='json')
+        position = self.session.scalar(
+            select(Position).join(Stock, Position.stock_id == Stock.id)
+            .where(Position.user_id == detail['user_id'], Stock.code == detail['code'])
+        )
+        if position is not None:
+            position.last_assessment = assessment
+        detail['assessment'] = assessment
