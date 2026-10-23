@@ -151,10 +151,30 @@
 
 審查結果：Standards 0 項，Spec 0 項，無未解決阻擋事項。
 
+## #9：策略設定完整編輯後才儲存
+
+已實作：設定以本地字串草稿編輯，清空與逐鍵輸入不發送 PUT，生效值另列。明確儲存通過驗證後才寫入；欄位錯誤保留輸入。設定新增版本並以資料庫條件更新，衝突時顯示目前設定與草稿差異，選擇保留草稿仍需再次明確儲存。
+
+- 實作提交 `1b6126b`，本地 main，尚未推送。
+- 12 個 API 案例驗證版本遞增與衝突、無版本拒絕、股數／比例／上限與策略的欄位錯誤、錯誤不改值、可配置整股規則、小數比例及舊庫版本遷移。
+- 4 個瀏覽器案例涵蓋清空三個數字欄位、逐鍵零 PUT、修正與儲存後重讀、載入最新或保留草稿兩種衝突處理，以及伺服器規則改變後的欄位錯誤保留。
+- 完整回歸 202 passed，含 18 個瀏覽器案例，2 項既有 websockets 棄用警告。TypeScript／build 與設定編輯器／API client lint 通過；Dashboard 既存 purity 問題仍在。
+- SQLite 升級保留設定值；PostgreSQL 尚未實跑。舊客戶端更新須附 expected_version。契約與範圍見 [策略設定](automation-settings.md)。
+
+### Standards
+
+未發現硬性規範違反或值得要求修改的 heuristic。策略說明改用目錄內容；草稿、版本更新及測試符合文件規範。
+
+### Spec
+
+未發現驗收缺漏、錯誤實作或不必要擴張。前後端驗證、明確儲存、版本衝突與恢復流程都有可觀察驗證。
+
+審查結果：Standards 0 項，Spec 0 項，無未解決阻擋事項。
+
 ## 全專案檢查待處理
 
 前端全專案 lint 目前為 5 errors、1 warning，位於 DashboardPage、LoginPage、SetupPage、StockAutocompleteInput，主要是 render/effect 狀態與 hook 規則；建置可通過。BacktestsPage 與 LogsPage 的狀態衍生問題已修復。後續相關頁面修改時處理其餘問題，全部票完成前必須重新驗證。
 
 ## 下一項
 
-#9：策略設定完整編輯後才儲存，加入本地草稿、欄位驗證與版本衝突處理。
+#10：資料讀取失敗不再顯示零資產，區分 loading／error／empty／success／stale 並提供重試。
