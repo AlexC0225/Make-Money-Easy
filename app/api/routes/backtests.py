@@ -4,7 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db_session
+from app.api.deps import get_db_session, owned_user_id, require_member
+from app.db.models.user import User
 from app.schemas.strategy import BacktestResultRead, BacktestRunRequest
 from app.services.backtest_service import BacktestService, BacktestServiceError, BacktestSpec
 
@@ -29,11 +30,12 @@ def _normalize_codes(raw_value: str) -> list[str]:
 def run_backtest(
     payload: BacktestRunRequest,
     db: Session = Depends(get_db_session),
+    member: User = Depends(require_member),
 ) -> BacktestResultRead:
     service = BacktestService(db)
     spec = BacktestSpec(
         portfolio_mode=payload.portfolio_mode,
-        user_id=payload.user_id,
+        user_id=owned_user_id(member, payload.user_id),
         codes=_normalize_codes(payload.code),
         strategy_name=payload.strategy_name,
         start_date=payload.start_date,
@@ -74,10 +76,11 @@ def run_backtest(
 def get_backtest_result(
     result_id: int,
     db: Session = Depends(get_db_session),
+    member: User = Depends(require_member),
 ) -> BacktestResultRead:
     service = BacktestService(db)
     try:
-        return service.get_backtest_result(result_id)
+        return service.get_backtest_result(result_id, owner_id=member.id)
     except BacktestServiceError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
@@ -86,5 +89,6 @@ def get_backtest_result(
 def list_backtest_results(
     limit: int = 20,
     db: Session = Depends(get_db_session),
+    member: User = Depends(require_member),
 ) -> list[BacktestResultRead]:
-    return BacktestService(db).list_backtest_results(limit=limit)
+    return BacktestService(db).list_backtest_results(owner_id=member.id, limit=limit)

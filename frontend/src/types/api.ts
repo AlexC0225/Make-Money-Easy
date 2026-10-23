@@ -317,6 +317,9 @@ export type BacktestPerformance = {
 }
 
 export type BacktestResult = {
+  engine_version: string | null
+  data_version: string | null
+  version_status: 'recorded' | 'unknown'
   performance_status?: 'recorded' | 'unknown'
   execution_policy_status?: 'recorded' | 'legacy_same_close' | 'unknown'
   execution_policy_notice?: string | null

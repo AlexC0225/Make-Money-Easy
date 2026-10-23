@@ -26,7 +26,7 @@ class BacktestServiceError(Exception):
 
 @dataclass
 class BacktestSpec:
-    user_id: int | None
+    user_id: int
     codes: list[str]
     strategy_name: str
     start_date: date
@@ -79,16 +79,17 @@ class BacktestService:
         db_row = self._persist_backtest_result(payload, result_stock, result_payload)
         return self._serialize_backtest_result(db_row)
 
-    def get_backtest_result(self, result_id: int) -> BacktestResultRead:
-        statement = select(BacktestResult).where(BacktestResult.id == result_id).options(selectinload(BacktestResult.stock))
+    def get_backtest_result(self, result_id: int, *, owner_id: int) -> BacktestResultRead:
+        statement = select(BacktestResult).where(BacktestResult.id == result_id, BacktestResult.owner_id == owner_id).options(selectinload(BacktestResult.stock))
         row = self.session.scalar(statement)
         if row is None:
             raise BacktestServiceError("Backtest result not found.")
         return self._serialize_backtest_result(row)
 
-    def list_backtest_results(self, limit: int = 20) -> list[BacktestResultRead]:
+    def list_backtest_results(self, *, owner_id: int, limit: int = 20) -> list[BacktestResultRead]:
         statement = (
             select(BacktestResult)
+            .where(BacktestResult.owner_id == owner_id)
             .options(selectinload(BacktestResult.stock))
             .order_by(BacktestResult.created_at.desc(), BacktestResult.id.desc())
             .limit(limit)
@@ -115,6 +116,7 @@ class BacktestService:
         metrics = result_payload['performance']['metrics']
 
         db_row = BacktestResult(
+            owner_id=payload.user_id,
             strategy_name=payload.strategy_name,
             stock_id=stock.id,
             start_date=payload.start_date,
@@ -145,6 +147,9 @@ class BacktestService:
         stock_name = f"{len(portfolio_codes)}-stock portfolio" if is_portfolio else row.stock.name
 
         return BacktestResultRead(
+            engine_version=result_json.get('engine_version'),
+            data_version=result_json.get('data_version'),
+            version_status='recorded' if result_json.get('engine_version') and result_json.get('data_version') else 'unknown',
             performance_status="recorded" if result_json.get('performance') else "unknown",
             execution_policy_status=(
                 "recorded" if result_json.get("execution_policy") else

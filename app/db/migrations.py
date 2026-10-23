@@ -33,6 +33,9 @@ REVISIONS = (
         ("login_locked_until", "TIMESTAMP WITH TIME ZONE"),
     )),
     ("0013_member_login_enabled", "users", (("login_enabled", "BOOLEAN NOT NULL DEFAULT FALSE"),)),
+    ("0014_backtest_owner", "backtest_results", (
+        ("owner_id", "INTEGER REFERENCES users(id)"), ("ownership_evidence", "JSON"),
+    )),
 )
 
 
@@ -87,4 +90,6 @@ def upgrade_schema(engine, metadata) -> None:
                     connection.exec_driver_sql(f"ALTER TABLE {table_name} ADD COLUMN {name} {definition}")
             if revision == '0013_member_login_enabled':
                 connection.execute(text("UPDATE users SET login_enabled=TRUE WHERE id=(SELECT MIN(id) FROM users) AND hashed_password LIKE :password_format"), {'password_format': 'scrypt_v1$%'})
+            if revision == '0014_backtest_owner':
+                connection.exec_driver_sql('CREATE INDEX IF NOT EXISTS ix_backtest_results_owner_id ON backtest_results (owner_id)')
             connection.execute(revision_table.insert().values(revision=revision))

@@ -25,6 +25,8 @@ class BacktestResult(Base):
     __tablename__ = "backtest_results"
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey('users.id'), nullable=True, index=True)
+    ownership_evidence: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     strategy_name: Mapped[str] = mapped_column(String(64), index=True)
     stock_id: Mapped[int] = mapped_column(ForeignKey("stocks.id"), index=True)
     start_date: Mapped[date] = mapped_column(Date, index=True)

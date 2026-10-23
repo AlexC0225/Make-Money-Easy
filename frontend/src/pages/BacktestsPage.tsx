@@ -91,12 +91,12 @@ export function BacktestsPage() {
     onSuccess: async (result) => {
       setBacktestStrategy(result.strategy_name)
       setSelectedBacktestId(result.id)
-      await queryClient.invalidateQueries({ queryKey: ['backtests'] })
+      await queryClient.invalidateQueries({ queryKey: ['backtests', activeUserId] })
     },
   })
 
   const backtestsQuery = useQuery({
-    queryKey: ['backtests'],
+    queryKey: ['backtests', activeUserId],
     queryFn: () => api.listBacktests(12),
     staleTime: 60_000,
     retry: false,
@@ -112,6 +112,7 @@ export function BacktestsPage() {
   const highlightedHistoryQuery = useQuery({
     queryKey: [
       'backtest-history',
+      activeUserId,
       highlightedResult?.id,
       highlightedResult?.stock_code,
       highlightedResult?.start_date,

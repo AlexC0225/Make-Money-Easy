@@ -6,6 +6,7 @@ import sys
 from app.db.session import create_db_and_tables, get_session_factory
 from app.schemas.user import UserCreate
 from app.services.user_service import UserService, UserServiceError
+from app.services.legacy_backtest_ownership import assign_legacy_backtests
 
 
 def main():
@@ -16,7 +17,21 @@ def main():
     create.add_argument('--email', required=True)
     reset = commands.add_parser('set-password', help='Initialize/reset the existing owner; revoke all sessions.')
     reset.add_argument('--login', required=True)
+    recover = commands.add_parser('assign-legacy-backtests', help='Assign only result IDs whose original owner was independently verified.')
+    recover.add_argument('--login', required=True)
+    recover.add_argument('--result-ids', type=int, nargs='+', required=True)
+    recover.add_argument('--evidence', required=True, help='How the original ownership was verified (no passwords).')
     args = parser.parse_args()
+    if args.command == 'assign-legacy-backtests':
+        create_db_and_tables()
+        try:
+            with get_session_factory()() as db:
+                assign_legacy_backtests(db, login=args.login, result_ids=args.result_ids, evidence=args.evidence)
+                db.commit()
+        except ValueError as exc:
+            parser.error(str(exc))
+        print('Verified legacy ownership assigned. Original result values retained.')
+        return
     if not sys.stdin.isatty():
         parser.error('Run in an interactive terminal; passwords cannot be supplied through stdin or arguments.')
     password = getpass.getpass('New password (15-128 characters): ')

@@ -99,6 +99,9 @@ class AutomationConfigUpdateRequest(BaseModel):
 
 
 class BacktestResultRead(BaseModel):
+    engine_version: str | None = None
+    data_version: str | None = None
+    version_status: Literal['recorded', 'unknown'] = 'unknown'
     performance_status: Literal["recorded", "unknown"] = "unknown"
     execution_policy_status: Literal["recorded", "legacy_same_close", "unknown"] = "unknown"
     execution_policy_notice: str | None = None

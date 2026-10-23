@@ -163,11 +163,12 @@ def test_hybrid_uses_next_open_and_the_same_cash_limit(client, codes):
     assert accepted.json()["result"]["trades"][0]["date"] == end.isoformat()
 
 
-def seed_legacy_backtest():
+def seed_legacy_backtest(owner_id=1):
     """Persist the pre-diagnostics result format as an existing historical record."""
     with get_session_factory()() as session:
         stock = session.query(Stock).filter_by(code="2330").one()
         row = BacktestResult(
+            owner_id=owner_id,
             stock_id=stock.id, strategy_name="connors_rsi2_long",
             start_date=date(2025, 1, 2), end_date=date(2025, 1, 3),
             result_json={
