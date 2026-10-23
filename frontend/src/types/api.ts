@@ -136,6 +136,17 @@ export type BacktestTrade = {
   return?: number
 }
 
+export type BacktestSkippedOrder = {
+  date: string
+  stock_code: string
+  stock_name: string
+  side: 'BUY'
+  price: number
+  available_cash: number
+  reason_code: string
+  reason: string
+}
+
 export type StrategyDefinition = {
   name: string
   title: string
@@ -242,6 +253,7 @@ export type BacktestResult = {
   result: {
     initial_cash: number
     final_equity: number
+    final_cash?: number
     realized_pnl: number
     open_position_quantity: number
     open_position_count?: number
@@ -263,6 +275,7 @@ export type BacktestResult = {
       open_positions?: number
     }>
     trades: BacktestTrade[]
+    skipped_orders?: BacktestSkippedOrder[]
     open_positions?: Array<{
       stock_code: string
       stock_name: string

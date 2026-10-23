@@ -18,7 +18,7 @@ from app.services.position_sizing_service import (
 )
 from app.services.strategy_service import StrategyService, StrategyServiceError
 from app.services.twstock_client import TwStockClient
-from app.utils.fees import calculate_fee, calculate_tax
+from app.utils.fees import calculate_buy_cost, calculate_fee, calculate_tax
 
 PORTFOLIO_STOCK_CODE = "__PORTFOLIO__"
 PORTFOLIO_DISPLAY_CODE = "PORTFOLIO"
@@ -137,6 +137,7 @@ class BacktestService:
         entry_date = None
         equity_curve: list[dict] = []
         executed_trades: list[dict] = []
+        skipped_orders: list[dict] = []
         realized_pnl = 0.0
 
         for index in range(start_index, len(prices)):
@@ -162,13 +163,14 @@ class BacktestService:
             if quantity == 0 and signal.signal == "BUY":
                 try:
                     buy_quantity = self._resolve_backtest_buy_quantity(cash, close_price, payload)
-                except PositionSizingServiceError:
+                except PositionSizingServiceError as exc:
+                    skipped_orders.append(self._build_skipped_buy(
+                        current.trade_date, stock.code, stock.name, close_price, cash, exc
+                    ))
                     buy_quantity = 0
 
                 if buy_quantity > 0:
-                    trade_amount = close_price * buy_quantity
-                    fee = calculate_fee(trade_amount, self.settings.default_fee_rate)
-                    total_cost = trade_amount + fee
+                    total_cost = calculate_buy_cost(close_price, buy_quantity, self.settings.default_fee_rate)
                     cash -= total_cost
                     quantity = buy_quantity
                     entry_cost = total_cost
@@ -237,6 +239,8 @@ class BacktestService:
             "closed_trade_count": sum(1 for trade in executed_trades if trade["side"] == "SELL"),
             "equity_curve": equity_curve,
             "trades": executed_trades,
+            "skipped_orders": skipped_orders,
+            "final_cash": round(cash, 2),
             "open_positions": (
                 [
                     {
@@ -269,6 +273,7 @@ class BacktestService:
         entry_date = None
         equity_curve: list[dict] = []
         executed_trades: list[dict] = []
+        skipped_orders: list[dict] = []
         realized_pnl = 0.0
 
         for index in range(start_index, len(prices) - 1):
@@ -296,13 +301,14 @@ class BacktestService:
             if quantity == 0 and signal.signal == "BUY":
                 try:
                     buy_quantity = self._resolve_backtest_buy_quantity(cash, next_open, payload)
-                except PositionSizingServiceError:
+                except PositionSizingServiceError as exc:
+                    skipped_orders.append(self._build_skipped_buy(
+                        next_bar.trade_date, stock.code, stock.name, next_open, cash, exc
+                    ))
                     buy_quantity = 0
 
                 if buy_quantity > 0:
-                    trade_amount = next_open * buy_quantity
-                    fee = calculate_fee(trade_amount, self.settings.default_fee_rate)
-                    total_cost = trade_amount + fee
+                    total_cost = calculate_buy_cost(next_open, buy_quantity, self.settings.default_fee_rate)
                     cash -= total_cost
                     quantity = buy_quantity
                     entry_cost = total_cost
@@ -372,6 +378,8 @@ class BacktestService:
             "closed_trade_count": sum(1 for trade in executed_trades if trade["side"] == "SELL"),
             "equity_curve": equity_curve,
             "trades": executed_trades,
+            "skipped_orders": skipped_orders,
+            "final_cash": round(cash, 2),
             "open_positions": (
                 [
                     {
@@ -401,6 +409,7 @@ class BacktestService:
         positions: dict[str, OpenPositionState] = {}
         equity_curve: list[dict] = []
         executed_trades: list[dict] = []
+        skipped_orders: list[dict] = []
         realized_pnl = 0.0
         cash = payload.initial_cash
 
@@ -477,14 +486,15 @@ class BacktestService:
 
                 try:
                     buy_quantity = self._resolve_backtest_buy_quantity(cash, close_price, payload)
-                except PositionSizingServiceError:
+                except PositionSizingServiceError as exc:
+                    skipped_orders.append(self._build_skipped_buy(
+                        current_date, code, evaluation["stock_name"], close_price, cash, exc
+                    ))
                     buy_quantity = 0
                 if buy_quantity <= 0:
                     continue
 
-                trade_amount = close_price * buy_quantity
-                fee = calculate_fee(trade_amount, self.settings.default_fee_rate)
-                total_cost = trade_amount + fee
+                total_cost = calculate_buy_cost(close_price, buy_quantity, self.settings.default_fee_rate)
                 if total_cost > cash:
                     continue
 
@@ -537,6 +547,8 @@ class BacktestService:
             "closed_trade_count": sum(1 for trade in executed_trades if trade["side"] == "SELL"),
             "equity_curve": equity_curve,
             "trades": executed_trades,
+            "skipped_orders": skipped_orders,
+            "final_cash": round(cash, 2),
             "open_positions": self._serialize_open_positions(positions, last_close_by_code),
         }
 
@@ -560,6 +572,7 @@ class BacktestService:
         positions: dict[str, OpenPositionState] = {}
         equity_curve: list[dict] = []
         executed_trades: list[dict] = []
+        skipped_orders: list[dict] = []
         realized_pnl = 0.0
         cash = payload.initial_cash
         code_priority = {code: index for index, code in enumerate(payload.codes)}
@@ -611,14 +624,15 @@ class BacktestService:
 
                 try:
                     buy_quantity = self._resolve_backtest_buy_quantity(cash, price, payload)
-                except PositionSizingServiceError:
+                except PositionSizingServiceError as exc:
+                    skipped_orders.append(self._build_skipped_buy(
+                        current_date, code, stock_name, price, cash, exc
+                    ))
                     buy_quantity = 0
                 if buy_quantity <= 0:
                     continue
 
-                trade_amount = price * buy_quantity
-                fee = calculate_fee(trade_amount, self.settings.default_fee_rate)
-                total_cost = trade_amount + fee
+                total_cost = calculate_buy_cost(price, buy_quantity, self.settings.default_fee_rate)
                 if total_cost > cash:
                     continue
 
@@ -710,6 +724,8 @@ class BacktestService:
             "closed_trade_count": sum(1 for trade in executed_trades if trade["side"] == "SELL"),
             "equity_curve": equity_curve,
             "trades": executed_trades,
+            "skipped_orders": skipped_orders,
+            "final_cash": round(cash, 2),
             "open_positions": self._serialize_open_positions(positions, last_close_by_code),
         }
 
@@ -859,6 +875,22 @@ class BacktestService:
             buy_quantity=payload.lot_size,
             cash_allocation_pct=payload.cash_allocation_pct,
         )
+
+    @staticmethod
+    def _build_skipped_buy(trade_date, stock_code, stock_name, price, cash, error) -> dict:
+        return {
+            "date": trade_date.isoformat(),
+            "stock_code": stock_code,
+            "stock_name": stock_name,
+            "side": "BUY",
+            "price": price,
+            "available_cash": round(cash, 2),
+            "reason_code": error.reason_code,
+            "reason": (
+                "可用資金不足以支付買入金額與手續費。"
+                if error.reason_code == "insufficient_cash" else str(error)
+            ),
+        }
 
     @staticmethod
     def _build_position_context(position: OpenPositionState | None) -> dict | None:

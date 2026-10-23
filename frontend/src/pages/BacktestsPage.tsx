@@ -127,6 +127,7 @@ export function BacktestsPage() {
   })
 
   const trades: BacktestTrade[] = highlightedResult ? [...highlightedResult.result.trades].reverse() : []
+  const skippedOrders = highlightedResult?.result.skipped_orders
   const executionTimingLabel =
     highlightedStrategyMeta?.execution_timing === 'next_market_open' ? '隔日開盤執行' : '當日收盤執行'
   const targetSummary = highlightedResult ? summarizeTarget(highlightedResult) : ''
@@ -435,6 +436,38 @@ export function BacktestsPage() {
         ) : (
           <div className="empty-card">先執行一次回測，這裡才會列出交易明細。</div>
         )}
+        {highlightedResult ? (
+          <div className="stack-form">
+            <h3>未成交買入訊號</h3>
+            {skippedOrders === undefined ? (
+              <p className="muted-text">此舊版回測未記錄未成交原因，重新執行後可查看。</p>
+            ) : skippedOrders.length === 0 ? (
+              <p className="muted-text">沒有因資金或下單條件不足而跳過的買入訊號。</p>
+            ) : (
+              <>
+                <p className="muted-text">以下 {skippedOrders.length} 筆買入未成交，也未扣除手續費。</p>
+                <div className="table-wrap table-wrap--scroll-y">
+                  <table className="data-table">
+                    <thead>
+                      <tr><th>預計成交日</th><th>股票</th><th>買入價格</th><th>可用資金</th><th>未成交原因</th></tr>
+                    </thead>
+                    <tbody>
+                      {[...skippedOrders].reverse().map((order, index) => (
+                        <tr key={`${order.date}-${order.stock_code}-${index}`}>
+                          <td>{order.date}</td>
+                          <td>{order.stock_code} {order.stock_name}</td>
+                          <td>{formatCurrency(order.price)}</td>
+                          <td>{formatCurrency(order.available_cash)}</td>
+                          <td>{order.reason}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+          </div>
+        ) : null}
       </Panel>
 
       <Panel title="回測紀錄" subtitle="Backtest Logs">

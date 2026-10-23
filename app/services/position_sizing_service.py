@@ -1,13 +1,15 @@
 from math import floor
 
-from app.utils.fees import calculate_fee
+from app.utils.fees import calculate_buy_cost
 
 POSITION_SIZING_FIXED_SHARES = "fixed_shares"
 POSITION_SIZING_CASH_PERCENT = "cash_percent"
 
 
 class PositionSizingServiceError(Exception):
-    pass
+    def __init__(self, message: str, reason_code: str = "invalid_order") -> None:
+        super().__init__(message)
+        self.reason_code = reason_code
 
 
 def resolve_buy_quantity(
@@ -30,6 +32,10 @@ def resolve_buy_quantity(
             raise PositionSizingServiceError("Buy quantity must be greater than zero.")
         if buy_quantity % lot_size != 0:
             raise PositionSizingServiceError(f"Quantity must be a multiple of {lot_size} shares.")
+        if calculate_buy_cost(fill_price, buy_quantity, fee_rate) > available_cash:
+            raise PositionSizingServiceError(
+                "Insufficient available cash including transaction fees.", "insufficient_cash"
+            )
         return buy_quantity
 
     if position_sizing_mode != POSITION_SIZING_CASH_PERCENT:
@@ -42,10 +48,9 @@ def resolve_buy_quantity(
     quantity = floor(allocation_budget / fill_price)
 
     while quantity > 0:
-        trade_amount = fill_price * quantity
-        total_cost = trade_amount + calculate_fee(trade_amount, fee_rate)
+        total_cost = calculate_buy_cost(fill_price, quantity, fee_rate)
         if total_cost <= available_cash and total_cost <= allocation_budget:
             return quantity
         quantity -= 1
 
-    raise PositionSizingServiceError("Cash allocation is insufficient to buy any shares.")
+    raise PositionSizingServiceError("Cash allocation is insufficient to buy any shares.", "insufficient_cash")
