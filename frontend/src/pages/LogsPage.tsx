@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '../api'
 import { BacktestEquityChart } from '../components/BacktestEquityChart'
 import { BacktestPriceChart } from '../components/BacktestPriceChart'
+import { ExecutionPolicyDetails } from '../components/ExecutionPolicyDetails'
+import { executionTimingLabel as getExecutionTimingLabel } from '../lib/backtest'
 import { Panel } from '../components/Panel'
 import { clsx, formatCurrency, formatPercent } from '../lib/format'
 import { getActiveUserId, getBacktestStrategy, setBacktestStrategy } from '../lib/storage'
@@ -82,17 +84,9 @@ export function LogsPage() {
     queryFn: api.listStrategies,
   })
 
-  useEffect(() => {
-    if (!strategyCatalogQuery.data?.length) {
-      return
-    }
-
-    if (!strategyCatalogQuery.data.some((item) => item.name === form.strategy_name)) {
-      const fallbackStrategy = strategyCatalogQuery.data[0].name
-      setForm((current) => ({ ...current, strategy_name: fallbackStrategy }))
-      setBacktestStrategy(fallbackStrategy)
-    }
-  }, [form.strategy_name, strategyCatalogQuery.data])
+  const selectedStrategyName = strategyCatalogQuery.data?.some((strategy) => strategy.name === form.strategy_name)
+    ? form.strategy_name
+    : strategyCatalogQuery.data?.[0]?.name ?? form.strategy_name
 
   const runBacktestMutation = useMutation({
     mutationFn: (payload: BacktestRunPayload) =>
@@ -117,13 +111,12 @@ export function LogsPage() {
     queryFn: () => api.listBacktests(12),
   })
 
-  const selectedStrategyMeta = strategyCatalogQuery.data?.find((item) => item.name === form.strategy_name)
+  const selectedStrategyMeta = strategyCatalogQuery.data?.find((item) => item.name === selectedStrategyName)
   const highlightedResult =
     (runBacktestMutation.data && runBacktestMutation.data.id === selectedBacktestId ? runBacktestMutation.data : null) ??
     backtestsQuery.data?.find((item) => item.id === selectedBacktestId) ??
     runBacktestMutation.data ??
     null
-  const highlightedStrategyMeta = strategyCatalogQuery.data?.find((item) => item.name === highlightedResult?.strategy_name)
 
   const highlightedHistoryQuery = useQuery({
     queryKey: [
@@ -140,8 +133,7 @@ export function LogsPage() {
   })
 
   const trades: BacktestTrade[] = highlightedResult ? [...highlightedResult.result.trades].reverse() : []
-  const executionTimingLabel =
-    highlightedStrategyMeta?.execution_timing === 'next_market_open' ? '隔日開盤執行' : '當日收盤執行'
+  const executionTimingLabel = getExecutionTimingLabel(highlightedResult)
   const targetSummary = highlightedResult ? summarizeTarget(highlightedResult) : ''
   const signalTabs: SignalTab[] = ['SELL', 'HOLD', 'BUY']
   const filteredSignals = (signalsQuery.data ?? []).filter((signal) => normalizeSignalTab(signal.signal) === selectedSignalTab)
@@ -173,7 +165,7 @@ export function LogsPage() {
               <label>
                 回測策略
                 <select
-                  value={form.strategy_name}
+                  value={selectedStrategyName}
                   onChange={(event) => {
                     const nextStrategy = event.target.value
                     setForm((current) => ({ ...current, strategy_name: nextStrategy }))
@@ -265,7 +257,7 @@ export function LogsPage() {
 
             <div className="info-card">
               <strong>{selectedStrategyMeta?.title ?? '策略說明'}</strong>
-              <p>{describeStrategy(form.strategy_name)}</p>
+              <p>{describeStrategy(selectedStrategyName)}</p>
               <p>{selectedStrategyMeta?.execution_timing === 'next_market_open' ? '訊號在收盤判斷，隔日開盤成交。' : '訊號在當日收盤判斷並成交。'}</p>
               <p>
                 目前投組回測最多同時持有 20 檔。
@@ -279,7 +271,7 @@ export function LogsPage() {
               <button
                 className="primary-button"
                 type="button"
-                onClick={() => runBacktestMutation.mutate(form)}
+                onClick={() => runBacktestMutation.mutate({ ...form, strategy_name: selectedStrategyName })}
                 disabled={runBacktestMutation.isPending || !form.code.trim()}
               >
                 {runBacktestMutation.isPending ? '回測中...' : '開始回測'}
@@ -306,6 +298,7 @@ export function LogsPage() {
                 ) : null}
               </div>
 
+              <ExecutionPolicyDetails result={highlightedResult} />
               <div className="metric-grid">
                 <article className="metric-card">
                   <span>總報酬</span>

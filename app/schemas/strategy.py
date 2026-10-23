@@ -8,6 +8,7 @@ from app.services.position_sizing_service import POSITION_SIZING_CASH_PERCENT, P
 
 
 class StrategyDefinitionRead(BaseModel):
+    paper_execution_policy: dict = Field(default_factory=dict)
     name: str
     title: str
     description: str
@@ -88,6 +89,7 @@ class AutomationConfigUpdateRequest(BaseModel):
 
 
 class BacktestResultRead(BaseModel):
+    execution_policy_notice: str | None = None
     id: int
     strategy_name: str
     stock_code: str
@@ -106,6 +108,7 @@ class BacktestResultRead(BaseModel):
 
 
 class BacktestRunRequest(BaseModel):
+    portfolio_mode: bool = False
     user_id: int | None = Field(default=None, ge=1)
     code: str = Field(default="")
     strategy_name: str = Field(min_length=1)

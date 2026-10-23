@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Date, DateTime, Float, ForeignKey, Integer, UniqueConstraint, func
+from sqlalchemy import JSON, Date, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -20,6 +20,7 @@ class DailyPrice(Base):
     volume: Mapped[int | None] = mapped_column(Integer, nullable=True)
     turnover: Mapped[float | None] = mapped_column(Float, nullable=True)
     transaction_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    trading_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     stock: Mapped["Stock"] = relationship(back_populates="daily_prices")

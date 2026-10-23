@@ -45,10 +45,6 @@ function toDateInputValue(input: Date) {
   return `${year}-${month}-${day}`
 }
 
-function formatExecutionTiming(executionTiming?: string) {
-  return executionTiming === 'next_market_open' ? '隔日開盤執行' : '當日收盤判斷'
-}
-
 function formatTradeFrequency(tradeFrequency?: string) {
   return tradeFrequency === 'daily_open_once' ? '每日固定節奏' : '依訊號觸發'
 }
@@ -416,8 +412,9 @@ export function DashboardPage() {
               <div className="info-card">
                 <strong>執行節奏</strong>
                 <p>
-                  {formatExecutionTiming(selectedStrategyMeta?.execution_timing)}，{formatTradeFrequency(selectedStrategyMeta?.trade_frequency)}。
+                  {selectedStrategyMeta?.paper_execution_policy?.label ?? '成交政策未取得'}，{formatTradeFrequency(selectedStrategyMeta?.trade_frequency)}。
                 </p>
+                <p>{selectedStrategyMeta?.paper_execution_policy?.comparison_note}</p>
               </div>
               <div className="info-card">
                 <strong>部位規則</strong>

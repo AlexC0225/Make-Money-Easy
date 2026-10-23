@@ -114,8 +114,7 @@ def test_backtest_keeps_unaffordable_order_reason_in_saved_result(client):
     }]
 
 
-@pytest.mark.parametrize("codes", [("2330",), ("2330", "2317")])
-def test_same_close_orders_obey_the_same_cash_limit(client, codes):
+def seed_hybrid_entry_history(codes=("2330",)):
     start = date(2025, 1, 2)
     with get_session_factory()() as session:
         for code in codes:
@@ -128,16 +127,24 @@ def test_same_close_orders_obey_the_same_cash_limit(client, codes):
                     trade_date += timedelta(days=1)
                 close = 40.0 + offset
                 session.add(DailyPrice(
-                    stock_id=stock.id, trade_date=trade_date, open_price=close - 1,
+                    stock_id=stock.id, trade_date=trade_date, open_price=close,
                     close_price=close, high_price=close + 2, low_price=close - 2,
                     volume=100_000 + offset * 10_000,
                 ))
+                if offset == 59:
+                    signal_date = trade_date
                 end = trade_date
                 trade_date += timedelta(days=1)
         session.commit()
+    return signal_date, end
+
+
+@pytest.mark.parametrize("codes", [("2330",), ("2330", "2317")])
+def test_hybrid_uses_next_open_and_the_same_cash_limit(client, codes):
+    start, end = seed_hybrid_entry_history(codes)
     payload = {
         "code": ",".join(codes), "strategy_name": "hybrid_tw_strategy",
-        "start_date": end.isoformat(), "end_date": end.isoformat(),
+        "start_date": start.isoformat(), "end_date": end.isoformat(),
         "initial_cash": 100_000, "position_sizing_mode": "fixed_shares", "lot_size": 1000,
     }
     rejected = client.post("/api/v1/backtests/run", json=payload)
@@ -151,6 +158,7 @@ def test_same_close_orders_obey_the_same_cash_limit(client, codes):
     assert accepted.status_code == 201
     assert len(accepted.json()["result"]["trades"]) == 1
     assert accepted.json()["result"]["final_cash"] == 0
+    assert accepted.json()["result"]["trades"][0]["date"] == end.isoformat()
 
 
 def seed_legacy_backtest():

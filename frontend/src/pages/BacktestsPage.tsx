@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '../api'
 import { BacktestEquityChart } from '../components/BacktestEquityChart'
 import { BacktestPriceChart } from '../components/BacktestPriceChart'
+import { ExecutionPolicyDetails } from '../components/ExecutionPolicyDetails'
+import { executionTimingLabel } from '../lib/backtest'
 import { Panel } from '../components/Panel'
 import { clsx, formatCurrency, formatPercent } from '../lib/format'
 import { getActiveUserId, getBacktestStrategy, setBacktestStrategy } from '../lib/storage'
@@ -74,17 +76,9 @@ export function BacktestsPage() {
     retry: false,
   })
 
-  useEffect(() => {
-    if (!strategyCatalogQuery.data?.length) {
-      return
-    }
-
-    if (!strategyCatalogQuery.data.some((item) => item.name === form.strategy_name)) {
-      const fallbackStrategy = strategyCatalogQuery.data[0].name
-      setForm((current) => ({ ...current, strategy_name: fallbackStrategy }))
-      setBacktestStrategy(fallbackStrategy)
-    }
-  }, [form.strategy_name, strategyCatalogQuery.data])
+  const selectedStrategyName = strategyCatalogQuery.data?.some((strategy) => strategy.name === form.strategy_name)
+    ? form.strategy_name
+    : strategyCatalogQuery.data?.[0]?.name ?? form.strategy_name
 
   const runBacktestMutation = useMutation({
     mutationFn: (payload: BacktestRunPayload) =>
@@ -104,13 +98,12 @@ export function BacktestsPage() {
     queryFn: () => api.listBacktests(12),
   })
 
-  const selectedStrategyMeta = strategyCatalogQuery.data?.find((item) => item.name === form.strategy_name)
+  const selectedStrategyMeta = strategyCatalogQuery.data?.find((item) => item.name === selectedStrategyName)
   const highlightedResult =
     (runBacktestMutation.data && runBacktestMutation.data.id === selectedBacktestId ? runBacktestMutation.data : null) ??
     backtestsQuery.data?.find((item) => item.id === selectedBacktestId) ??
     runBacktestMutation.data ??
     null
-  const highlightedStrategyMeta = strategyCatalogQuery.data?.find((item) => item.name === highlightedResult?.strategy_name)
 
   const highlightedHistoryQuery = useQuery({
     queryKey: [
@@ -128,9 +121,6 @@ export function BacktestsPage() {
 
   const trades: BacktestTrade[] = highlightedResult ? [...highlightedResult.result.trades].reverse() : []
   const skippedOrders = highlightedResult?.result.skipped_orders
-  const executionTiming = highlightedResult?.result.execution_timing ?? highlightedStrategyMeta?.execution_timing
-  const executionTimingLabel =
-    executionTiming === 'next_market_open' ? '隔日開盤執行' : '當日收盤執行'
   const targetSummary = highlightedResult ? summarizeTarget(highlightedResult) : ''
   const defaultPoolCodes = Array.from(
     new Set([
@@ -167,7 +157,7 @@ export function BacktestsPage() {
               <label>
                 回測策略
                 <select
-                  value={form.strategy_name}
+                  value={selectedStrategyName}
                   onChange={(event) => {
                     const nextStrategy = event.target.value
                     setForm((current) => ({ ...current, strategy_name: nextStrategy }))
@@ -271,7 +261,7 @@ export function BacktestsPage() {
 
             <div className="info-card">
               <strong>{selectedStrategyMeta?.title ?? '策略說明'}</strong>
-              <p>{describeStrategy(form.strategy_name)}</p>
+              <p>{describeStrategy(selectedStrategyName)}</p>
               <p>{selectedStrategyMeta?.execution_timing === 'next_market_open' ? '訊號在收盤判斷，隔日開盤成交。' : '訊號在當日收盤判斷並成交。'}</p>
               <p>
                 {form.code.trim()
@@ -284,10 +274,15 @@ export function BacktestsPage() {
             </div>
 
             <div className="inline-actions">
+              <label>
+                <input type="checkbox" checked={form.portfolio_mode ?? false}
+                  onChange={(event) => setForm((current) => ({ ...current, portfolio_mode: event.target.checked }))} />
+                以投組模式回測
+              </label>
               <button
                 className="primary-button"
                 type="button"
-                onClick={() => runBacktestMutation.mutate(form)}
+                onClick={() => runBacktestMutation.mutate({ ...form, strategy_name: selectedStrategyName })}
                 disabled={runBacktestMutation.isPending}
               >
                 {runBacktestMutation.isPending ? '回測中...' : '開始回測'}
@@ -311,8 +306,9 @@ export function BacktestsPage() {
                   區間：{highlightedResult.start_date} ~ {highlightedResult.end_date}
                 </p>
                 {highlightedResult.is_portfolio ? <p>股票池：{highlightedResult.portfolio_codes.join(', ')}</p> : null}
-                <p>最多持倉：{highlightedResult.result.max_open_positions ?? form.max_open_positions}</p>
+                <p>最多持倉：{highlightedResult.result.max_open_positions ?? '未記錄'}</p>
               </div>
+              <ExecutionPolicyDetails result={highlightedResult} />
 
               <div className="metric-grid">
                 <article className="metric-card">
@@ -382,7 +378,7 @@ export function BacktestsPage() {
                   <BacktestPriceChart
                     prices={highlightedHistoryQuery.data.prices}
                     trades={highlightedResult.result.trades}
-                    executionTimingLabel={executionTimingLabel}
+                    executionTimingLabel={executionTimingLabel(highlightedResult)}
                   />
                 ) : null}
                 {highlightedHistoryQuery.error ? <p className="error-text">{highlightedHistoryQuery.error.message}</p> : null}

@@ -2,12 +2,13 @@ from collections.abc import Generator
 from functools import lru_cache
 from pathlib import Path
 
-from sqlalchemy import create_engine, event, inspect
+from sqlalchemy import create_engine, event
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import get_settings
 from app.db.base import Base
+from app.db.migrations import upgrade_schema
 
 
 def _prepare_sqlite_database_url(database_url: str) -> str:
@@ -75,27 +76,4 @@ def create_db_and_tables() -> None:
     import app.db.models  # noqa: F401
 
     engine = get_engine()
-    Base.metadata.create_all(bind=engine)
-    _apply_schema_updates(engine)
-
-
-def _apply_schema_updates(engine) -> None:
-    with engine.begin() as connection:
-        inspector = inspect(connection)
-        tables = set(inspector.get_table_names())
-        if "automation_configs" not in tables:
-            return
-
-        columns = {column["name"] for column in inspector.get_columns("automation_configs")}
-        if "position_sizing_mode" not in columns:
-            connection.exec_driver_sql(
-                "ALTER TABLE automation_configs ADD COLUMN position_sizing_mode VARCHAR(32) NOT NULL DEFAULT 'fixed_shares'"
-            )
-        if "cash_allocation_pct" not in columns:
-            connection.exec_driver_sql(
-                "ALTER TABLE automation_configs ADD COLUMN cash_allocation_pct FLOAT NOT NULL DEFAULT 10.0"
-            )
-        if "max_open_positions" not in columns:
-            connection.exec_driver_sql(
-                "ALTER TABLE automation_configs ADD COLUMN max_open_positions INTEGER NOT NULL DEFAULT 20"
-            )
+    upgrade_schema(engine, Base.metadata)

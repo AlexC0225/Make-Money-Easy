@@ -150,6 +150,7 @@ class StockRepository:
                         daily_price.volume != item.volume,
                         daily_price.turnover != item.turnover,
                         daily_price.transaction_count != item.transaction_count,
+                        item.trading_status is not None and daily_price.trading_status != item.trading_status,
                     )
                 )
 
@@ -160,6 +161,8 @@ class StockRepository:
             daily_price.volume = item.volume
             daily_price.turnover = item.turnover
             daily_price.transaction_count = item.transaction_count
+            if item.trading_status is not None:
+                daily_price.trading_status = item.trading_status
             if has_changes:
                 synced_count += 1
 

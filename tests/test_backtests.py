@@ -3,7 +3,6 @@ from datetime import date, timedelta
 from app.db.models.market_data import DailyPrice
 from app.db.models.stock import Stock
 from app.db.session import get_session_factory
-from app.services.backtest_service import BacktestService, BacktestSpec
 from app.services.market_data_service import MarketDataService
 from app.services.strategy_service import StrategyService
 from app.strategies.base import StrategySignal
@@ -271,54 +270,20 @@ def test_run_backtest_respects_custom_max_open_positions(client, monkeypatch):
     assert payload["result"]["open_position_count"] == 1
 
 
-def test_run_backtest_persists_after_concurrent_write(client, monkeypatch):
-    _seed_backtest_stocks(["2330"])
+def test_concurrent_backtest_requests_keep_both_results_readable(client):
+    from concurrent.futures import ThreadPoolExecutor
+    from tests.test_backtest_funds import seed_rsi_entry_history, run_rsi_backtest
 
-    original_runner = BacktestService._run_same_close_backtest
-
-    def run_with_concurrent_commit(self, payload, stock, prices):
-        writer_session = get_session_factory()()
-        try:
-            writer_session.add(
-                Stock(
-                    code="9999",
-                    name="Concurrent Writer",
-                    market="TSEC",
-                    industry="TEST",
-                    is_active=False,
-                )
-            )
-            writer_session.commit()
-        finally:
-            writer_session.close()
-
-        return original_runner(self, payload, stock, prices)
-
-    monkeypatch.setattr(BacktestService, "_run_same_close_backtest", run_with_concurrent_commit)
-
-    session = get_session_factory()()
-    try:
-        service = BacktestService(session)
-        result = service.run_backtest(
-            BacktestSpec(
-                user_id=None,
-                codes=["2330"],
-                strategy_name="connors_rsi2_long",
-                start_date=date(2025, 1, 1),
-                end_date=date(2025, 8, 28),
-                initial_cash=1_000_000,
-                position_sizing_mode="cash_percent",
-                lot_size=1000,
-                cash_allocation_pct=25,
-                max_open_positions=20,
-            )
-        )
-        session.commit()
-    finally:
-        session.close()
-
-    assert result.stock_code == "2330"
-    assert result.id > 0
+    start, end = seed_rsi_entry_history()
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = [executor.submit(run_rsi_backtest, client, start, end, initial_cash=200_000) for _ in range(2)]
+        results = [future.result(timeout=30) for future in futures]
+    assert results[0]["id"] != results[1]["id"]
+    assert results[0]["result"] == results[1]["result"]
+    for result in results:
+        saved = client.get(f"/api/v1/backtests/{result['id']}")
+        assert saved.status_code == 200
+        assert saved.json()["result"] == result["result"]
 
 
 def test_run_backtest_handles_strategy_history_boundary_without_server_error(client):

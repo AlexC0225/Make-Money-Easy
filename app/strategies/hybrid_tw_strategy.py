@@ -12,7 +12,7 @@ class HybridTwStrategy:
     title = "Hybrid TW Trend + BestFourPoint"
     description = "MA20 / MA60 趨勢搭配成交量與 BestFourPoint 訊號。"
     minimum_required_history = 60
-    execution_timing = "same_close"
+    execution_timing = "next_market_open"
     trade_frequency = "signal_based"
     is_long_only = False
 

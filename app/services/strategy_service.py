@@ -4,6 +4,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.config import get_settings
+from app.core.execution_policy import paper_execution_policy
 from app.core.enums import OrderSide
 from app.db.models.order import Trade
 from app.db.models.portfolio import Position
@@ -44,6 +45,7 @@ class StrategyService:
     def list_strategy_definitions(self) -> list[StrategyDefinitionRead]:
         return [
             StrategyDefinitionRead(
+                paper_execution_policy=paper_execution_policy(self.settings),
                 name=strategy.name,
                 title=strategy.title,
                 description=strategy.description,
@@ -128,6 +130,7 @@ class StrategyService:
                 "execution_action": execution.action,
                 "execution_quantity": execution.quantity,
                 "execution_message": execution.message,
+                "execution_policy": paper_execution_policy(self.settings),
             }
             self.session.flush()
 

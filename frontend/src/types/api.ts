@@ -149,6 +149,7 @@ export type BacktestSkippedOrder = {
 }
 
 export type StrategyDefinition = {
+  paper_execution_policy?: { label: string; execution_timing: string; comparison_note: string }
   name: string
   title: string
   description: string
@@ -238,6 +239,7 @@ export type AutomationRunResult = {
 }
 
 export type BacktestResult = {
+  execution_policy_notice?: string | null
   id: number
   strategy_name: string
   stock_code: string
@@ -256,6 +258,24 @@ export type BacktestResult = {
     final_equity: number
     final_cash?: number
     execution_timing?: string
+    execution_policy?: {
+      rules?: string[]
+      limitations?: string[]
+      id: string
+      version: number
+      label: string
+      signal_cutoff: string
+      execution_timing: string
+      price_basis: string
+      missing_open: string
+      missing_session: string
+      order_priority: string
+      fee_rate: number
+      minimum_fee: number
+      tax_rate: number
+      slippage_bps: number
+      comparison_note: string
+    }
     timeline_version?: number
     realized_pnl: number
     open_position_quantity: number
@@ -294,6 +314,7 @@ export type BacktestResult = {
 }
 
 export type BacktestRunPayload = {
+  portfolio_mode?: boolean
   user_id?: number
   code: string
   strategy_name: string

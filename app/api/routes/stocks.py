@@ -130,6 +130,7 @@ def get_stock_history_range(
                 "volume": price.volume,
                 "turnover": price.turnover,
                 "transaction_count": price.transaction_count,
+                "trading_status": price.trading_status,
             }
             for price in prices
         ],

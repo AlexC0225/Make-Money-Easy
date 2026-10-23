@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -31,6 +32,7 @@ class HistoricalPriceRead(BaseModel):
     volume: int | None = None
     turnover: float | None = None
     transaction_count: int | None = None
+    trading_status: Literal["tradable", "suspended", "not_tradable", "delisted"] | None = None
 
 
 class HistoricalPricesResponse(BaseModel):
