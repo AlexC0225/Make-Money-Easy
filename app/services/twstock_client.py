@@ -1,5 +1,6 @@
 from collections import deque
-from datetime import date, datetime
+from datetime import date, datetime, timezone
+from math import isfinite
 from threading import Lock
 from time import monotonic, sleep
 
@@ -7,6 +8,8 @@ import requests
 import twstock
 
 from app.schemas.stock import HistoricalPriceRead, RealtimeQuoteRead
+from app.services import daily_data_readiness
+from app.services.quote_freshness import assess_quote
 
 
 class TwStockClientError(Exception):
@@ -151,10 +154,10 @@ class TwStockClient:
         if not force_refresh:
             cached_quote = self._get_cached_quote(code)
             if cached_quote is not None:
-                return cached_quote
+                return assess_quote(cached_quote)
 
         last_error: str | None = None
-        last_success_payload: tuple[dict, dict] | None = None
+        last_success_payload: tuple[dict, dict, datetime | None, datetime] | None = None
         for attempt in range(self.REALTIME_PRICE_RETRY_ATTEMPTS):
             try:
                 self._acquire_twse_slot()
@@ -167,13 +170,16 @@ class TwStockClient:
                 else:
                     realtime = payload.get("realtime", {}) or {}
                     info = payload.get("info", {}) or {}
-                    last_success_payload = (info, realtime)
+                    source_time = self._parse_quote_time(payload)
+                    observed_at = daily_data_readiness.market_now().astimezone(timezone.utc)
+                    last_success_payload = (info, realtime, source_time, observed_at)
                     latest_trade_price = self._to_float(realtime.get("latest_trade_price"))
                     if latest_trade_price is not None and latest_trade_price > 0:
                         quote = RealtimeQuoteRead(
                             code=code,
                             name=info.get("name"),
-                            quote_time=self._parse_quote_time(info),
+                            quote_time=source_time, price_as_of=source_time, snapshot_time=source_time,
+                            observed_at=observed_at, price_time_basis='source_snapshot_timestamp' if source_time else None,
                             latest_trade_price=latest_trade_price,
                             latest_trade_price_available=True,
                             latest_trade_price_source="realtime",
@@ -187,6 +193,7 @@ class TwStockClient:
                             best_bid_volume=self._to_int_list(realtime.get("best_bid_volume")),
                             best_ask_volume=self._to_int_list(realtime.get("best_ask_volume")),
                         )
+                        quote = assess_quote(quote)
                         self._cache_quote(code, quote)
                         return quote
 
@@ -200,19 +207,20 @@ class TwStockClient:
                 sleep(self.REALTIME_PRICE_RETRY_DELAY_SECONDS)
 
         if last_success_payload is not None:
-            info, realtime = last_success_payload
+            info, realtime, source_time, observed_at = last_success_payload
             cached_priced_quote = self._get_last_priced_quote(code)
             if cached_priced_quote is not None and cached_priced_quote.latest_trade_price is not None:
                 quote = RealtimeQuoteRead(
                     code=code,
                     name=info.get("name"),
-                    quote_time=self._parse_quote_time(info),
+                    quote_time=cached_priced_quote.price_as_of, price_as_of=cached_priced_quote.price_as_of,
+                    snapshot_time=source_time, observed_at=observed_at, price_time_basis=cached_priced_quote.price_time_basis,
                     latest_trade_price=cached_priced_quote.latest_trade_price,
                     latest_trade_price_available=True,
                     latest_trade_price_source="cache",
                     warning_message=(
                         f"{last_error} Using cached latest trade price from "
-                        f"{cached_priced_quote.quote_time.isoformat()}."
+                        f"{cached_priced_quote.price_as_of.isoformat() if cached_priced_quote.price_as_of else 'unknown time'}."
                     ),
                     reference_price=self._resolve_reference_price(realtime),
                     open_price=self._to_float(realtime.get("open")),
@@ -224,13 +232,14 @@ class TwStockClient:
                     best_bid_volume=self._to_int_list(realtime.get("best_bid_volume")),
                     best_ask_volume=self._to_int_list(realtime.get("best_ask_volume")),
                 )
+                quote = assess_quote(quote)
                 self._cache_quote(code, quote)
                 return quote
 
             quote = RealtimeQuoteRead(
                 code=code,
                 name=info.get("name"),
-                quote_time=self._parse_quote_time(info),
+                quote_time=None, snapshot_time=source_time, observed_at=observed_at,
                 latest_trade_price=None,
                 latest_trade_price_available=False,
                 latest_trade_price_source="unavailable",
@@ -245,20 +254,22 @@ class TwStockClient:
                 best_bid_volume=self._to_int_list(realtime.get("best_bid_volume")),
                 best_ask_volume=self._to_int_list(realtime.get("best_ask_volume")),
             )
+            quote = assess_quote(quote)
             self._cache_quote(code, quote)
             return quote
 
         raise TwStockClientError(last_error or f"Failed to fetch realtime quote for {code}")
 
-    def _parse_quote_time(self, info: dict) -> datetime:
-        time_value = info.get("time")
-        if time_value:
-            for fmt in ("%Y-%m-%d %H:%M:%S", "%Y/%m/%d %H:%M:%S"):
-                try:
-                    return datetime.strptime(time_value, fmt)
-                except ValueError:
-                    continue
-        return datetime.utcnow()
+    def _parse_quote_time(self, payload: dict) -> datetime | None:
+        # twstock formats info.time using the server's local timezone. Its Unix
+        # timestamp retains the unambiguous source snapshot time.
+        value = payload.get('timestamp')
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and isfinite(value) and value > 0:
+            try:
+                return datetime.fromtimestamp(value, timezone.utc)
+            except (ValueError, OverflowError, OSError):
+                pass
+        return None
 
     def _resolve_reference_price(self, realtime: dict) -> float | None:
         latest_trade_price = self._to_float(realtime.get("latest_trade_price"))

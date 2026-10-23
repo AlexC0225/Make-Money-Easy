@@ -66,7 +66,18 @@ class HistoricalRangeResponse(BaseModel):
 class RealtimeQuoteRead(BaseModel):
     code: str
     name: str | None = None
-    quote_time: datetime
+    quote_time: datetime | None = None
+    price_as_of: datetime | None = None
+    observed_at: datetime | None = None
+    snapshot_time: datetime | None = None
+    price_time_basis: str | None = None
+    freshness_checked_at: datetime | None = None
+    price_age_seconds: float | None = None
+    freshness_status: Literal['fresh', 'stale', 'unknown_time', 'future_time', 'unavailable'] = 'unknown_time'
+    is_stale: bool = True
+    executable: bool = False
+    freshness_reason: str = '價格時間未知，無法用於成交。'
+    freshness_policy: dict = Field(default_factory=dict)
     latest_trade_price: float | None = None
     latest_trade_price_available: bool = True
     latest_trade_price_source: str = "realtime"

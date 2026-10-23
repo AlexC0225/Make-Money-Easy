@@ -90,7 +90,17 @@ export type PortfolioBootstrapResponse = {
 export type Quote = {
   code: string
   name?: string
-  quote_time: string
+  quote_time: string | null
+  price_as_of: string | null
+  observed_at: string | null
+  snapshot_time: string | null
+  freshness_checked_at: string | null
+  price_age_seconds: number | null
+  freshness_status: 'fresh' | 'stale' | 'unknown_time' | 'future_time' | 'unavailable'
+  is_stale: boolean
+  executable: boolean
+  freshness_reason: string
+  freshness_policy: { id: string; max_age_seconds: number }
   latest_trade_price?: number
   latest_trade_price_available: boolean
   latest_trade_price_source: 'realtime' | 'cache' | 'unavailable'

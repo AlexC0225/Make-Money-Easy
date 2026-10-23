@@ -15,6 +15,7 @@ class PositionRead(BaseModel):
 
 
 class TradeRead(BaseModel):
+    quote_evidence: dict | None = None
     id: int
     order_id: int
     stock_code: str

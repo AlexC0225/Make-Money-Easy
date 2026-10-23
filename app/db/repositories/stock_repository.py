@@ -176,6 +176,7 @@ class StockRepository:
         db_quote = RealtimeQuote(
             stock_id=stock_id,
             quote_time=quote.quote_time,
+            provenance_json=quote.model_dump(mode='json'),
             latest_trade_price=quote.latest_trade_price,
             open_price=quote.open_price,
             high_price=quote.high_price,

@@ -147,6 +147,7 @@ class StrategyService:
                 "execution_quantity": execution.quantity,
                 "execution_message": execution.message,
                 "execution_policy": paper_execution_policy(self.settings),
+                "quote_evidence": execution.quote_evidence,
             }
             self.session.flush()
 
@@ -337,6 +338,7 @@ class StrategyService:
                 quantity=quantity,
                 status="APPLIED",
                 message="Strategy signal applied to portfolio.",
+                quote_evidence=result.order.quote_evidence,
                 available_cash=result.account.available_cash,
                 market_value=result.account.market_value,
                 total_equity=result.account.total_equity,
@@ -348,6 +350,7 @@ class StrategyService:
                 quantity=quantity,
                 status="FAILED",
                 message=str(exc),
+                quote_evidence=getattr(exc, 'quote_evidence', None),
             )
 
     def _build_position_context(self, user_id: int, stock_id: int) -> dict | None:

@@ -18,7 +18,37 @@ REVISIONS = (
     )),
     ("0002_daily_trading_status", "daily_prices", (("trading_status", "VARCHAR(32)"),)),
     ("0003_daily_source_fetched_at", "daily_prices", (("source_fetched_at", "TIMESTAMP WITH TIME ZONE"),)),
+    ("0004_quote_provenance", "realtime_quotes", (("provenance_json", "JSON"),)),
+    ("0005_order_quote_evidence", "orders", (("quote_evidence", "JSON"),)),
+    ("0006_nullable_quote_time", "realtime_quotes", ()),
 )
+
+
+def _allow_unknown_quote_time(connection) -> None:
+    columns = inspect(connection).get_columns('realtime_quotes')
+    if next(column for column in columns if column['name'] == 'quote_time')['nullable']:
+        return
+    if connection.dialect.name == 'postgresql':
+        connection.exec_driver_sql('ALTER TABLE realtime_quotes ALTER COLUMN quote_time DROP NOT NULL')
+        return
+    if connection.dialect.name != 'sqlite':
+        raise RuntimeError('Nullable quote timestamp migration requires SQLite or PostgreSQL.')
+    # SQLite cannot drop NOT NULL in place. Rebuild this child table inside the
+    # migration transaction, preserving all reflected columns, rows and indexes.
+    reflected = MetaData()
+    original = Table('realtime_quotes', reflected, autoload_with=connection)
+    replacement = original.to_metadata(reflected, name='realtime_quotes_nullable')
+    replacement.c.quote_time.nullable = True
+    for index in replacement.indexes:
+        index.name = f'migration_{index.name}'
+    replacement.create(connection)
+    connection.execute(replacement.insert().from_select(list(original.columns.keys()), select(original)))
+    original.drop(connection)
+    connection.exec_driver_sql('ALTER TABLE realtime_quotes_nullable RENAME TO realtime_quotes')
+    for index in replacement.indexes:
+        index.drop(connection)
+    for index in original.indexes:
+        index.create(connection)
 
 
 def upgrade_schema(engine, metadata) -> None:
@@ -37,6 +67,8 @@ def upgrade_schema(engine, metadata) -> None:
         for revision, table_name, additions in REVISIONS:
             if revision in applied:
                 continue
+            if revision == '0006_nullable_quote_time':
+                _allow_unknown_quote_time(connection)
             columns = {column["name"] for column in inspect(connection).get_columns(table_name)}
             for name, definition in additions:
                 if name not in columns:

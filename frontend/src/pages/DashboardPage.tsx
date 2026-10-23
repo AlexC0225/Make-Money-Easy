@@ -7,6 +7,7 @@ import { api } from '../api'
 import { KLineChart } from '../components/KLineChart'
 import { Panel } from '../components/Panel'
 import { PositionTable } from '../components/PositionTable'
+import { QuoteQuality } from '../components/QuoteQuality'
 import { StatCard } from '../components/StatCard'
 import { StockAutocompleteInput } from '../components/StockAutocompleteInput'
 import { formatCurrency } from '../lib/format'
@@ -101,7 +102,7 @@ export function DashboardPage() {
   }
 
   const requestQuoteActivation = (symbol: string, forceRefetch = false) => {
-    const now = Date.now()
+    const now = performance.now()
     const recentRequests = quoteRequestTimesRef.current.filter((timestamp) => now - timestamp < 5_000)
     quoteRequestTimesRef.current = recentRequests
 
@@ -365,7 +366,7 @@ export function DashboardPage() {
                   </strong>
                 </div>
                 <div className="quote-meta">
-                  <p>報價時間 {new Date(quoteQuery.data.quote_time).toLocaleTimeString('zh-TW', { hour12: false })}</p>
+                  <QuoteQuality key={`${activeSymbol}-${quoteQuery.dataUpdatedAt}`} quote={quoteQuery.data} />
                   <p>{describeQuoteSource(quoteQuery.data.latest_trade_price_source)}</p>
                   <p>開盤 {quoteQuery.data.open_price ?? '--'}</p>
                   <p>最高 {quoteQuery.data.high_price ?? '--'}</p>

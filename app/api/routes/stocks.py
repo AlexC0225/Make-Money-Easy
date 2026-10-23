@@ -15,6 +15,7 @@ from app.schemas.stock import (
     DailyDataReadinessRead,
 )
 from app.services.daily_data_readiness import DailyDataReadiness
+from app.services.quote_freshness import assess_quote
 from app.services import daily_data_readiness
 from app.services.twstock_client import TwStockClient, TwStockClientError
 
@@ -157,7 +158,7 @@ def get_realtime_quote(
     client: TwStockClient = Depends(get_twstock_client),
 ) -> RealtimeQuoteRead:
     try:
-        quote = client.get_realtime_quote(code=code, force_refresh=force_refresh)
+        quote = assess_quote(client.get_realtime_quote(code=code, force_refresh=force_refresh))
         if persist:
             repository = StockRepository(db)
             stock = repository.upsert_stock(**client.get_stock_metadata(code))

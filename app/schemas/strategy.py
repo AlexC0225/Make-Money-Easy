@@ -19,6 +19,7 @@ class StrategyDefinitionRead(BaseModel):
 
 
 class StrategyExecutionRead(BaseModel):
+    quote_evidence: dict | None = None
     applied: bool
     action: str
     quantity: int

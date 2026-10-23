@@ -77,6 +77,7 @@ def list_trades(
             fee=trade.fee,
             tax=trade.tax,
             executed_at=trade.executed_at,
+            quote_evidence=trade.order.quote_evidence,
         )
         for trade in trades[:limit]
     ]

@@ -11,11 +11,14 @@ from app.db.models.user import Account
 from app.db.repositories.stock_repository import StockRepository
 from app.db.repositories.user_repository import UserRepository
 from app.services.twstock_client import TwStockClient
+from app.services.quote_freshness import assess_quote
 from app.utils.fees import calculate_fee, calculate_tax
 
 
 class TradingServiceError(Exception):
-    pass
+    def __init__(self, message: str, quote_evidence: dict | None = None):
+        super().__init__(message)
+        self.quote_evidence = quote_evidence
 
 
 @dataclass
@@ -51,8 +54,8 @@ class OrderService:
             )
 
         metadata = self.twstock_client.get_stock_metadata(code)
-        quote = self.twstock_client.get_realtime_quote(code)
-        fill_price = self._resolve_trade_price(quote)
+        quote = self.validate_quote(self.twstock_client.get_realtime_quote(code))
+        fill_price = quote.latest_trade_price
 
         stock = self.stock_repository.upsert_stock(**metadata)
         self.stock_repository.save_realtime_quote(stock_id=stock.id, quote=quote)
@@ -67,6 +70,7 @@ class OrderService:
             status=OrderStatus.filled.value,
             filled_quantity=quantity,
             avg_fill_price=fill_price,
+            quote_evidence=quote.model_dump(mode='json'),
         )
         self.session.add(order)
         self.session.flush()
@@ -178,10 +182,13 @@ class OrderService:
         return self.session.scalar(statement)
 
     def _resolve_trade_price(self, quote) -> float:
-        latest_trade_price = getattr(quote, "latest_trade_price", None)
-        if latest_trade_price is not None and latest_trade_price > 0:
-            return latest_trade_price
-        raise TradingServiceError("Realtime latest trade price is unavailable.")
+        return self.validate_quote(quote).latest_trade_price
+
+    def validate_quote(self, quote):
+        checked = assess_quote(quote)
+        if not checked.executable:
+            raise TradingServiceError(checked.freshness_reason, quote_evidence=checked.model_dump(mode='json'))
+        return checked
 
     def _refresh_account_metrics(self, user_id: int) -> Account:
         account = self.user_repository.get_account_by_user_id(user_id)

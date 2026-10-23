@@ -32,7 +32,8 @@ class RealtimeQuote(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     stock_id: Mapped[int] = mapped_column(ForeignKey("stocks.id"), index=True)
-    quote_time: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    quote_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True, nullable=True)
+    provenance_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     latest_trade_price: Mapped[float | None] = mapped_column(Float, nullable=True)
     open_price: Mapped[float | None] = mapped_column(Float, nullable=True)
     high_price: Mapped[float | None] = mapped_column(Float, nullable=True)

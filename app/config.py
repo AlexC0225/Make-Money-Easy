@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     max_open_positions: int = Field(default=20, gt=0)
     default_fee_rate: float = Field(default=0.001425, ge=0)
     default_tax_rate: float = Field(default=0.003, ge=0)
+    quote_max_age_seconds: int = Field(default=120, gt=0, le=3600)
     scheduler_timezone: str = "Asia/Taipei"
     scheduler_enabled: bool = True
     cors_origins: list[str] = [

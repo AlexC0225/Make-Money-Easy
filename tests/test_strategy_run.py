@@ -115,10 +115,13 @@ class HighPriceTwStockClient:
         }
 
     def get_realtime_quote(self, code: str):
+        from app.services import daily_data_readiness
+        stamp = daily_data_readiness.market_now()
         return RealtimeQuoteRead(
             code=code,
             name="TSMC",
-            quote_time=date(2026, 3, 30),
+            quote_time=stamp, price_as_of=stamp, observed_at=stamp,
+            price_time_basis='source_snapshot_timestamp',
             latest_trade_price=800.0,
             reference_price=800.0,
             open_price=800.0,
