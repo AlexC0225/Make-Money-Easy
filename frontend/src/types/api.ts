@@ -346,8 +346,8 @@ export type BacktestDataPreflight = {
     data_start: string | null; data_end: string | null; effective_start: string | null; effective_end: string | null
     reason_codes: string[]; reasons: string[]; missing_dates: string[]; invalid_price_dates: string[]
     excluded_unfinished_dates: string[]; unconfirmed_dates: string[]
-    liquidity_gaps: Array<{ date: string; fields: Array<'volume' | 'turnover'> }>
-    nontradable_dates: string[]
+    liquidity_gaps?: Array<{ date: string; fields: Array<'volume' | 'turnover'> }>
+    nontradable_dates?: string[]
   }>
 }
 

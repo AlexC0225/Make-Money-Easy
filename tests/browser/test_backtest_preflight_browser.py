@@ -90,3 +90,30 @@ def test_pending_preflight_cannot_enable_execution_for_an_edited_form(client, br
     finally:
         for route in pending:
             route.abort()
+
+
+def test_older_preflight_without_liquidity_evidence_remains_readable_as_unknown(client, browser_page, market_clock):
+    from copy import deepcopy
+    from playwright.sync_api import expect
+    from app.db.models.strategy import BacktestResult
+    from app.db.session import get_session_factory
+    from tests.test_backtest_funds import run_rsi_backtest
+
+    client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
+    start, end = seed_rsi_entry_history()
+    original = run_rsi_backtest(client, start, end, initial_cash=100_142)
+    with get_session_factory()() as db:
+        row = db.get(BacktestResult, original['id'])
+        snapshot = deepcopy(row.experiment_json)
+        del snapshot['data_preflight']['stocks'][0]['liquidity_gaps']
+        del snapshot['data_preflight']['stocks'][0]['nontradable_dates']
+        row.experiment_json = snapshot
+        db.commit()
+    page, url = browser_page
+    enter_workspace(client, page, url)
+    page.goto(f"{url}/backtests/{original['id']}")
+    saved = page.get_by_role('region', name='當次有效區間', exact=True)
+    saved.get_by_text('資料缺漏與排除日期', exact=True).click()
+    expect(saved.get_by_text('量額缺漏：此舊預檢未保存證據。', exact=True)).to_be_visible()
+    expect(saved.get_by_text('零量或不可交易日期：此舊預檢未保存證據。', exact=True)).to_be_visible()
+    assert client.get(f"/api/v1/backtests/{original['id']}").json()['result'] == original['result']
