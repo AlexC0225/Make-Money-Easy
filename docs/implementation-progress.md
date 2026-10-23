@@ -190,10 +190,30 @@
 
 審查結果：Standards 0 項，Spec 0 項，無未解決阻擋事項。
 
+## #11：既有工作區改用可驗證且可撤銷的登入
+
+已實作：本機管理指令初始化／重設密碼，保留原帳本；scrypt 密碼驗證、伺服器會話、到期／登出撤銷、登入冷卻與明確管理角色。所有業務 API 驗證會話，明確同步／管理操作另驗證角色；不再公開註冊或自動登入。前端依伺服器身分進入，登出／401 清除個人快取與畫面。
+
+- 實作提交 `f24c2a2`、`c085278`，本地 main，尚未推送。
+- 7 個登入 API 案例與 1 個 SQLite 舊庫副本升級案例，涵蓋驗證／撤銷／初始化、權限、CSRF、過期、冷卻、Cookie／快取，以及使用者、帳戶、持倉、委託、成交、自選股與設定完整保留。
+- 2 個新瀏覽器案例驗證竄改本機身分、錯誤／正確密碼、登出與會話過期清除個人畫面。舊無密碼契約測試已替換；一般案例以真實 API 登入，升級案例沿用真實會話。
+- 完整回歸 218 passed，含 30 個瀏覽器案例，2 項既有 websockets 棄用警告。TypeScript／build 與修改前端檔案 lint 通過。
+- PostgreSQL 17.11 獨立 schema 完成新結構、初始化、登入、登出及撤銷預檢；多人／舊庫契約留待後續票實跑。操作與部署設定見 [登入與憑證初始化](authentication.md)。未設定使用者實際密碼。
+
+### Standards
+
+未發現硬性規範違反。1 項非阻擋 Duplicated Code 建議已修正：建碼及驗證共用版本化 scrypt 參數，複查通過。
+
+### Spec
+
+未發現本票缺漏、錯誤實作或不必要擴張。單一既有成員可登入，多成員隔離與啟用維持分票交付。
+
+審查結果：Standards 1 項 heuristic 已修正，Spec 0 項，無未解決阻擋事項。
+
 ## 全專案檢查待處理
 
-前端全專案 lint 目前為 5 errors、1 warning，位於 DashboardPage、LoginPage、SetupPage、StockAutocompleteInput，主要是 render/effect 狀態與 hook 規則；建置可通過。BacktestsPage 與 LogsPage 的狀態衍生問題已修復。後續相關頁面修改時處理其餘問題，全部票完成前必須重新驗證。
+前端全專案 lint 目前為 4 errors、1 warning，位於 DashboardPage、SetupPage、StockAutocompleteInput，主要是 render/effect 狀態與 hook 規則；建置可通過。BacktestsPage、LogsPage 與 LoginPage 的狀態衍生問題已修復。後續相關頁面修改時處理其餘問題，全部票完成前必須重新驗證。
 
 ## 下一項
 
-#11：既有工作區改用可驗證且可撤銷的登入，保留帳本並關閉公開註冊與無憑證入口。
+#12：每位成員的自選股與交易資料獨立，在 SQLite 與 PostgreSQL 驗證所有權。
