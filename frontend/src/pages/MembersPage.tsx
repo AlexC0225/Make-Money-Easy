@@ -47,17 +47,17 @@ export function MembersPage() {
       <p>新增後即可登入，預設模擬本金為 1,000,000 元；成員可在自己的工作區設定調整。</p>
       <form className="stack-form" onSubmit={(event) => { event.preventDefault(); setNotice(''); create.mutate(form) }}>
         <label htmlFor="member-username">成員帳號</label>
-        <input id="member-username" required minLength={3} maxLength={64} autoComplete="off" value={form.username}
+        <input id="member-username" disabled={create.isPending} required minLength={3} maxLength={64} autoComplete="off" value={form.username}
           aria-invalid={Boolean(fieldErrors.username)} aria-describedby={fieldErrors.username ? 'member-username-error' : undefined}
           onChange={(event) => { create.reset(); setForm({ ...form, username: event.target.value }) }} />
         {fieldErrors.username ? <p id="member-username-error" role="alert">{fieldErrors.username}</p> : null}
         <label htmlFor="member-email">電子郵件</label>
-        <input id="member-email" type="email" required autoComplete="off" value={form.email}
+        <input id="member-email" disabled={create.isPending} type="email" required autoComplete="off" value={form.email}
           aria-invalid={Boolean(fieldErrors.email)} aria-describedby={fieldErrors.email ? 'member-email-error' : undefined}
           onChange={(event) => { create.reset(); setForm({ ...form, email: event.target.value }) }} />
         {fieldErrors.email ? <p id="member-email-error" role="alert">{fieldErrors.email}</p> : null}
         <label htmlFor="member-password">初始密碼</label>
-        <input id="member-password" type="password" required minLength={15} maxLength={128} autoComplete="new-password" value={form.password}
+        <input id="member-password" disabled={create.isPending} type="password" required minLength={15} maxLength={128} autoComplete="new-password" value={form.password}
           aria-invalid={Boolean(fieldErrors.password)} aria-describedby={fieldErrors.password ? 'member-password-error' : undefined}
           onChange={(event) => { create.reset(); setForm({ ...form, password: event.target.value }) }} />
         {fieldErrors.password ? <p id="member-password-error" role="alert">{fieldErrors.password}</p> : null}

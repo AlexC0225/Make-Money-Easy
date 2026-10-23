@@ -56,3 +56,30 @@ def test_member_form_identifies_invalid_field_and_duplicate_login(client, browse
     expect(page.get_by_text('帳號或電子郵件已被使用。', exact=True)).to_be_visible()
     expect(page.get_by_text('資料已更新，請檢視目前內容後重試。', exact=True)).to_have_count(0)
     assert len(client.get('/api/v1/members').json()) == 1
+
+
+def test_pending_member_creation_keeps_the_submitted_form_locked(client, browser_page):
+    from playwright.sync_api import expect
+
+    client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
+    page, url = browser_page
+    enter_workspace(client, page, url)
+    page.get_by_role('link', name='成員管理', exact=True).click()
+    page.get_by_label('成員帳號', exact=True).fill('colleague')
+    page.get_by_label('電子郵件', exact=True).fill('colleague@example.com')
+    page.get_by_label('初始密碼', exact=True).fill(TEST_PASSWORD)
+    pending = []
+    page.route('**/api/v1/members', lambda route: pending.append(route)
+               if route.request.method == 'POST' else route.continue_())
+    try:
+        page.get_by_role('button', name='新增成員', exact=True).click()
+        expect(page.get_by_role('button', name='新增中…', exact=True)).to_be_disabled()
+        for label in ('成員帳號', '電子郵件', '初始密碼'):
+            expect(page.get_by_label(label, exact=True)).to_be_disabled()
+        pending.pop().continue_()
+        expect(page.get_by_role('row').filter(has=page.get_by_text('colleague', exact=True))).to_be_visible()
+        expect(page.get_by_label('成員帳號', exact=True)).to_be_enabled()
+        assert len(client.get('/api/v1/members').json()) == 2
+    finally:
+        for route in pending:
+            route.abort()
