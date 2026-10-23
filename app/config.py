@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     app_name: str = "Make Money Easy"
     env: str = "development"
     debug: bool = True
+    shared_deployment: bool = False
     api_v1_prefix: str = "/api/v1"
     database_url: str = "sqlite:///./data/app.db"
     job_log_dir: str = "./data/logs"

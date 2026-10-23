@@ -70,7 +70,8 @@ class UserRepository:
     def list_enabled_automation_configs(self, user_id: int | None = None) -> list[AutomationConfig]:
         statement = (
             select(AutomationConfig)
-            .where(AutomationConfig.enabled.is_(True))
+            .join(User, User.id == AutomationConfig.user_id)
+            .where(AutomationConfig.enabled.is_(True), User.login_enabled.is_(True))
             .order_by(AutomationConfig.user_id.asc(), AutomationConfig.id.asc())
         )
         if user_id is not None:

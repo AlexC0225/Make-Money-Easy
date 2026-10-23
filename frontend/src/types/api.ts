@@ -160,6 +160,9 @@ export type BacktestTrade = {
   return?: number
 }
 
+export type Member = Omit<UserProfile, 'account'> & { login_enabled: boolean }
+export type MemberCreatePayload = { username: string; email: string; password: string }
+
 export type BacktestSkippedOrder = {
   date: string
   stock_code: string

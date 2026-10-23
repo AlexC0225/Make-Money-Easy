@@ -1,0 +1,38 @@
+import pytest
+
+from app.api.deps import get_twstock_client
+from tests.auth_helpers import TEST_PASSWORD
+from tests.browser.test_backtest_funds_browser import enter_workspace
+from tests.test_stocks import FakeTwStockClient
+
+
+@pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], indirect=True)
+def test_admin_can_create_disable_and_reenable_a_member_in_the_workspace(client, browser_page):
+    from playwright.sync_api import expect
+
+    client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
+    page, url = browser_page
+    enter_workspace(client, page, url)
+    page.get_by_role('link', name='成員管理', exact=True).click()
+    page.get_by_label('成員帳號', exact=True).fill('colleague')
+    page.get_by_label('電子郵件', exact=True).fill('colleague@example.com')
+    page.get_by_label('初始密碼', exact=True).fill(TEST_PASSWORD)
+    page.get_by_role('button', name='新增成員', exact=True).click()
+    expect(page.get_by_label('初始密碼', exact=True)).to_have_value('')
+    row = page.get_by_role('row').filter(has=page.get_by_text('colleague', exact=True))
+    expect(row.get_by_text('已啟用', exact=True)).to_be_visible()
+    row.get_by_role('button', name='停用', exact=True).click()
+    expect(row.get_by_text('已停用', exact=True)).to_be_visible()
+    row.get_by_role('button', name='啟用', exact=True).click()
+    expect(row.get_by_text('已啟用', exact=True)).to_be_visible()
+    page.get_by_role('button', name='登出', exact=True).click()
+    page.get_by_label('帳號', exact=True).fill('colleague')
+    page.get_by_label('密碼', exact=True).fill(TEST_PASSWORD)
+    page.get_by_role('button', name='登入', exact=True).click()
+    expect(page.get_by_text('$1,000,000', exact=True).first).to_be_visible()
+    expect(page.get_by_role('link', name='成員管理', exact=True)).to_have_count(0)
+    page.goto(f'{url}/members')
+    expect(page.get_by_text('此頁面需要管理權限。', exact=True)).to_be_visible()
+    assert client.patch('/api/v1/members/2', json={'login_enabled': False}).status_code == 200
+    page.reload()
+    expect(page.get_by_role('heading', name='登入', exact=True)).to_be_visible()

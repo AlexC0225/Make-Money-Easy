@@ -49,3 +49,21 @@ class SingleUserResponse(BaseModel):
     user: UserWithAccountRead | None = None
     active_user_id: int | None = None
     requires_setup: bool
+
+
+class MemberCreate(BaseModel):
+    username: str = Field(min_length=3, max_length=64, pattern=r'^\S(?:.*\S)?$')
+    email: EmailStr
+    password: str = Field(min_length=15, max_length=128, repr=False)
+
+    model_config = ConfigDict(extra='forbid')
+
+
+class MemberRead(UserRead):
+    login_enabled: bool
+
+
+class MemberUpdate(BaseModel):
+    login_enabled: bool = Field(strict=True)
+
+    model_config = ConfigDict(extra='forbid')

@@ -1,0 +1,71 @@
+from fastapi.testclient import TestClient
+import pytest
+
+from tests.auth_helpers import TEST_PASSWORD
+from tests.test_member_portfolio import second_member
+
+
+pytestmark = pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], indirect=True)
+
+# Explicit inventory: a new endpoint must declare its access boundary and add
+# ownership assertions with its own feature tests before this matrix can pass.
+MEMBER_ENDPOINTS = [
+    ('GET', '/users/singleton'), ('GET', '/users/me'), ('GET', '/users/{user_id}'),
+    ('GET', '/portfolio'), ('GET', '/portfolio/positions'), ('GET', '/portfolio/orders'),
+    ('GET', '/portfolio/trades'), ('POST', '/portfolio/bootstrap'),
+    ('GET', '/watchlist'), ('POST', '/watchlist'), ('DELETE', '/watchlist/{code}'),
+    ('GET', '/strategies/catalog'), ('GET', '/strategies/automation/{user_id}'),
+    ('PUT', '/strategies/automation/{user_id}'), ('POST', '/strategies/run'),
+    ('GET', '/strategies/signals'), ('GET', '/backtests'), ('GET', '/backtests/{result_id}'),
+    ('POST', '/backtests/run'), ('POST', '/jobs/run/automation'), ('GET', '/jobs/sync/targets'),
+    ('GET', '/stocks'), ('GET', '/stocks/search'), ('GET', '/stocks/{code}/history'),
+    ('GET', '/stocks/{code}/readiness'), ('GET', '/stocks/{code}/history-range'),
+    ('GET', '/stocks/{code}/quote'), ('GET', '/market/overview'),
+]
+ADMIN_ENDPOINTS = [
+    ('GET', '/members'), ('POST', '/members'), ('PATCH', '/members/{member_id}'),
+    ('POST', '/jobs/sync/stocks'), ('POST', '/jobs/sync/history'),
+    ('POST', '/jobs/sync/history-range'), ('GET', '/jobs/sync/progress/{run_id}'),
+    ('POST', '/stocks/{code}/sync'),
+]
+
+
+def concrete_path(path):
+    return '/api/v1' + path.format(user_id=1, code='2330', result_id=1, member_id=1, run_id='private-run')
+
+
+def test_every_business_endpoint_rejects_anonymous_logged_out_and_disabled_members(client):
+    protected = MEMBER_ENDPOINTS + ADMIN_ENDPOINTS
+    actual = {(method.upper(), path.removeprefix('/api/v1'))
+              for path, operations in client.get('/openapi.json').json()['paths'].items()
+              if path.startswith('/api/v1') and path not in ('/api/v1/users/login', '/api/v1/users/logout')
+              for method in operations if method in ('get', 'post', 'put', 'patch', 'delete')}
+    assert actual == set(protected)
+    with TestClient(client.app, headers={'X-MME-Request': '1'}) as anonymous:
+        for method, path in protected:
+            assert anonymous.request(method, concrete_path(path), json={}).status_code == 401, (method, path)
+    with second_member(client)[0] as member:
+        for method, path in ADMIN_ENDPOINTS:
+            assert member.request(method, concrete_path(path), json={}).status_code == 403, (method, path)
+        old_cookie = member.cookies.get('mme_session')
+        assert member.post('/api/v1/users/logout').status_code == 204
+        member.cookies.set('mme_session', old_cookie)
+        for method, path in protected:
+            assert member.request(method, concrete_path(path), json={}).status_code == 401, (method, path)
+        member.cookies.clear()
+        assert member.post('/api/v1/users/login', json={'login': 'second', 'password': TEST_PASSWORD}).status_code == 200
+        assert client.patch('/api/v1/members/2', json={'login_enabled': False}).status_code == 200
+        for method, path in protected:
+            assert member.request(method, concrete_path(path), json={}).status_code == 401, (method, path)
+
+
+def test_member_management_rejects_privilege_fields_and_unknown_members(client):
+    for field in ('is_admin', 'account', 'owner_id', 'login_enabled'):
+        response = client.post('/api/v1/members', json={
+            'username': 'third', 'email': 'third@example.com', 'password': TEST_PASSWORD, field: True,
+        })
+        assert response.status_code == 422
+    assert len(client.get('/api/v1/members').json()) == 1
+    assert client.patch('/api/v1/members/9999', json={'login_enabled': False}).status_code == 404
+    assert client.patch('/api/v1/members/1', json={'login_enabled': True, 'is_admin': False}).status_code == 422
+    assert client.get('/api/v1/users/me').json()['user']['is_admin'] is True

@@ -1,11 +1,12 @@
-from sqlalchemy import delete
+from sqlalchemy import delete, update
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password
 from app.db.models.auth import AuthSession
+from app.db.models.automation import AutomationConfig
 from app.services.auth_service import lock_credential_change
 from app.db.repositories.user_repository import UserRepository
-from app.schemas.user import UserCreate
+from app.schemas.user import MemberCreate, UserCreate
 
 
 class UserServiceError(Exception):
@@ -42,17 +43,45 @@ class UserService:
     def get_single_user(self):
         return self.user_repository.get_single_user()
 
+    def create_member(self, payload: MemberCreate):
+        lock_credential_change(self.session)
+        if (self.user_repository.get_by_login(payload.username) is not None
+                or self.user_repository.get_by_login(str(payload.email)) is not None):
+            raise UserServiceError('帳號或電子郵件已被使用。')
+        user = self.user_repository.create_user(
+            payload.username, str(payload.email), hash_password(payload.password),
+        )
+        self.user_repository.create_account(user.id, 1_000_000)
+        user.login_enabled = True
+        self.session.flush()
+        return user
+
+    def set_member_enabled(self, member_id: int, enabled: bool, acting_admin_id: int):
+        lock_credential_change(self.session)
+        user = self.user_repository.get_user(member_id)
+        if user is None:
+            return None
+        if not enabled and (member_id == acting_admin_id or user.is_admin):
+            raise UserServiceError('此入口不能停用管理者帳號。')
+        user.login_enabled = enabled
+        if not enabled:
+            self.session.execute(delete(AuthSession).where(AuthSession.user_id == member_id))
+            self.session.execute(update(AutomationConfig).where(
+                AutomationConfig.user_id == member_id, AutomationConfig.enabled.is_(True),
+            ).values(enabled=False, version=AutomationConfig.version + 1))
+        self.session.flush()
+        return user
+
     def initialize_credentials(self, login: str, password: str):
         self._validate_password(password)
         lock_credential_change(self.session)
         user = self.user_repository.get_by_login(login)
         if user is None:
             raise UserServiceError("User not found.")
-        if user.id != self.user_repository.get_single_user().id:
-            raise UserServiceError('Multi-member access is not enabled yet.')
         user.hashed_password = hash_password(password)
-        user.is_admin = True
-        user.login_enabled = True
+        if user.id == self.user_repository.get_single_user().id:
+            user.is_admin = True
+            user.login_enabled = True
         user.failed_login_count = 0
         user.login_locked_until = None
         self.session.execute(delete(AuthSession).where(AuthSession.user_id == user.id))

@@ -1,7 +1,9 @@
 from contextlib import asynccontextmanager
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.engine import make_url
 
 from app.api.router import api_router
 from app.config import get_settings
@@ -12,6 +14,15 @@ from app.jobs.scheduler import build_scheduler
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     settings = get_settings()
+    if settings.shared_deployment and make_url(settings.database_url).get_backend_name() != 'postgresql':
+        raise RuntimeError('Shared deployment requires PostgreSQL; use SQLite only for local development.')
+    if settings.shared_deployment:
+        origins = [urlsplit(origin) for origin in settings.cors_origins]
+        if (settings.debug or not settings.session_cookie_secure or not origins
+                or any(origin.scheme != 'https' or not origin.hostname or '*' in origin.netloc
+                       or origin.username or origin.password or origin.path or origin.query or origin.fragment
+                       for origin in origins)):
+            raise RuntimeError('Shared deployment requires HTTPS origins, secure cookies and debug=false.')
     create_db_and_tables()
     scheduler = None
     if settings.scheduler_enabled:

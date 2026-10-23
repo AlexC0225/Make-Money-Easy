@@ -12,6 +12,7 @@ from app.schemas.portfolio import (
     PositionRead,
 )
 from app.services.twstock_client import TwStockClient
+from app.services.auth_service import lock_credential_change
 
 
 class PortfolioService:
@@ -77,9 +78,15 @@ class PortfolioService:
     ) -> PortfolioBootstrapResponse:
         if payload.user_id is None:
             raise ValueError('A verified owner is required to initialize a portfolio.')
+        lock_credential_change(self.session)
         user = self.user_repository.get_user(payload.user_id)
         if user is None:
             raise ValueError("User not found.")
+
+        for identity in (payload.username, str(payload.email)):
+            existing = self.user_repository.get_by_login(identity)
+            if existing is not None and existing.id != user.id:
+                raise ValueError('帳號或電子郵件已被使用。')
 
         user.username = payload.username
         user.email = payload.email

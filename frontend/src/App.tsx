@@ -26,6 +26,7 @@ import { BacktestsPage } from './pages/BacktestsPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { LoginPage } from './pages/LoginPage'
 import { MarketPage } from './pages/MarketPage'
+import { MembersPage } from './pages/MembersPage'
 import { SetupPage } from './pages/SetupPage'
 import { StrategySignalsPage } from './pages/StrategySignalsPage'
 import './App.css'
@@ -165,6 +166,7 @@ function AppShell() {
                 {label}
               </NavLink>
             ))}
+            {session.user?.is_admin ? <NavLink to="/members" className="nav-link"><ListChecks size={18} />成員管理</NavLink> : null}
           </nav>
 
           {activeUserId !== null ? (
@@ -258,6 +260,7 @@ function AppShell() {
             />
             <Route path="/logs" element={<Navigate to="/backtests" replace />} />
             <Route path="/setup" element={<SetupPage />} />
+            <Route path="/members" element={session.user?.is_admin ? <MembersPage /> : <p role="alert">此頁面需要管理權限。</p>} />
             <Route path="*" element={<Navigate to={activeUserId ? '/dashboard' : '/login'} replace />} />
           </Routes>
         </div>

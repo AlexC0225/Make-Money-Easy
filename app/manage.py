@@ -15,7 +15,7 @@ def main():
     create = commands.add_parser('create-owner', help='Initialize an empty workspace.')
     create.add_argument('--username', required=True)
     create.add_argument('--email', required=True)
-    reset = commands.add_parser('set-password', help='Initialize/reset the existing owner; revoke all sessions.')
+    reset = commands.add_parser('set-password', help='Initialize/reset credentials; revoke sessions and preserve member role/status.')
     reset.add_argument('--login', required=True)
     recover = commands.add_parser('assign-legacy-backtests', help='Assign only result IDs whose original owner was independently verified.')
     recover.add_argument('--login', required=True)

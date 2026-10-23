@@ -12,6 +12,8 @@ import type {
   LoginPayload,
   LoginResponse,
   MarketOverview,
+  Member,
+  MemberCreatePayload,
   ListSignalsOptions,
   PortfolioBootstrapPayload,
   PortfolioBootstrapResponse,
@@ -33,6 +35,13 @@ import type {
 } from '../types/api'
 
 export const api = {
+  listMembers: () => request<Member[]>('/members'),
+  createMember: (payload: MemberCreatePayload) => request<Member>('/members', {
+    method: 'POST', body: JSON.stringify(payload),
+  }),
+  setMemberEnabled: (memberId: number, enabled: boolean) => request<Member>(`/members/${memberId}`, {
+    method: 'PATCH', body: JSON.stringify({ login_enabled: enabled }),
+  }),
   getOrders: (userId: number, limit = 30) => request<PaperOrder[]>('/portfolio/orders', { params: { user_id: userId, limit } }),
   getDailyReadiness: (code: string) => request<DailyDataReadiness>(`/stocks/${encodeURIComponent(code)}/readiness`),
   bootstrapPortfolio: (payload: PortfolioBootstrapPayload) =>
