@@ -33,10 +33,30 @@
 
 審查結果：Standards 0 項，Spec 0 項，兩軸均無阻擋事項。
 
+## #3：共用成交政策
+
+已實作：單股／投組與所有現行策略共用日線事件引擎，收盤形成訊號、下一資料交易日開盤執行；缺價、缺日、零量、未知量或歷史不可交易狀態均留下未成交原因。保存成交政策及限制，區分日線開盤與 09:30 當下報價模擬交易。歷史同收盤結果保留原值並標示理想化。
+
+- 主實作提交：`bffd4d0`；移除舊模擬分支與呼叫者。
+- 完整測試：113 passed，含 5 個瀏覽器案例（2026-10-23）；前端 build／TypeScript 與本票相關檔案 lint 通過。
+- API 驗證單股／單標的投組一致、先賣後買資金再利用、不可交易拒單、同步不抹除既有停牌狀態、舊資料庫增量升級與舊結果原值保存。
+- 成交政策分類修正後另跑 19 個相關 API／瀏覽器案例，全部通過。
+- SQLite 舊資料升級與重複啟動已驗證；PostgreSQL 尚未實機驗證。日線量無法證明開盤容量，歷史交易狀態亦非完整供給，畫面與保存政策均揭露此限制。
+
+### Standards
+
+無明確文件規範違反。一項非阻擋 heuristic：前端從中文說明推斷舊同收盤政策，造成文案耦合；已改為 API `execution_policy_status` 明確識別。
+
+### Spec
+
+未發現驗收缺漏、錯誤實作或不必要擴張。成交政策與舊結果的可觀察行為符合本票要求。
+
+審查結果：Standards 1 項已修復，Spec 0 項，無未解決阻擋事項。
+
 ## 全專案檢查待處理
 
-前端既有 `npm run lint` 有 7 errors、1 warning，位於 BacktestsPage、DashboardPage、LoginPage、SetupPage、StockAutocompleteInput，主要是 render/effect 狀態與 hook 規則；建置可通過。後續相關頁面修改時修復，全部票完成前必須重新驗證。
+前端全專案 lint 目前為 5 errors、1 warning，位於 DashboardPage、LoginPage、SetupPage、StockAutocompleteInput，主要是 render/effect 狀態與 hook 規則；建置可通過。BacktestsPage 與 LogsPage 的狀態衍生問題已修復。後續相關頁面修改時處理其餘問題，全部票完成前必須重新驗證。
 
 ## 下一項
 
-#3：遷移投組及其餘現行回測入口，共用成交政策，處理缺價／零量／不可交易狀態，區分舊同收盤研究結果與新結果。
+#4：績效報告正確計入本金並揭露指標狀態。

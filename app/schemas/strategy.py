@@ -89,6 +89,7 @@ class AutomationConfigUpdateRequest(BaseModel):
 
 
 class BacktestResultRead(BaseModel):
+    execution_policy_status: Literal["recorded", "legacy_same_close", "unknown"] = "unknown"
     execution_policy_notice: str | None = None
     id: int
     strategy_name: str

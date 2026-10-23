@@ -87,6 +87,7 @@ def test_legacy_same_close_result_is_labeled_without_recomputing_it(client):
         session.commit()
     saved = client.get(f"/api/v1/backtests/{result_id}").json()
     assert saved["result"] == original
+    assert saved["execution_policy_status"] == "legacy_same_close"
     assert "理想化" in saved["execution_policy_notice"]
     assert "同收盤" in saved["execution_policy_notice"]
 

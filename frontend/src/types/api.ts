@@ -239,6 +239,7 @@ export type AutomationRunResult = {
 }
 
 export type BacktestResult = {
+  execution_policy_status?: 'recorded' | 'legacy_same_close' | 'unknown'
   execution_policy_notice?: string | null
   id: number
   strategy_name: string

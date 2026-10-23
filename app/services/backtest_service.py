@@ -156,6 +156,11 @@ class BacktestService:
         stock_name = f"{len(portfolio_codes)}-stock portfolio" if is_portfolio else row.stock.name
 
         return BacktestResultRead(
+            execution_policy_status=(
+                "recorded" if result_json.get("execution_policy") else
+                "legacy_same_close" if row.strategy_name == "hybrid_tw_strategy" and not result_json.get("execution_timing") else
+                "unknown"
+            ),
             execution_policy_notice=(
                 None if result_json.get("execution_policy") else
                 "舊版同收盤回測（理想化）：保留原結果，未保存完整成交政策，不能套用目前的隔日開盤假設。"
