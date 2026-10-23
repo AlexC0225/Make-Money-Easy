@@ -21,7 +21,7 @@ def test_member_sees_blocked_signal_and_can_inspect_data_freshness(client, brows
     enter_workspace(client, page, url)
     user_id = int(page.evaluate("localStorage.getItem('mme-active-user-id')"))
     response = client.post('/api/v1/strategies/run', json={
-        'user_id': user_id, 'code': '2330', 'strategy_name': 'connors_rsi2_long',
+        'scope': 'market', 'user_id': user_id, 'code': '2330', 'strategy_name': 'connors_rsi2_long',
     })
     assert response.status_code == 200
     page.goto(f'{url}/signals')

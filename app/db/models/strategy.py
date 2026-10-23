@@ -10,6 +10,12 @@ class StrategyRun(Base):
     __tablename__ = "strategy_runs"
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    scope: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    strategy_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    analysis_context: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    analysis_batch_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey('users.id'), nullable=True, index=True)
+    portfolio_context: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     strategy_name: Mapped[str] = mapped_column(String(64), index=True)
     stock_id: Mapped[int] = mapped_column(ForeignKey("stocks.id"), index=True)
     signal: Mapped[str] = mapped_column(String(16), index=True)

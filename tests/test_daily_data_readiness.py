@@ -98,7 +98,7 @@ def test_complete_data_allows_real_signal_but_saved_signal_expires_next_session(
     assert created.json()['actionable'] is True
     assert datetime.fromisoformat(created.json()['signal_time']).utcoffset() == timedelta(hours=8)
     assert datetime.fromisoformat(created.json()['created_at']).utcoffset() == timedelta(0)
-    reread = client.get('/api/v1/strategies/signals?latest_only=true').json()[0]
+    reread = client.get('/api/v1/strategies/signals?scope=personal&latest_only=true').json()[0]
     assert reread['signal_time'] == created.json()['signal_time']
     original_snapshot = created.json()['snapshot']
     next_day = last_day + timedelta(days=1)
@@ -109,7 +109,7 @@ def test_complete_data_allows_real_signal_but_saved_signal_expires_next_session(
                               source_fetched_at=market_clock['now'].astimezone(timezone.utc),
                               open_price=100, close_price=100, high_price=101, low_price=99, volume=1000))
         session.commit()
-    saved = client.get('/api/v1/strategies/signals?latest_only=true').json()[0]
+    saved = client.get('/api/v1/strategies/signals?scope=personal&latest_only=true').json()[0]
     assert saved['actionable'] is False
     assert saved['data_readiness']['status'] == 'signal_stale'
     assert saved['snapshot'] == original_snapshot
@@ -271,6 +271,7 @@ def test_calendar_outage_keeps_signal_list_responsive_and_nonactionable(client, 
             session.add(stock)
             session.flush()
             session.add(StrategyRun(stock_id=stock.id, strategy_name='connors_rsi2_long',
+                                    scope='personal', owner_id=1, strategy_version='1', analysis_context='after_close', analysis_batch_id='calendar-batch',
                                     signal='BUY', signal_time=market_clock['now']))
         session.commit()
 
@@ -280,7 +281,7 @@ def test_calendar_outage_keeps_signal_list_responsive_and_nonactionable(client, 
 
     monkeypatch.setattr('app.services.trading_calendar_service.requests.get', unavailable)
     started = monotonic()
-    response = client.get('/api/v1/strategies/signals?latest_only=true')
+    response = client.get('/api/v1/strategies/signals?scope=personal&latest_only=true')
     elapsed = monotonic() - started
     assert response.status_code == 200
     assert len(response.json()) == 20
@@ -289,7 +290,7 @@ def test_calendar_outage_keeps_signal_list_responsive_and_nonactionable(client, 
     assert elapsed < 2, f'Signal list took {elapsed:.2f}s during a calendar outage'
     monkeypatch.setattr(trading_calendar_service.requests, 'get', available_source)
     calendar_time['value'] += 31
-    recovered = client.get('/api/v1/strategies/signals?latest_only=true')
+    recovered = client.get('/api/v1/strategies/signals?scope=personal&latest_only=true')
     assert recovered.status_code == 200
     assert all(row['data_readiness']['status'] == 'pending' and not row['actionable']
                for row in recovered.json())
@@ -310,7 +311,7 @@ def test_rerun_replaces_legacy_local_midnight_signal_in_latest_list(client, mark
         'user_id': workspace_user(client), 'code': '2330', 'strategy_name': 'connors_rsi2_long',
     })
     assert created.status_code == 200
-    latest = client.get('/api/v1/strategies/signals?latest_only=true&limit=1').json()
+    latest = client.get('/api/v1/strategies/signals?scope=personal&latest_only=true&limit=1').json()
     assert len(latest) == 1
     assert latest[0]['id'] == created.json()['id']
     assert latest[0]['actionable'] is True
@@ -330,7 +331,7 @@ def test_premarket_retry_replaces_blocked_attempt_after_yesterday_is_confirmed(c
         session.commit()
     ready = client.post('/api/v1/strategies/run', json=request)
     assert ready.json()['actionable'] is True
-    latest = client.get('/api/v1/strategies/signals?latest_only=true').json()
+    latest = client.get('/api/v1/strategies/signals?scope=personal&latest_only=true').json()
     assert len(latest) == 1
     assert latest[0]['id'] == ready.json()['id']
     assert latest[0]['actionable'] is True

@@ -172,6 +172,8 @@ export type BacktestSkippedOrder = {
 }
 
 export type StrategyDefinition = {
+  version: string
+  analysis_context: string
   paper_execution_policy?: { label: string; execution_timing: string; comparison_note: string }
   name: string
   title: string
@@ -195,6 +197,11 @@ export type DailyDataReadiness = {
 }
 
 export type StrategySignal = {
+  scope: 'market' | 'personal'
+  strategy_version: string
+  analysis_context: string
+  analysis_batch_id: string
+  portfolio_context: { position: { quantity: number; entry_price: number } | null } | null
   data_readiness?: DailyDataReadiness | null
   actionable?: boolean
   id: number
@@ -222,6 +229,9 @@ export type StrategySignal = {
 }
 
 export type ListSignalsOptions = {
+  scope?: 'market' | 'personal'
+  analysisContext?: 'after_close' | 'intraday'
+  strategyVersion?: string
   limit?: number
   strategyName?: string
   latestOnly?: boolean
@@ -229,7 +239,8 @@ export type ListSignalsOptions = {
 }
 
 export type StrategyRunPayload = {
-  user_id: number
+  scope?: 'market' | 'personal'
+  user_id?: number
   code: string
   strategy_name: string
   execute_trade?: boolean

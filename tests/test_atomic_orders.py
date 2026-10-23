@@ -33,16 +33,16 @@ def test_insufficient_cash_records_rejection_without_fill_or_balance_change(clie
     assert client.get(f'/api/v1/portfolio/trades?user_id={user_id}').json() == []
     assert client.get(f'/api/v1/portfolio/positions?user_id={user_id}').json() == []
     assert client.get(f'/api/v1/portfolio?user_id={user_id}').json()['available_cash'] == 200_000
-    saved = client.get('/api/v1/strategies/signals?latest_only=true').json()[0]
+    saved = client.get('/api/v1/strategies/signals?scope=personal&latest_only=true').json()[0]
     assert saved['execution']['status'] == 'REJECTED'
     assert saved['signal_reason'] == response.json()['signal_reason']
 
 
-def test_shared_signal_history_does_not_persist_account_balances(client, market_clock, quote_source):
+def test_personal_signal_diagnostics_keep_balances_out_of_execution_summary(client, market_clock, quote_source):
     request = prepare_buy(client, market_clock, quote_source)
     executed = client.post('/api/v1/strategies/run', json=request).json()
     assert executed['execution']['available_cash'] == 99_858
-    saved = client.get('/api/v1/strategies/signals?latest_only=true').json()[0]
+    saved = client.get('/api/v1/strategies/signals?scope=personal&latest_only=true').json()[0]
     assert saved['execution']['status'] == 'APPLIED'
     for field in ('available_cash', 'market_value', 'total_equity'):
         assert saved['execution'][field] is None

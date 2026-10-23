@@ -8,6 +8,8 @@ class TaiwanMomentumBreakoutLongStrategy:
     """Daily breakout momentum strategy adapted to the current single-stock engine."""
 
     name = "tw_momentum_breakout_long"
+    version = '1'
+    analysis_context = 'after_close'
     title = "Taiwan Momentum Breakout Long-only"
     description = (
         "Trend filter + 20-day breakout + volume expansion + RSI(14), "

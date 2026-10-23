@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from uuid import uuid4
 
 from sqlalchemy import select
 
@@ -103,6 +104,7 @@ class AutomationService:
         execution_details: list[dict[str, object]] = []
 
         for config in self.user_repository.list_enabled_automation_configs(user_id=user_id):
+            analysis_batch_id = str(uuid4())
             processed_users += 1
             try:
                 holding_codes = market_data_service.list_holding_codes(config.user_id)
@@ -122,6 +124,7 @@ class AutomationService:
                     }
                     try:
                         result = strategy_service.run_strategy(
+                            analysis_batch_id=analysis_batch_id,
                             code=code,
                             strategy_name=config.strategy_name,
                             user_id=config.user_id,

@@ -31,6 +31,7 @@ def _seed_strategy_signal_history() -> None:
         session.add_all(
             [
                 StrategyRun(
+                    scope='market', strategy_version='1', analysis_context='after_close', analysis_batch_id='verified-batch',
                     strategy_name="connors_rsi2_long",
                     stock_id=stock_a.id,
                     signal="BUY",
@@ -39,6 +40,7 @@ def _seed_strategy_signal_history() -> None:
                     snapshot_json={"source": "old"},
                 ),
                 StrategyRun(
+                    scope='market', strategy_version='1', analysis_context='after_close', analysis_batch_id='verified-batch',
                     strategy_name="connors_rsi2_long",
                     stock_id=stock_a.id,
                     signal="SELL",
@@ -47,6 +49,7 @@ def _seed_strategy_signal_history() -> None:
                     snapshot_json={"source": "latest"},
                 ),
                 StrategyRun(
+                    scope='market', strategy_version='1', analysis_context='after_close', analysis_batch_id='verified-batch',
                     strategy_name="tw_momentum_breakout_long",
                     stock_id=stock_a.id,
                     signal="HOLD",
@@ -55,6 +58,7 @@ def _seed_strategy_signal_history() -> None:
                     snapshot_json={"source": "latest"},
                 ),
                 StrategyRun(
+                    scope='market', strategy_version='1', analysis_context='after_close', analysis_batch_id='verified-batch',
                     strategy_name="connors_rsi2_long",
                     stock_id=stock_b.id,
                     signal="BUY",

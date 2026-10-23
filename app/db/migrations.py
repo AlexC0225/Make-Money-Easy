@@ -36,6 +36,12 @@ REVISIONS = (
     ("0014_backtest_owner", "backtest_results", (
         ("owner_id", "INTEGER REFERENCES users(id)"), ("ownership_evidence", "JSON"),
     )),
+    ("0015_signal_context", "strategy_runs", (
+        ("scope", "VARCHAR(16)"), ("owner_id", "INTEGER REFERENCES users(id)"),
+        ("portfolio_context", "JSON"),
+        ("strategy_version", "VARCHAR(64)"), ("analysis_context", "VARCHAR(32)"),
+        ("analysis_batch_id", "VARCHAR(64)"),
+    )),
 )
 
 
@@ -92,4 +98,6 @@ def upgrade_schema(engine, metadata) -> None:
                 connection.execute(text("UPDATE users SET login_enabled=TRUE WHERE id=(SELECT MIN(id) FROM users) AND hashed_password LIKE :password_format"), {'password_format': 'scrypt_v1$%'})
             if revision == '0014_backtest_owner':
                 connection.exec_driver_sql('CREATE INDEX IF NOT EXISTS ix_backtest_results_owner_id ON backtest_results (owner_id)')
+            if revision == '0015_signal_context':
+                connection.exec_driver_sql('CREATE INDEX IF NOT EXISTS ix_strategy_runs_owner_id ON strategy_runs (owner_id)')
             connection.execute(revision_table.insert().values(revision=revision))

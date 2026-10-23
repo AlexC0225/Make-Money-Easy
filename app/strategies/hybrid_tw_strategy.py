@@ -9,6 +9,8 @@ from app.strategies.twstock_adapter import TwStockAnalyticsAdapter
 
 class HybridTwStrategy:
     name = "hybrid_tw_strategy"
+    version = '1'
+    analysis_context = 'after_close'
     title = "Hybrid TW Trend + BestFourPoint"
     description = "MA20 / MA60 趨勢搭配成交量與 BestFourPoint 訊號。"
     minimum_required_history = 60

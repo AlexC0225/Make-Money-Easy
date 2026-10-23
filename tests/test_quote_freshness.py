@@ -107,7 +107,7 @@ def test_execution_checks_price_age_and_saves_its_policy(client, market_clock, q
     assert execution['quote_evidence']['freshness_status'] == expected
     assert execution['quote_evidence']['latest_trade_price_source'] == ('cache' if use_cache else 'realtime')
     assert execution['quote_evidence']['freshness_policy']['id'] == 'paper_quote_age_v1'
-    saved = client.get('/api/v1/strategies/signals?latest_only=true').json()[0]
+    saved = client.get('/api/v1/strategies/signals?scope=personal&latest_only=true').json()[0]
     assert saved['snapshot']['quote_evidence'] == execution['quote_evidence']
     trades = client.get(f'/api/v1/portfolio/trades?user_id={user_id}').json()
     assert len(trades) == (1 if applied else 0)

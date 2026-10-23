@@ -75,6 +75,7 @@ def test_unknown_saved_signal_is_visible_as_unknown_and_never_hold(client, brows
     enter_workspace(client, page, url)
     request = prepare_buy(client, market_clock, quote_source)
     request['execute_trade'] = False
+    request['scope'] = 'market'
     created = client.post('/api/v1/strategies/run', json=request)
     assert created.status_code == 200
     # A future/legacy signal value in storage must not be reinterpreted as HOLD.
@@ -105,11 +106,14 @@ def test_failed_refresh_keeps_real_data_with_last_success_time_and_can_retry(cli
     enter_workspace(client, page, url)
     request = prepare_buy(client, market_clock, quote_source)
     assert client.post('/api/v1/strategies/run', json=request).json()['execution']['applied'] is True
+    if label == '策略訊號':
+        assert client.post('/api/v1/strategies/run', json={**request, 'scope': 'market', 'execute_trade': False}).status_code == 200
     seed_legacy_backtest()
     page.goto(f'{url}/{path}')
     if label == '策略訊號':
         page.get_by_role('tab', name='BUY 1', exact=True).click()
-        evidence = page.get_by_text('策略理由：收盤價高於 200 日均線，且 RSI(2) 低於 5。', exact=True)
+        market = page.locator('section').filter(has=page.get_by_role('heading', name='市場股票候選', exact=True))
+        evidence = market.get_by_text('策略理由：收盤價高於 200 日均線，且 RSI(2) 低於 5。', exact=True)
     elif label == '回測紀錄':
         evidence = page.get_by_role('button', name=re.compile('connors_rsi2_long.*2330'))
     elif label == '持倉':

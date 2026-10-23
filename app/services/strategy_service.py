@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
+from uuid import uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.config import get_settings
@@ -11,6 +12,7 @@ from app.db.models.order import Trade
 from app.db.models.portfolio import Position
 from app.db.models.stock import Stock
 from app.db.models.strategy import StrategyRun
+from app.db.models.user import Account
 from app.db.repositories.stock_repository import StockRepository
 from app.schemas.strategy import StrategyDefinitionRead, StrategyExecutionRead, StrategySignalRead
 from app.services.order_service import OrderService, TradingServiceError
@@ -47,6 +49,8 @@ class StrategyService:
     def list_strategy_definitions(self) -> list[StrategyDefinitionRead]:
         return [
             StrategyDefinitionRead(
+                version=strategy.version,
+                analysis_context=strategy.analysis_context,
                 paper_execution_policy=paper_execution_policy(self.settings),
                 name=strategy.name,
                 title=strategy.title,
@@ -75,29 +79,50 @@ class StrategyService:
         cash_allocation_pct: float = 10.0,
         max_open_positions: int | None = None,
         twstock_client: TwStockClient | None = None,
+        analysis_batch_id: str | None = None,
     ) -> StrategySignalRead:
         strategy = self.get_strategy(strategy_name)
+        analysis_batch_id = analysis_batch_id or str(uuid4())
 
         stock = self.stock_repository.get_by_code(code)
         if stock is None:
             raise StrategyServiceError("Stock not found. Please sync the stock first.")
 
+        scope = 'personal' if user_id is not None else 'market'
+        position_context = self._build_position_context(user_id=user_id, stock_id=stock.id) if user_id is not None else None
+        portfolio_context = None
+        if user_id is not None:
+            account = self.session.scalar(select(Account).where(Account.user_id == user_id))
+            portfolio_context = {
+                'user_id': user_id,
+                'position': {**position_context, 'entry_date': position_context['entry_date'].isoformat() if position_context.get('entry_date') else None} if position_context else None,
+                'available_cash': account.available_cash if account else None,
+                'open_positions': self._count_open_positions(user_id),
+                'position_sizing_mode': position_sizing_mode, 'buy_quantity': buy_quantity,
+                'cash_allocation_pct': cash_allocation_pct,
+                'max_open_positions': max_open_positions or self.settings.max_open_positions,
+            }
         prices = self.stock_repository.get_daily_prices(stock.id)
         readiness = DailyDataReadiness().assess(prices, minimum_history=strategy.minimum_required_history, for_execution=True)
         if not readiness.ready:
+            blocked_execution = StrategyExecutionRead(
+                applied=False, action='NONE', quantity=0, status='BLOCKED', message=readiness.reason,
+            ) if execute_trade else None
             row = StrategyRun(
+                strategy_version=strategy.version, analysis_context=strategy.analysis_context, analysis_batch_id=analysis_batch_id,
+                scope=scope, owner_id=user_id, portfolio_context=portfolio_context,
                 strategy_name=strategy_name, stock_id=stock.id, signal='BLOCKED', signal_reason=readiness.reason,
                 signal_time=daily_data_readiness.market_now().astimezone(timezone.utc),
-                snapshot_json={'data_readiness': readiness.model_dump(mode='json'), 'signal_time_storage': 'utc_v1'},
+                snapshot_json={
+                    'data_readiness': readiness.model_dump(mode='json'), 'signal_time_storage': 'utc_v1',
+                    'execution_result': blocked_execution.model_dump(mode='json') if blocked_execution else None,
+                },
             )
             self.session.add(row)
             self.session.flush()
-            return self._serialize_signal_run(row, execution=StrategyExecutionRead(
-                applied=False, action='NONE', quantity=0, status='BLOCKED', message=readiness.reason,
-            ) if execute_trade else None)
+            return self._serialize_signal_run(row, execution=blocked_execution)
         prices = [bar for bar in prices if bar.trade_date <= readiness.expected_data_date]
 
-        position_context = self._build_position_context(user_id=user_id, stock_id=stock.id) if user_id else None
         signal = self.evaluate_strategy(
             code=code,
             strategy_name=strategy_name,
@@ -113,6 +138,8 @@ class StrategyService:
             "execution_timing": strategy.execution_timing,
         }
         strategy_run = StrategyRun(
+            strategy_version=strategy.version, analysis_context=strategy.analysis_context, analysis_batch_id=analysis_batch_id,
+            scope=scope, owner_id=user_id, portfolio_context=portfolio_context,
             strategy_name=strategy_name,
             stock_id=stock.id,
             signal=signal.signal,
@@ -147,8 +174,7 @@ class StrategyService:
                 "execution_message": execution.message,
                 "execution_policy": paper_execution_policy(self.settings),
                 "quote_evidence": execution.quote_evidence,
-                # Signal history is shared. Account balances belong only in the
-                # member's immediate execution response, not this diagnostic record.
+                # Preserve the execution diagnostic separately from strategy reasons.
                 "execution_result": execution.model_dump(mode='json', include={
                     'applied', 'action', 'quantity', 'status', 'message',
                     'order_id', 'rejection_code', 'quote_evidence',
@@ -161,34 +187,53 @@ class StrategyService:
 
     def list_signals(
         self,
+        scope: str = 'market',
+        owner_id: int | None = None,
+        analysis_context: str = 'after_close',
+        strategy_version: str | None = None,
         strategy_name: str | None = None,
         limit: int | None = None,
         latest_only: bool = False,
         industry: str | None = None,
     ) -> list[StrategySignalRead]:
         statement = select(StrategyRun).join(Stock, StrategyRun.stock_id == Stock.id).options(selectinload(StrategyRun.stock)).order_by(StrategyRun.id.desc())
+        if scope == 'personal' and owner_id is None:
+            raise StrategyServiceError('Personal actions require a verified owner.')
+        statement = statement.where(StrategyRun.scope == scope, StrategyRun.owner_id == owner_id)
+        statement = statement.where(StrategyRun.analysis_context == analysis_context,
+                                    StrategyRun.analysis_batch_id.is_not(None), StrategyRun.strategy_version.is_not(None))
+        if strategy_version is not None:
+            statement = statement.where(StrategyRun.strategy_version == strategy_version)
+        elif latest_only:
+            statement = statement.where(or_(*[
+                and_(StrategyRun.strategy_name == name, StrategyRun.strategy_version == strategy.version)
+                for name, strategy in self.strategies.items()
+            ]))
         if strategy_name:
             statement = statement.where(StrategyRun.strategy_name == strategy_name)
-        normalized_industry = industry.strip() if industry else None
-        if normalized_industry:
-            statement = statement.where(
-                Stock.industry.is_not(None),
-                func.trim(Stock.industry) == normalized_industry,
-            )
-
         rows = list(self.session.scalars(statement))
         # Latest means the newest analysis attempt, including a successful retry
         # before market open whose data date is still the previous session.
         if latest_only:
             latest_rows: list[StrategyRun] = []
-            seen_keys: set[tuple[str, int]] = set()
+            latest_batches = {}
+            seen_keys = set()
             for row in rows:
-                key = (row.strategy_name, row.stock_id)
+                group = (row.analysis_context, row.strategy_name, row.strategy_version)
+                batch = latest_batches.setdefault(group, row.analysis_batch_id)
+                if row.analysis_batch_id != batch:
+                    continue
+                key = (*group, row.stock_id)
                 if key in seen_keys:
                     continue
                 seen_keys.add(key)
                 latest_rows.append(row)
             rows = latest_rows
+
+        # Filter inside the selected batch, never resurrect an older industry result.
+        normalized_industry = industry.strip() if industry else None
+        if normalized_industry:
+            rows = [row for row in rows if (row.stock.industry or '').strip() == normalized_industry]
 
         effective_limit = limit
         if effective_limit is None and not latest_only:
@@ -208,7 +253,13 @@ class StrategyService:
                     for_execution=True,
                 )
             readiness = readiness_by_key[key]
-            if readiness.ready and (self._signal_time(row).date() != readiness.expected_data_date or row.signal == 'BLOCKED'):
+            strategy = self.strategies.get(row.strategy_name)
+            if strategy is None or row.strategy_version != strategy.version or row.analysis_context != strategy.analysis_context:
+                readiness = readiness.model_copy(update={
+                    'status': 'unknown', 'ready': False, 'retryable': False,
+                    'reason': '此策略版本或分析情境目前不可執行，僅保留歷史結果。',
+                })
+            elif readiness.ready and (self._signal_time(row).date() != readiness.expected_data_date or row.signal == 'BLOCKED'):
                 readiness = readiness.model_copy(update={
                     'status': 'signal_stale', 'ready': False, 'retryable': False,
                     'reason': '此訊號不屬於目前預期資料日，請重新執行策略分析。',
@@ -248,10 +299,11 @@ class StrategyService:
         processed = 0
         saved_signals = 0
         failed_codes: list[str] = []
+        analysis_batch_id = str(uuid4())
 
         for code in stock_codes:
             try:
-                self.run_strategy(code=code, strategy_name=strategy_name)
+                self.run_strategy(code=code, strategy_name=strategy_name, analysis_batch_id=analysis_batch_id)
                 processed += 1
                 saved_signals += 1
             except StrategyServiceError:
@@ -391,6 +443,11 @@ class StrategyService:
         if execution is None and (row.snapshot_json or {}).get('execution_result'):
             execution = StrategyExecutionRead.model_validate(row.snapshot_json['execution_result'])
         return StrategySignalRead(
+            strategy_version=row.strategy_version,
+            analysis_context=row.analysis_context,
+            analysis_batch_id=row.analysis_batch_id,
+            scope=row.scope,
+            portfolio_context=row.portfolio_context,
             data_readiness=readiness,
             actionable=bool((readiness or {}).get('ready')) and row.signal in ('BUY', 'SELL', 'HOLD'),
             id=row.id,

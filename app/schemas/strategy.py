@@ -10,6 +10,8 @@ from app.services.position_sizing_service import POSITION_SIZING_CASH_PERCENT, P
 
 
 class StrategyDefinitionRead(BaseModel):
+    version: str
+    analysis_context: str
     paper_execution_policy: dict = Field(default_factory=dict)
     name: str
     title: str
@@ -34,6 +36,11 @@ class StrategyExecutionRead(BaseModel):
 
 
 class StrategySignalRead(BaseModel):
+    strategy_version: str
+    analysis_context: str
+    analysis_batch_id: str
+    scope: Literal['market', 'personal']
+    portfolio_context: dict | None = None
     data_readiness: DailyDataReadinessRead | None = None
     actionable: bool = False
     id: int
@@ -50,6 +57,7 @@ class StrategySignalRead(BaseModel):
 
 
 class StrategyRunRequest(BaseModel):
+    scope: Literal['market', 'personal'] = 'personal'
     user_id: int | None = Field(default=None, ge=1)
     code: str = Field(min_length=1)
     strategy_name: str = Field(min_length=1)
@@ -60,6 +68,8 @@ class StrategyRunRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_sizing_mode(self):
+        if self.scope == 'market' and self.execute_trade:
+            raise ValueError('Market analysis cannot execute a personal trade.')
         lot_size = get_settings().default_lot_size
         if self.position_sizing_mode == POSITION_SIZING_FIXED_SHARES and self.buy_quantity % lot_size != 0:
             raise ValueError(f"buy_quantity must be a multiple of {lot_size}.")

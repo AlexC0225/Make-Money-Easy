@@ -28,3 +28,5 @@ API 與排程啟動都透過 `create_db_and_tables` 執行有版本的增量升�
 `0013_member_login_enabled` 為登入新增明確啟用旗標，預設 false；只有原第一位且已設 scrypt 憑證的成員會在升級時保留啟用。SQLite 與 PostgreSQL 17.11 都已透過 API 驗證財務資料保留及其他舊列未被自動啟用。所有權與測試方式見 [個人自選股與交易資料](member-portfolio-ownership.md)。
 
 `0014_backtest_owner` 加入回測擁有者、歸屬證據與索引，舊結果保持未知並在 API 隔離，不預設指派給管理者。只有本機操作員確認來源後才可明確恢復歸屬，原始數值不變。SQLite 與 PostgreSQL 遷移及 SQLite 舊庫副本已透過 API 驗證；操作方式見 [個人回測所有權](backtest-ownership.md)。
+
+`0015_signal_context` 保存市場／個人範圍、成員擁有者、組合脈絡、策略版本、分析情境與批次。舊欄位缺少證據時保留 null，所有列表隔離，重新分析後建立新紀錄；不從舊持倉訊號推定市場判斷。SQLite／PostgreSQL 已驗證舊結構升級與重複啟動，詳見 [訊號脈絡](signal-context.md)。

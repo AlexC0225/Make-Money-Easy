@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
@@ -31,11 +33,12 @@ def run_strategy(
     member=Depends(require_member),
 ) -> StrategySignalRead:
     service = StrategyService(db)
+    user_id = owned_user_id(member, payload.user_id)
     try:
         result = service.run_strategy(
             code=payload.code.strip(),
             strategy_name=payload.strategy_name,
-            user_id=owned_user_id(member, payload.user_id),
+            user_id=user_id if payload.scope == 'personal' else None,
             execute_trade=payload.execute_trade,
             position_sizing_mode=payload.position_sizing_mode,
             buy_quantity=payload.buy_quantity,
@@ -97,14 +100,22 @@ def update_automation_config(
 
 @router.get("/signals", response_model=list[StrategySignalRead])
 def list_signals(
+    scope: Literal['market', 'personal'] = Query(default='market'),
+    analysis_context: Literal['after_close', 'intraday'] = Query(default='after_close'),
+    strategy_version: str | None = Query(default=None, min_length=1),
     strategy_name: str | None = Query(default=None),
     industry: str | None = Query(default=None),
     latest_only: bool = Query(default=False),
     limit: int | None = Query(default=None, ge=1, le=1000),
     db: Session = Depends(get_db_session),
+    member=Depends(require_member),
 ) -> list[StrategySignalRead]:
     service = StrategyService(db)
     return service.list_signals(
+        scope=scope,
+        analysis_context=analysis_context,
+        strategy_version=strategy_version,
+        owner_id=member.id if scope == 'personal' else None,
         strategy_name=strategy_name,
         industry=industry,
         latest_only=latest_only,

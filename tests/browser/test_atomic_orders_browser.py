@@ -13,7 +13,7 @@ def test_member_sees_rejected_order_and_original_strategy_reason(client, browser
     quote_source['payload']['realtime']['latest_trade_price'] = '300'
     assert client.post('/api/v1/strategies/run', json=request).json()['execution']['status'] == 'REJECTED'
     page.goto(f'{url}/signals')
-    page.get_by_role('tab', name='BUY 1', exact=True).click()
+    expect(page.get_by_role('heading', name='個人持倉行動', exact=True)).to_be_visible()
     expect(page.get_by_text('策略理由：收盤價高於 200 日均線，且 RSI(2) 低於 5。', exact=True)).to_be_visible()
     expect(page.get_by_text('執行結果：已拒絕，可用資金不足以支付買入金額與費用。', exact=True)).to_be_visible()
     expect(page.get_by_role('heading', name='模擬委託與拒單', exact=True)).to_be_visible()

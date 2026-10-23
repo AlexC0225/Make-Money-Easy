@@ -13,6 +13,8 @@ class TaiwanDailyOpenMomentumLongStrategy:
     """
 
     name = "tw_daily_open_momentum_long"
+    version = '1'
+    analysis_context = 'after_close'
     title = "Taiwan Daily Open Momentum Long-only"
     description = (
         "Conservative Taiwan momentum rules with liquidity and trend filters, "

@@ -6,6 +6,8 @@ from app.strategies.base import StrategySignal
 
 class LarryConnorsRsi2LongStrategy:
     name = "connors_rsi2_long"
+    version = '1'
+    analysis_context = 'after_close'
     title = "Larry Connors RSI(2) Long-only"
     description = "收盤高於 SMA200 且 RSI(2) < 5 時做多，採日線均值回歸。"
     minimum_required_history = 200

@@ -90,6 +90,9 @@ export const api = {
   listSignals: (options: ListSignalsOptions = {}) =>
     request<StrategySignal[]>('/strategies/signals', {
       params: {
+        scope: options.scope ?? 'market',
+        analysis_context: options.analysisContext,
+        strategy_version: options.strategyVersion,
         limit: options.limit,
         strategy_name: options.strategyName,
         latest_only: options.latestOnly,

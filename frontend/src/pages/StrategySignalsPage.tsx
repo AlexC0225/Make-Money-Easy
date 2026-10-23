@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '../api'
 import { Panel } from '../components/Panel'
@@ -8,6 +8,7 @@ import { DailyDataStatus } from '../components/DailyDataStatus'
 import { signalCategory as normalizeSignalTab, signalTabLabels, type SignalTab } from '../lib/signals'
 import { clsx, formatCurrency } from '../lib/format'
 import { getActiveUserId } from '../lib/storage'
+import type { StrategySignal } from '../types/api'
 
 const ALL_INDUSTRIES = '__ALL_INDUSTRIES__'
 const executionLabels: Record<string, string> = {
@@ -42,15 +43,44 @@ function getIndustryLabel(industry?: string | null) {
   return normalized
 }
 
+function SignalCard({ signal }: { signal: StrategySignal }) {
+  const position = signal.portfolio_context?.position
+  return <article className="signal-item signal-item--stacked">
+    <div className="signal-item-copy">
+      <div className="signal-item-head">
+        <strong>{signal.strategy_name} / {signal.stock_code} {signal.stock_name}</strong>
+        <span className="signal-industry-tag">{getIndustryLabel(signal.industry)}</span>
+      </div>
+      <p>策略理由：{strategyReasons[signal.signal_reason ?? ''] ?? signal.signal_reason ?? '未記錄'}</p>
+      {normalizeSignalTab(signal) === 'UNKNOWN' ? <p className="error-text">未知訊號（{signal.signal}），不可作為交易建議。</p> : null}
+      <p>策略版本 {signal.strategy_version}；{signal.analysis_context === 'after_close' ? '收盤分析' : '盤中訊號'}</p>
+      <DailyDataStatus state={signal.data_readiness} />
+      <div className="signal-meta">
+        <span>分析時間 {formatDateTime(signal.created_at)}</span>
+        <span>訊號日期 {formatDateTime(signal.signal_time)}</span>
+      </div>
+      <details><summary>分析批次</summary>{signal.analysis_batch_id}</details>
+      {signal.scope === 'personal' ? <div className="info-card">
+        <p>{position ? `分析時持倉：${position.quantity.toLocaleString('zh-TW')} 股；成本 ${position.entry_price}。` : '分析時沒有此股票持倉。'}</p>
+        <p>{signal.execution ? `執行結果：${executionLabels[signal.execution.status] ?? signal.execution.status}，${signal.execution.message}` : '執行結果：尚未要求模擬交易。'}</p>
+      </div> : null}
+    </div>
+    <span className={signalBadge(normalizeSignalTab(signal))}>{signalTabLabels[normalizeSignalTab(signal)]}</span>
+  </article>
+}
+
 export function StrategySignalsPage() {
   const activeUserId = getActiveUserId()
-  const [selectedSignalTab, setSelectedSignalTab] = useState<SignalTab>('SELL')
+  const queryClient = useQueryClient()
+  const [code, setCode] = useState('2330')
+  const [strategyName, setStrategyName] = useState('connors_rsi2_long')
+  const [selectedSignalTab, setSelectedSignalTab] = useState<SignalTab>('BUY')
   const [selectedIndustry, setSelectedIndustry] = useState<string>(ALL_INDUSTRIES)
   const signalTabs: SignalTab[] = ['SELL', 'HOLD', 'BUY', 'BLOCKED', 'UNKNOWN']
 
   const signalsQuery = useQuery({
-    queryKey: ['signals', 'latest'],
-    queryFn: () => api.listSignals({ latestOnly: true }),
+    queryKey: ['signals', 'market', 'latest'],
+    queryFn: () => api.listSignals({ scope: 'market', latestOnly: true }),
     staleTime: 30_000,
     refetchInterval: 30_000,
     retry: false,
@@ -62,6 +92,20 @@ export function StrategySignalsPage() {
     enabled: activeUserId !== null,
     staleTime: 30_000,
     retry: false,
+  })
+
+  const personalQuery = useQuery({
+    queryKey: ['signals', 'personal', activeUserId],
+    queryFn: () => api.listSignals({ scope: 'personal', latestOnly: true }),
+    staleTime: 30_000, refetchInterval: 30_000, retry: false,
+  })
+  const catalogQuery = useQuery({ queryKey: ['strategy-catalog'], queryFn: api.listStrategies })
+  const analyze = useMutation({
+    mutationFn: (scope: 'market' | 'personal') => api.runStrategy({ scope, code: code.trim(), strategy_name: strategyName, execute_trade: false }),
+    onSuccess: async (result) => {
+      if (result.scope === 'market') setSelectedSignalTab(normalizeSignalTab(result))
+      await queryClient.invalidateQueries({ queryKey: ['signals'] })
+    },
   })
   const ordersQuery = useQuery({
     queryKey: ['portfolio-orders', activeUserId],
@@ -93,10 +137,27 @@ export function StrategySignalsPage() {
           <p className="hero-kicker">策略觀察</p>
           <h2>最新策略訊號</h2>
           <p>
-            顯示每檔股票與策略的最新分析紀錄，可依產業與訊號篩選。
+            市場股票候選共用相同分析；個人持倉行動只依你的部位與資金呈現。現有策略使用收盤資料，盤中成交報價不代表盤中訊號。
           </p>
         </div>
       </section>
+
+      <Panel title="更新收盤分析" subtitle="研究股票">
+        <div className="form-grid">
+          <label>分析股票<input value={code} onChange={(event) => setCode(event.target.value)} /></label>
+          <div><label htmlFor="signal-analysis-strategy">分析策略</label><select id="signal-analysis-strategy" value={strategyName} onChange={(event) => setStrategyName(event.target.value)}>
+            {catalogQuery.data?.map((strategy) => <option key={strategy.name} value={strategy.name}>{strategy.title} / v{strategy.version}</option>)}
+          </select></div>
+        </div>
+        <QueryStatus query={catalogQuery} label="策略目錄" />
+        <div className="action-row">
+          <button type="button" disabled={analyze.isPending || !code.trim() || !catalogQuery.data} onClick={() => analyze.mutate('market')}>更新市場分析</button>
+          <button type="button" disabled={analyze.isPending || !code.trim() || !catalogQuery.data} onClick={() => analyze.mutate('personal')}>更新個人行動</button>
+        </div>
+        <p className="muted-text">更新分析只產生研究結果；模擬交易仍由工作臺的計畫執行。</p>
+        {analyze.isPending ? <p role="status">正在分析…</p> : null}
+        {analyze.error ? <p className="error-text">{analyze.error.message}</p> : null}
+      </Panel>
 
       <div className="metric-grid">
         <article className="metric-card">
@@ -119,7 +180,7 @@ export function StrategySignalsPage() {
 
       <div className="dashboard-columns dashboard-columns--wide">
         <Panel
-          title="策略訊號"
+          title="市場股票候選"
           subtitle="最新分析"
           action={
             <div className="signal-toolbar">
@@ -138,6 +199,7 @@ export function StrategySignalsPage() {
           }
         >
           <div className="stack-form">
+            <p className="muted-text">每種策略顯示最近一批收盤分析；單股更新只包含該股票，不混入較早的分析。</p>
             <QueryStatus query={signalsQuery} label="策略訊號" />
             <div className="tab-row" role="tablist" aria-label="訊號類型">
               {signalTabs.map((tab) => {
@@ -158,33 +220,21 @@ export function StrategySignalsPage() {
             </div>
 
             <div className="signal-list signal-list--scrollable">
-              {filteredSignals.map((signal) => (
-                <article className="signal-item signal-item--stacked" key={signal.id}>
-                  <div className="signal-item-copy">
-                    <div className="signal-item-head">
-                      <strong>
-                        {signal.strategy_name} / {signal.stock_code} {signal.stock_name}
-                      </strong>
-                      <span className="signal-industry-tag">{getIndustryLabel(signal.industry)}</span>
-                    </div>
-                    <p>策略理由：{strategyReasons[signal.signal_reason ?? ''] ?? signal.signal_reason ?? '未記錄'}</p>
-                    {normalizeSignalTab(signal) === 'UNKNOWN' ? <p className="error-text">未知訊號（{signal.signal}），不可作為交易建議。</p> : null}
-                    {signal.execution ? <p>執行結果：{executionLabels[signal.execution.status] ?? signal.execution.status}，{signal.execution.message}</p> : null}
-                    <DailyDataStatus state={signal.data_readiness} />
-                    <div className="signal-meta">
-                      <span>分析時間 {formatDateTime(signal.created_at)}</span>
-                      <span>訊號日期 {formatDateTime(signal.signal_time)}</span>
-                    </div>
-                  </div>
-                  <span className={signalBadge(normalizeSignalTab(signal))}>{signalTabLabels[normalizeSignalTab(signal)]}</span>
-                </article>
-              ))}
+              {filteredSignals.map((signal) => <SignalCard key={signal.id} signal={signal} />)}
               {signalsQuery.data?.length === 0 ? <div className="empty-card">目前還沒有策略訊號。</div> : null}
               {latestSignals.length > 0 && filteredSignals.length === 0 ? (
                 <div className="empty-card">目前篩選條件下沒有 {signalTabLabels[selectedSignalTab]} 訊號。</div>
               ) : null}
             </div>
 
+          </div>
+        </Panel>
+
+        <Panel title="個人持倉行動" subtitle="只有你可見">
+          <QueryStatus query={personalQuery} label="個人持倉行動" />
+          <div className="signal-list signal-list--scrollable">
+            {personalQuery.data?.map((signal) => <SignalCard key={signal.id} signal={signal} />)}
+            {personalQuery.data?.length === 0 ? <p>尚無你的個人持倉行動，請更新分析或執行已啟用計畫。</p> : null}
           </div>
         </Panel>
 
