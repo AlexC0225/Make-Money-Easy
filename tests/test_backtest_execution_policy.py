@@ -154,10 +154,19 @@ def test_invalid_portfolio_open_never_falls_back_to_close(client, price):
         for bar in session.query(DailyPrice).filter_by(trade_date=end):
             bar.open_price = price
         session.commit()
-    result = run_policy_backtest(client, start, end, codes="2330,2317")["result"]
+    original = run_policy_backtest(client, start, end, codes="2330,2317")
+    result = original['result']
     assert result["trades"] == []
     assert result["final_cash"] == 200_000
     assert all(order["price"] is None and order["reason_code"] == "missing_open_price" for order in result["skipped_orders"])
+    replay = client.post(f"/api/v1/backtests/{original['id']}/rerun")
+    assert replay.status_code == 201, replay.text
+    assert replay.json()['result'] == result
+    if price == float('inf'):
+        snapshot = client.get(f"/api/v1/backtests/{original['id']}/snapshot").json()
+        bar = snapshot['market']['2330']['prices'][-1]
+        assert bar['open_price'] is None
+        assert bar['non_finite_values'] == {'open_price': 'inf'}
 
 
 def test_current_inactive_stock_does_not_rewrite_historical_tradability(client):

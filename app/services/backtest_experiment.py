@@ -55,12 +55,24 @@ def json_value(value):
     return value
 
 
+def capture_price(bar) -> dict:
+    values = {name: json_value(getattr(bar, name)) for name in PRICE_FIELDS}
+    non_finite = {name: str(value) for name, value in values.items()
+                  if isinstance(value, float) and not isfinite(value)}
+    if non_finite:
+        # JSON has no Infinity/NaN. Keep the original evidence separately so
+        # charts receive null while replay restores the exact invalid input.
+        values.update({name: None for name in non_finite})
+        values['non_finite_values'] = non_finite
+    return values
+
+
 def capture_experiment(spec, strategy, settings, stocks, prices, start_indices) -> dict:
     request = {key: json_value(value) for key, value in asdict(spec).items() if key != 'user_id'}
     market = {code: {
         'stock': {name: getattr(stocks[code], name) for name in STOCK_FIELDS},
         'source': 'stored_daily_prices', 'adjustment': 'unknown',
-        'prices': [{name: json_value(getattr(bar, name)) for name in PRICE_FIELDS} for bar in prices[code]],
+        'prices': [capture_price(bar) for bar in prices[code]],
     } for code in spec.codes}
     engine = engine_manifest()
     return {
@@ -134,7 +146,9 @@ def replay_unavailable_reason(snapshot, strategies, settings) -> str | None:
 def restore_market(snapshot):
     stocks = {code: Stock(**value['stock']) for code, value in snapshot['market'].items()}
     prices = {code: [DailyPrice(**{
-        **bar, 'stock_id': stocks[code].id, 'trade_date': date.fromisoformat(bar['trade_date']),
+        **{name: bar[name] for name in PRICE_FIELDS},
+        **{name: float(value) for name, value in bar.get('non_finite_values', {}).items()},
+        'stock_id': stocks[code].id, 'trade_date': date.fromisoformat(bar['trade_date']),
         'source_fetched_at': datetime.fromisoformat(bar['source_fetched_at']) if bar['source_fetched_at'] else None,
     }) for bar in value['prices']] for code, value in snapshot['market'].items()}
     return stocks, prices
