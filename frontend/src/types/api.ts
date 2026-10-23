@@ -330,7 +330,24 @@ export type BacktestPerformance = {
   notes: string[]
 }
 
+export type BacktestExperiment = {
+  schema_version: number
+  request: Omit<BacktestRunPayload, 'code' | 'user_id'> & { codes: string[] }
+  strategy: { name: string; title: string; description: string; version: string; analysis_context: string; parameters: Record<string, string | number | boolean> }
+  settings: { default_fee_rate: number; default_tax_rate: number; default_lot_size: number }
+  universe_notice: string
+  market_summary: Record<string, { row_count: number; first_date: string | null; last_date: string | null; adjustment: string }>
+}
+
+export type BacktestSnapshot = {
+  market: Record<string, { prices: HistoricalPrice[] }>
+}
+
 export type BacktestResult = {
+  experiment: BacktestExperiment | null
+  source_result_id: number | null
+  rerun_available: boolean
+  rerun_unavailable_reason: string | null
   engine_version: string | null
   data_version: string | null
   version_status: 'recorded' | 'unknown'

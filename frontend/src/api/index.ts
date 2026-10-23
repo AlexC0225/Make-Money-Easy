@@ -6,6 +6,7 @@ import type {
   AutomationRunResult,
   BacktestResult,
   BacktestRunPayload,
+  BacktestSnapshot,
   HistoricalRange,
   HistoryRangeSyncPayload,
   HistoryRangeSyncResult,
@@ -108,8 +109,11 @@ export const api = {
         industry: options.industry,
       },
     }),
-  listBacktests: (limit = 8) =>
-    request<BacktestResult[]>('/backtests', { params: { limit } }),
+  listBacktests: (limit = 8, beforeId?: number) =>
+    request<BacktestResult[]>('/backtests', { params: { limit, before_id: beforeId } }),
+  getBacktest: (id: number) => request<BacktestResult>(`/backtests/${id}`),
+  getBacktestSnapshot: (id: number) => request<BacktestSnapshot>(`/backtests/${id}/snapshot`),
+  rerunBacktest: (id: number) => request<BacktestResult>(`/backtests/${id}/rerun`, { method: 'POST' }),
   runBacktest: (payload: BacktestRunPayload) =>
     request<BacktestResult>('/backtests/run', {
       method: 'POST',

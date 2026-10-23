@@ -42,6 +42,9 @@ REVISIONS = (
         ("strategy_version", "VARCHAR(64)"), ("analysis_context", "VARCHAR(32)"),
         ("analysis_batch_id", "VARCHAR(64)"),
     )),
+    ("0016_backtest_experiments", "backtest_results", (
+        ("experiment_json", "JSON"), ("source_result_id", "INTEGER REFERENCES backtest_results(id)"),
+    )),
 )
 
 

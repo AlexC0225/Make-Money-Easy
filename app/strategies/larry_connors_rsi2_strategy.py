@@ -14,6 +14,11 @@ class LarryConnorsRsi2LongStrategy:
     execution_timing = "next_market_open"
     trade_frequency = "daily_open_once"
     is_long_only = True
+    trend_period = 200
+    rsi_period = 2
+    entry_rsi = 5
+    exit_rsi = 70
+    max_holding_days = 2
 
     def evaluate(self, prices: list[DailyPrice], position_context: dict | None = None) -> StrategySignal:
         closes = [float(item.close_price) for item in prices if item.close_price is not None]
@@ -22,8 +27,8 @@ class LarryConnorsRsi2LongStrategy:
 
         latest = prices[-1]
         latest_close = float(latest.close_price or 0)
-        sma200 = mean(closes[-200:])
-        rsi2 = self._compute_rsi(closes, period=2)
+        sma200 = mean(closes[-self.trend_period:])
+        rsi2 = self._compute_rsi(closes, period=self.rsi_period)
 
         holding_days = self._holding_days(prices, position_context)
         entry_price = float(position_context["entry_price"]) if position_context and position_context.get("entry_price") else 0.0
@@ -38,7 +43,7 @@ class LarryConnorsRsi2LongStrategy:
         }
 
         if has_position:
-            if rsi2 > 70:
+            if rsi2 > self.exit_rsi:
                 return StrategySignal(
                     strategy_name=self.name,
                     signal="SELL",
@@ -54,7 +59,7 @@ class LarryConnorsRsi2LongStrategy:
                     trade_date=latest.trade_date,
                     snapshot=snapshot,
                 )
-            if holding_days >= 2:
+            if holding_days >= self.max_holding_days:
                 return StrategySignal(
                     strategy_name=self.name,
                     signal="SELL",
@@ -70,7 +75,7 @@ class LarryConnorsRsi2LongStrategy:
                 snapshot=snapshot,
             )
 
-        if latest_close > sma200 and rsi2 < 5:
+        if latest_close > sma200 and rsi2 < self.entry_rsi:
             return StrategySignal(
                 strategy_name=self.name,
                 signal="BUY",

@@ -31,6 +31,8 @@ class BacktestResult(Base):
     __tablename__ = "backtest_results"
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    experiment_json: Mapped[dict | None] = mapped_column(JSON, nullable=True, deferred=True)
+    source_result_id: Mapped[int | None] = mapped_column(ForeignKey('backtest_results.id'), nullable=True)
     owner_id: Mapped[int | None] = mapped_column(ForeignKey('users.id'), nullable=True, index=True)
     ownership_evidence: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     strategy_name: Mapped[str] = mapped_column(String(64), index=True)

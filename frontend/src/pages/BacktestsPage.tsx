@@ -1,8 +1,11 @@
 import { BacktestPerformanceReport } from '../components/BacktestPerformanceReport'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import { api } from '../api'
+import { isApiError } from '../api/client'
+import { BacktestExperimentDetails } from '../components/BacktestExperimentDetails'
 import { BacktestEquityChart } from '../components/BacktestEquityChart'
 import { BacktestPriceChart } from '../components/BacktestPriceChart'
 import { ExecutionPolicyDetails } from '../components/ExecutionPolicyDetails'
@@ -64,7 +67,12 @@ export function BacktestsPage() {
   const activeUserId = getActiveUserId()
   const queryClient = useQueryClient()
   const [form, setForm] = useState<BacktestRunPayload>(() => createInitialBacktestForm())
-  const [selectedBacktestId, setSelectedBacktestId] = useState<number | null>(null)
+  const navigate = useNavigate()
+  const { resultId } = useParams()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const selectedBacktestId = resultId && /^\d+$/.test(resultId) && Number(resultId) > 0 ? Number(resultId) : null
+  const beforeId = Number(searchParams.get('before_id')) || undefined
+  const pageSize = 12
 
   const strategyCatalogQuery = useQuery({
     queryKey: ['strategy-catalog'],
@@ -90,24 +98,36 @@ export function BacktestsPage() {
       }),
     onSuccess: async (result) => {
       setBacktestStrategy(result.strategy_name)
-      setSelectedBacktestId(result.id)
+      navigate(`/backtests/${result.id}`)
       await queryClient.invalidateQueries({ queryKey: ['backtests', activeUserId] })
     },
   })
 
   const backtestsQuery = useQuery({
-    queryKey: ['backtests', activeUserId],
-    queryFn: () => api.listBacktests(12),
+    queryKey: ['backtests', activeUserId, beforeId],
+    queryFn: () => api.listBacktests(pageSize + 1, beforeId),
     staleTime: 60_000,
     retry: false,
   })
 
   const selectedStrategyMeta = strategyCatalogQuery.data?.find((item) => item.name === selectedStrategyName)
-  const highlightedResult =
-    (runBacktestMutation.data && runBacktestMutation.data.id === selectedBacktestId ? runBacktestMutation.data : null) ??
-    backtestsQuery.data?.find((item) => item.id === selectedBacktestId) ??
-    runBacktestMutation.data ??
-    null
+  const selectedResultQuery = useQuery({
+    queryKey: ['backtest-detail', activeUserId, selectedBacktestId],
+    queryFn: () => api.getBacktest(selectedBacktestId!),
+    enabled: selectedBacktestId !== null,
+    retry: false,
+  })
+  const highlightedResult = selectedResultQuery.data ?? null
+  const rerunMutation = useMutation({
+    mutationFn: api.rerunBacktest,
+    onSuccess: async (result) => {
+      navigate(`/backtests/${result.id}`)
+      await queryClient.invalidateQueries({ queryKey: ['backtests', activeUserId] })
+    },
+  })
+  const rerunError = isApiError(rerunMutation.error) && typeof rerunMutation.error.detail === 'string'
+    ? rerunMutation.error.detail : rerunMutation.error?.message
+  const pageResults = (backtestsQuery.data ?? []).slice(0, pageSize)
 
   const highlightedHistoryQuery = useQuery({
     queryKey: [
@@ -118,8 +138,12 @@ export function BacktestsPage() {
       highlightedResult?.start_date,
       highlightedResult?.end_date,
     ],
-    queryFn: () => api.getHistoryRange(highlightedResult!.stock_code, highlightedResult!.start_date, highlightedResult!.end_date),
-    enabled: highlightedResult !== null && !highlightedResult.is_portfolio,
+    queryFn: async () => {
+      const result = highlightedResult!
+      const snapshot = await api.getBacktestSnapshot(result.id)
+      return { prices: snapshot.market[result.stock_code].prices.filter((bar) => bar.trade_date >= result.start_date && bar.trade_date <= result.end_date) }
+    },
+    enabled: highlightedResult !== null && !highlightedResult.is_portfolio && highlightedResult.experiment !== null,
     staleTime: 60_000,
     retry: false,
   })
@@ -301,6 +325,8 @@ export function BacktestsPage() {
         </Panel>
 
         <Panel title="回測摘要" subtitle="Backtest Snapshot">
+          {selectedBacktestId !== null ? <QueryStatus query={selectedResultQuery} label="回測詳情" /> : null}
+          {resultId && selectedBacktestId === null ? <p role="alert">回測識別格式不正確。</p> : null}
           {highlightedResult ? (
             <div className="stack-form">
               <div className="info-card">
@@ -314,13 +340,15 @@ export function BacktestsPage() {
                 <p>最多持倉：{highlightedResult.result.max_open_positions ?? '未記錄'}</p>
               </div>
               <ExecutionPolicyDetails result={highlightedResult} />
+              <BacktestExperimentDetails result={highlightedResult} pending={rerunMutation.isPending} error={rerunError}
+                rerun={() => rerunMutation.mutate(highlightedResult.id)} />
 
               <BacktestPerformanceReport result={highlightedResult} />
 
 
             </div>
           ) : (
-            <div className="empty-card">先執行一次回測，這裡才會顯示回測摘要。</div>
+            selectedBacktestId === null ? <div className="empty-card">執行回測或開啟歷史紀錄，即可查看摘要。</div> : null
           )}
         </Panel>
       </div>
@@ -339,7 +367,8 @@ export function BacktestsPage() {
               <BacktestEquityChart equityCurve={highlightedResult.result.equity_curve} trades={highlightedResult.result.trades} />
             ) : (
               <>
-                {highlightedHistoryQuery.isPending ? <p className="muted-text">正在載入回測圖表資料...</p> : null}
+                {!highlightedResult.experiment ? <p className="muted-text">舊回測未保存行情快照，無法還原當時價格圖。</p> : null}
+                {highlightedResult.experiment && highlightedHistoryQuery.isPending ? <p className="muted-text">正在載入回測圖表資料...</p> : null}
                 {highlightedHistoryQuery.isSuccess ? (
                   <BacktestPriceChart
                     prices={highlightedHistoryQuery.data.prices}
@@ -445,15 +474,21 @@ export function BacktestsPage() {
 
       <Panel title="回測紀錄" subtitle="Backtest Logs">
         <QueryStatus query={backtestsQuery} label="回測紀錄" />
+        <div className="inline-actions">
+          <button type="button" className="ghost-button" disabled={!beforeId || backtestsQuery.isFetching} onClick={() => setSearchParams({})}>最新紀錄</button>
+          <button type="button" className="ghost-button" disabled={(backtestsQuery.data?.length ?? 0) <= pageSize || backtestsQuery.isFetching}
+            onClick={() => setSearchParams({ before_id: String(pageResults[pageResults.length - 1].id) })}>較早紀錄</button>
+        </div>
         <div className="signal-list signal-list--scrollable">
-          {(backtestsQuery.data ?? []).map((item) => (
+          {pageResults.map((item) => (
             <button
               className={clsx('signal-item signal-item-button', item.id === highlightedResult?.id && 'signal-item-button--active')}
               key={item.id}
               type="button"
-              onClick={() => setSelectedBacktestId(item.id)}
+              onClick={() => { rerunMutation.reset(); navigate(`/backtests/${item.id}${beforeId ? `?before_id=${beforeId}` : ''}`) }}
             >
               <div>
+                <p>回測 #{item.id}</p>
                 <strong>
                   {item.strategy_name} / {summarizeTarget(item)}
                 </strong>
@@ -466,7 +501,7 @@ export function BacktestsPage() {
               </span>
             </button>
           ))}
-          {backtestsQuery.data?.length === 0 ? <div className="empty-card">目前還沒有回測紀錄。</div> : null}
+          {backtestsQuery.data?.length === 0 ? <div className="empty-card">{beforeId ? '沒有更早的回測紀錄。' : '目前還沒有回測紀錄。'}</div> : null}
         </div>
       </Panel>
     </div>

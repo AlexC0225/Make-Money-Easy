@@ -1,13 +1,13 @@
 from time import sleep
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db_session, owned_user_id, require_member
 from app.db.models.user import User
 from app.schemas.strategy import BacktestResultRead, BacktestRunRequest
-from app.services.backtest_service import BacktestService, BacktestServiceError, BacktestSpec
+from app.services.backtest_service import BacktestService, BacktestServiceError, BacktestReplayUnavailable, BacktestSpec
 
 router = APIRouter(prefix="/backtests", tags=["backtests"])
 LOCK_RETRY_ATTEMPTS = 3
@@ -85,10 +85,33 @@ def get_backtest_result(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
+@router.get('/{result_id}/snapshot')
+def get_backtest_snapshot(result_id: int, db: Session = Depends(get_db_session), member: User = Depends(require_member)):
+    try:
+        return BacktestService(db).get_experiment_snapshot(result_id, owner_id=member.id)
+    except BacktestServiceError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post('/{result_id}/rerun', response_model=BacktestResultRead, status_code=201)
+def rerun_backtest(result_id: int, db: Session = Depends(get_db_session), member: User = Depends(require_member)):
+    try:
+        result = BacktestService(db).rerun_backtest(result_id, owner_id=member.id)
+        db.commit()
+        return result
+    except BacktestReplayUnavailable as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except BacktestServiceError as exc:
+        db.rollback()
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 @router.get("", response_model=list[BacktestResultRead])
 def list_backtest_results(
-    limit: int = 20,
+    limit: int = Query(default=20, ge=1, le=100),
+    before_id: int | None = Query(default=None, ge=1),
     db: Session = Depends(get_db_session),
     member: User = Depends(require_member),
 ) -> list[BacktestResultRead]:
-    return BacktestService(db).list_backtest_results(owner_id=member.id, limit=limit)
+    return BacktestService(db).list_backtest_results(owner_id=member.id, limit=limit, before_id=before_id)

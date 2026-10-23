@@ -243,7 +243,7 @@ function AppShell() {
               }
             />
             <Route
-              path="/backtests"
+              path="/backtests/:resultId?"
               element={
                 <RequireSession>
                   <BacktestsPage />

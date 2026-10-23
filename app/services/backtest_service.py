@@ -1,5 +1,6 @@
 from datetime import date
 from dataclasses import dataclass
+from copy import deepcopy
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -12,6 +13,7 @@ from app.schemas.strategy import BacktestResultRead
 from app.services.market_data_service import MarketDataService
 from app.services.daily_backtest_engine import run_daily_backtest
 from app.services.backtest_performance import build_performance_report
+from app.services.backtest_experiment import capture_experiment, experiment_summary, restore_market, replay_unavailable_reason
 from app.services.strategy_service import StrategyService, StrategyServiceError
 from app.services.twstock_client import TwStockClient
 
@@ -21,6 +23,10 @@ PORTFOLIO_STOCK_NAME = "Portfolio Basket"
 
 
 class BacktestServiceError(Exception):
+    pass
+
+
+class BacktestReplayUnavailable(BacktestServiceError):
     pass
 
 
@@ -64,6 +70,12 @@ class BacktestService:
         except StrategyServiceError as exc:
             raise BacktestServiceError(str(exc)) from exc
 
+        snapshot = capture_experiment(payload, strategy, self.settings, stocks_by_code, prices_by_code, {
+            code: self._find_simulation_start_index(series, payload.start_date, code, strategy.minimum_required_history)
+            for code, series in prices_by_code.items()
+        })
+        result_payload.update(engine_version=snapshot['engine_version'], data_version=snapshot['data_version'])
+
         # SQLite can fail to upgrade a long-lived read transaction into a writer
         # if another connection commits in the meantime. End the read transaction
         # before we persist the finished backtest result.
@@ -76,8 +88,46 @@ class BacktestService:
             if result_stock is None:
                 raise BacktestServiceError("Backtest stock not found while saving the result.")
 
-        db_row = self._persist_backtest_result(payload, result_stock, result_payload)
+        db_row = self._persist_backtest_result(payload, result_stock, result_payload, snapshot=snapshot)
         return self._serialize_backtest_result(db_row)
+
+    def get_experiment_snapshot(self, result_id: int, *, owner_id: int) -> dict:
+        row = self.session.scalar(select(BacktestResult).where(
+            BacktestResult.id == result_id, BacktestResult.owner_id == owner_id,
+        ))
+        if row is None:
+            raise BacktestServiceError('找不到要求的回測。')
+        if row.experiment_json is None:
+            raise BacktestServiceError('舊回測未保存可取回的行情快照。')
+        return row.experiment_json
+
+    def rerun_backtest(self, result_id: int, *, owner_id: int) -> BacktestResultRead:
+        source = self.session.scalar(select(BacktestResult).where(
+            BacktestResult.id == result_id, BacktestResult.owner_id == owner_id,
+        ))
+        if source is None:
+            raise BacktestServiceError('找不到要求的回測。')
+        unavailable = replay_unavailable_reason(source.experiment_json, self.strategy_service.strategies, self.settings)
+        if unavailable:
+            raise BacktestReplayUnavailable(unavailable)
+        snapshot = deepcopy(source.experiment_json)
+        stock_id = source.stock_id
+        request = snapshot['request']
+        spec = BacktestSpec(**{**request, 'user_id': owner_id,
+                              'start_date': date.fromisoformat(request['start_date']),
+                              'end_date': date.fromisoformat(request['end_date'])})
+        stocks, prices = restore_market(snapshot)
+        result = run_daily_backtest(
+            spec, stocks, prices, snapshot['start_indices'], self.settings.model_copy(update=snapshot['settings']),
+            lambda code, window, context: self.strategy_service.evaluate_strategy(
+                code, spec.strategy_name, window, position_context=context,
+            ),
+        )
+        result.update(engine_version=snapshot['engine_version'], data_version=snapshot['data_version'])
+        self.session.rollback()
+        row = self._persist_backtest_result(spec, self.session.get(Stock, stock_id), result,
+                                           snapshot=snapshot, source_result_id=result_id)
+        return self._serialize_backtest_result(row)
 
     def get_backtest_result(self, result_id: int, *, owner_id: int) -> BacktestResultRead:
         statement = select(BacktestResult).where(BacktestResult.id == result_id, BacktestResult.owner_id == owner_id).options(selectinload(BacktestResult.stock))
@@ -86,14 +136,16 @@ class BacktestService:
             raise BacktestServiceError("Backtest result not found.")
         return self._serialize_backtest_result(row)
 
-    def list_backtest_results(self, *, owner_id: int, limit: int = 20) -> list[BacktestResultRead]:
+    def list_backtest_results(self, *, owner_id: int, limit: int = 20, before_id: int | None = None) -> list[BacktestResultRead]:
         statement = (
             select(BacktestResult)
             .where(BacktestResult.owner_id == owner_id)
             .options(selectinload(BacktestResult.stock))
-            .order_by(BacktestResult.created_at.desc(), BacktestResult.id.desc())
+            .order_by(BacktestResult.id.desc())
             .limit(limit)
         )
+        if before_id is not None:
+            statement = statement.where(BacktestResult.id < before_id)
         rows = list(self.session.scalars(statement))
         return [self._serialize_backtest_result(row) for row in rows]
 
@@ -111,11 +163,14 @@ class BacktestService:
             ),
         )
 
-    def _persist_backtest_result(self, payload: BacktestSpec, stock: Stock, result_payload: dict) -> BacktestResult:
+    def _persist_backtest_result(self, payload: BacktestSpec, stock: Stock, result_payload: dict, *,
+                                snapshot: dict | None = None, source_result_id: int | None = None) -> BacktestResult:
         result_payload['performance'] = build_performance_report(result_payload)
         metrics = result_payload['performance']['metrics']
 
         db_row = BacktestResult(
+            experiment_json=snapshot,
+            source_result_id=source_result_id,
             owner_id=payload.user_id,
             strategy_name=payload.strategy_name,
             stock_id=stock.id,
@@ -143,10 +198,17 @@ class BacktestService:
             if str(item).strip()
         ]
         is_portfolio = bool(result_json.get("is_portfolio") or portfolio_codes)
-        stock_code = PORTFOLIO_DISPLAY_CODE if is_portfolio else row.stock.code
-        stock_name = f"{len(portfolio_codes)}-stock portfolio" if is_portfolio else row.stock.name
+        snapshot = row.experiment_json
+        original_stock = next(iter(snapshot.get('market', {}).values()))['stock'] if snapshot and snapshot.get('market') else None
+        unavailable = replay_unavailable_reason(snapshot, self.strategy_service.strategies, self.settings)
+        stock_code = PORTFOLIO_DISPLAY_CODE if is_portfolio else original_stock['code'] if original_stock else row.stock.code
+        stock_name = f"{len(portfolio_codes)}-stock portfolio" if is_portfolio else original_stock['name'] if original_stock else row.stock.name
 
         return BacktestResultRead(
+            experiment=experiment_summary(snapshot),
+            source_result_id=row.source_result_id,
+            rerun_available=unavailable is None,
+            rerun_unavailable_reason=unavailable,
             engine_version=result_json.get('engine_version'),
             data_version=result_json.get('data_version'),
             version_status='recorded' if result_json.get('engine_version') and result_json.get('data_version') else 'unknown',

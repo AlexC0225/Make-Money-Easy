@@ -109,6 +109,10 @@ class AutomationConfigUpdateRequest(BaseModel):
 
 
 class BacktestResultRead(BaseModel):
+    experiment: dict | None = None
+    source_result_id: int | None = None
+    rerun_available: bool = False
+    rerun_unavailable_reason: str | None = None
     engine_version: str | None = None
     data_version: str | None = None
     version_status: Literal['recorded', 'unknown'] = 'unknown'
