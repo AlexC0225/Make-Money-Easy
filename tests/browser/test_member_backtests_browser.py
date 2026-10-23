@@ -1,15 +1,18 @@
 import pytest
 
+from app.api.deps import get_twstock_client
 from tests.auth_helpers import TEST_PASSWORD
 from tests.browser.test_backtest_funds_browser import enter_workspace
 from tests.test_backtest_funds import run_rsi_backtest, seed_legacy_backtest, seed_rsi_entry_history
 from tests.test_member_portfolio import second_member
+from tests.test_stocks import FakeTwStockClient
 
 
 @pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], indirect=True)
 def test_backtest_history_and_unknown_versions_stay_with_verified_member(client, browser_page):
     from playwright.sync_api import expect
 
+    client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
     start, end = seed_rsi_entry_history(('2330', '2317'))
     first_id = seed_legacy_backtest()
     with second_member(client)[0] as member:
