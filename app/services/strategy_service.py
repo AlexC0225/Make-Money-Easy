@@ -147,7 +147,12 @@ class StrategyService:
                 "execution_message": execution.message,
                 "execution_policy": paper_execution_policy(self.settings),
                 "quote_evidence": execution.quote_evidence,
-                "execution_result": execution.model_dump(mode='json'),
+                # Signal history is shared. Account balances belong only in the
+                # member's immediate execution response, not this diagnostic record.
+                "execution_result": execution.model_dump(mode='json', include={
+                    'applied', 'action', 'quantity', 'status', 'message',
+                    'order_id', 'rejection_code', 'quote_evidence',
+                }),
             }
             self.session.flush()
 

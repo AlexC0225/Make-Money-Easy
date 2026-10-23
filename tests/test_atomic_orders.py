@@ -38,6 +38,25 @@ def test_insufficient_cash_records_rejection_without_fill_or_balance_change(clie
     assert saved['signal_reason'] == response.json()['signal_reason']
 
 
+def test_shared_signal_history_does_not_persist_account_balances(client, market_clock, quote_source):
+    from sqlalchemy import select
+    from sqlalchemy.orm import Session
+    from app.db.models.strategy import StrategyRun
+    from app.db.session import get_engine
+
+    request = prepare_buy(client, market_clock, quote_source)
+    executed = client.post('/api/v1/strategies/run', json=request).json()
+    assert executed['execution']['available_cash'] == 99_858
+    saved = client.get('/api/v1/strategies/signals?latest_only=true').json()[0]
+    assert saved['execution']['status'] == 'APPLIED'
+    for field in ('available_cash', 'market_value', 'total_equity'):
+        assert saved['execution'][field] is None
+        assert field not in saved['snapshot']['execution_result']
+    with Session(get_engine()) as session:
+        snapshot = session.scalar(select(StrategyRun)).snapshot_json
+        assert not {'available_cash', 'market_value', 'total_equity'} & snapshot['execution_result'].keys()
+
+
 @pytest.mark.parametrize('failure_stage', ['trade_insert', 'final_order_status', 'account_update'])
 def test_storage_failure_rolls_back_whole_fill_and_later_retry_succeeds(client, market_clock, quote_source, failure_stage):
     from app.db.session import get_engine
