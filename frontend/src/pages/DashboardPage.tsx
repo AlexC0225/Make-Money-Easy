@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { KLineChart } from '../components/KLineChart'
 import { Panel } from '../components/Panel'
+import { AutomationConfigEditor } from '../components/AutomationConfigEditor'
 import { PositionTable } from '../components/PositionTable'
 import { HoldingAssessment } from '../components/HoldingAssessment'
 import { QuoteQuality } from '../components/QuoteQuality'
@@ -13,21 +14,6 @@ import { StatCard } from '../components/StatCard'
 import { StockAutocompleteInput } from '../components/StockAutocompleteInput'
 import { formatCurrency } from '../lib/format'
 import { getActiveUserId } from '../lib/storage'
-
-function describeStrategy(strategyName?: string) {
-  switch (strategyName) {
-    case 'hybrid_tw_strategy':
-      return '結合 MA20 / MA60 趨勢濾網與 Best Four Point 訊號，適合拿來觀察偏中期的台股趨勢切換。'
-    case 'connors_rsi2_long':
-      return '以 SMA200 判斷大方向，再用 RSI(2) 尋找短線超跌反彈切入點，偏向短週期長多策略。'
-    case 'tw_daily_open_momentum_long':
-      return '著重均線多頭、成交量與報酬動能，訊號在收盤後確認，隔天開盤執行，風控偏保守。'
-    case 'tw_momentum_breakout_long':
-      return '以突破、量能放大與 RSI 強度確認進場，搭配 ATR 停損與持有天數限制，偏向動能追蹤。'
-    default:
-      return '選好策略後，可先到策略計畫頁做手動回測，確認節奏、風險與部位規則再啟用自動化。'
-  }
-}
 
 function describeQuoteSource(source?: 'realtime' | 'cache' | 'unavailable') {
   switch (source) {
@@ -45,10 +31,6 @@ function toDateInputValue(input: Date) {
   const month = String(input.getMonth() + 1).padStart(2, '0')
   const day = String(input.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
-}
-
-function formatTradeFrequency(tradeFrequency?: string) {
-  return tradeFrequency === 'daily_open_once' ? '每日固定節奏' : '依訊號觸發'
 }
 
 export function DashboardPage() {
@@ -201,20 +183,6 @@ export function DashboardPage() {
     enabled: activeUserId !== null,
   })
 
-  const updateAutomationConfigMutation = useMutation({
-    mutationFn: (payload: {
-      strategy_name: string
-      position_sizing_mode: 'fixed_shares' | 'cash_percent'
-      buy_quantity: number
-      cash_allocation_pct: number
-      max_open_positions: number
-      enabled: boolean
-    }) => api.updateAutomationConfig(activeUserId!, payload),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['automation-config', activeUserId] })
-    },
-  })
-
   const runAutomationNowMutation = useMutation({
     mutationFn: api.runAutomationNow,
     onSuccess: async () => {
@@ -254,34 +222,6 @@ export function DashboardPage() {
     )
   }
 
-  const selectedStrategy = automationConfigQuery.data?.strategy_name ?? 'connors_rsi2_long'
-  const positionSizingMode = automationConfigQuery.data?.position_sizing_mode ?? 'fixed_shares'
-  const buyQuantity = automationConfigQuery.data?.buy_quantity ?? 1000
-  const cashAllocationPct = automationConfigQuery.data?.cash_allocation_pct ?? 10
-  const maxOpenPositions = automationConfigQuery.data?.max_open_positions ?? 20
-  const selectedStrategyMeta = strategyCatalogQuery.data?.find((item) => item.name === selectedStrategy)
-  const createAutomationPayload = (
-    overrides: Partial<{
-      enabled: boolean
-      strategy_name: string
-      position_sizing_mode: 'fixed_shares' | 'cash_percent'
-      buy_quantity: number
-      cash_allocation_pct: number
-      max_open_positions: number
-    }> = {},
-  ) => ({
-    enabled: automationConfigQuery.data?.enabled ?? true,
-    strategy_name: selectedStrategy,
-    position_sizing_mode: positionSizingMode,
-    buy_quantity: buyQuantity,
-    cash_allocation_pct: cashAllocationPct,
-    max_open_positions: maxOpenPositions,
-    ...overrides,
-  })
-  const strategySummary =
-    positionSizingMode === 'cash_percent'
-      ? `每次投入可用現金 ${cashAllocationPct}%`
-      : `每次買進 ${buyQuantity.toLocaleString('zh-TW')} 股`
   const manualExecutionSummary = runAutomationNowMutation.data
     ? runAutomationNowMutation.data.skipped
       ? `這次手動執行已略過：${runAutomationNowMutation.data.reason ?? '無可執行項目'}。`
@@ -388,151 +328,19 @@ export function DashboardPage() {
         </Panel>
 
         <Panel title="工作臺執行策略" subtitle="Auto Execution">
+          {automationConfigQuery.data ? <AutomationConfigEditor
+            key={activeUserId}
+            config={automationConfigQuery.data}
+            strategies={strategyCatalogQuery.data ?? []}
+            onSaved={(updated) => queryClient.setQueryData(['automation-config', activeUserId], updated)}
+          /> : null}
           <div className="strategy-focus-card">
-            <label>
-              目前策略
-              <select
-                value={selectedStrategy}
-                onChange={(event) => {
-                  updateAutomationConfigMutation.mutate(createAutomationPayload({ strategy_name: event.target.value }))
-                }}
-                disabled={!automationConfigQuery.data || updateAutomationConfigMutation.isPending}
-              >
-                {(strategyCatalogQuery.data ?? []).map((strategy) => (
-                  <option key={strategy.name} value={strategy.name}>
-                    {strategy.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <div className="info-stack">
-              <div className="info-card">
-                <strong>策略說明</strong>
-                <p>{describeStrategy(selectedStrategyMeta?.name)}</p>
-              </div>
-              <div className="info-card">
-                <strong>執行節奏</strong>
-                <p>
-                  {selectedStrategyMeta?.paper_execution_policy?.label ?? '成交政策未取得'}，{formatTradeFrequency(selectedStrategyMeta?.trade_frequency)}。
-                </p>
-                <p>{selectedStrategyMeta?.paper_execution_policy?.comparison_note}</p>
-              </div>
-              <div className="info-card">
-                <strong>部位規則</strong>
-                <p>
-                  {strategySummary}，最多同時持有 {maxOpenPositions} 檔標的。
-                </p>
-              </div>
-              <div className="info-card">
-                <strong>使用提醒</strong>
-                <p>若要先驗證策略表現，建議先到策略計畫頁做手動回測，再決定是否啟用自動化。</p>
-              </div>
-            </div>
-
-            <label>
-              進場部位模式
-              <select
-                value={positionSizingMode}
-                onChange={(event) =>
-                  updateAutomationConfigMutation.mutate(
-                    createAutomationPayload({
-                      position_sizing_mode: event.target.value as 'fixed_shares' | 'cash_percent',
-                    }),
-                  )
-                }
-                disabled={!automationConfigQuery.data || updateAutomationConfigMutation.isPending}
-              >
-                <option value="fixed_shares">固定股數</option>
-                <option value="cash_percent">可用現金比例</option>
-              </select>
-            </label>
-
-            {positionSizingMode === 'fixed_shares' ? (
-              <label>
-                每次買進股數
-                <input
-                  type="number"
-                  min={1000}
-                  step={1000}
-                  value={buyQuantity}
-                  onWheel={(event) => event.currentTarget.blur()}
-                  onChange={(event) =>
-                    updateAutomationConfigMutation.mutate(
-                      createAutomationPayload({ buy_quantity: Number(event.target.value) }),
-                    )
-                  }
-                  disabled={!automationConfigQuery.data || updateAutomationConfigMutation.isPending}
-                />
-              </label>
-            ) : (
-              <label>
-                每次投入可用現金比例
-                <input
-                  type="number"
-                  min={1}
-                  max={100}
-                  step="0.5"
-                  value={cashAllocationPct}
-                  onWheel={(event) => event.currentTarget.blur()}
-                  onChange={(event) =>
-                    updateAutomationConfigMutation.mutate(
-                      createAutomationPayload({ cash_allocation_pct: Number(event.target.value) }),
-                    )
-                  }
-                  disabled={!automationConfigQuery.data || updateAutomationConfigMutation.isPending}
-                />
-              </label>
-            )}
-
-            <label>
-              最大持倉檔數
-              <input
-                type="number"
-                min={1}
-                step={1}
-                value={maxOpenPositions}
-                onWheel={(event) => event.currentTarget.blur()}
-                onChange={(event) =>
-                  updateAutomationConfigMutation.mutate(
-                    createAutomationPayload({ max_open_positions: Number(event.target.value) }),
-                  )
-                }
-                disabled={!automationConfigQuery.data || updateAutomationConfigMutation.isPending}
-              />
-            </label>
-
-            {automationConfigQuery.data ? (
-              <div className="info-card">
-                <strong>{automationConfigQuery.data.enabled ? '自動化已啟用' : '自動化已停用'}</strong>
-                <p>
-                  目前設定：{selectedStrategyMeta?.title ?? automationConfigQuery.data.strategy_name}，
-                  {automationConfigQuery.data.position_sizing_mode === 'cash_percent'
-                    ? `每次投入可用現金 ${automationConfigQuery.data.cash_allocation_pct}%`
-                    : `每次買進 ${automationConfigQuery.data.buy_quantity.toLocaleString('zh-TW')} 股`}
-                  ，最多持有 {automationConfigQuery.data.max_open_positions} 檔。
-                </p>
-              </div>
-            ) : null}
-
             <div className="inline-actions">
-              <button
-                className={automationConfigQuery.data?.enabled ? 'ghost-button' : 'primary-button'}
-                type="button"
-                onClick={() =>
-                  updateAutomationConfigMutation.mutate(
-                    createAutomationPayload({ enabled: !(automationConfigQuery.data?.enabled ?? true) }),
-                  )
-                }
-                disabled={!automationConfigQuery.data || updateAutomationConfigMutation.isPending}
-              >
-                {automationConfigQuery.data?.enabled ? '暫停自動化' : '啟用自動化'}
-              </button>
               <button
                 className="primary-button"
                 type="button"
                 onClick={() => runAutomationNowMutation.mutate()}
-                disabled={!automationConfigQuery.data || updateAutomationConfigMutation.isPending || runAutomationNowMutation.isPending}
+                disabled={!automationConfigQuery.data || runAutomationNowMutation.isPending}
               >
                 {runAutomationNowMutation.isPending ? '手動執行中...' : '手動執行計畫'}
               </button>
@@ -542,7 +350,6 @@ export function DashboardPage() {
             </div>
 
             {automationConfigQuery.error ? <p className="error-text">{automationConfigQuery.error.message}</p> : null}
-            {updateAutomationConfigMutation.error ? <p className="error-text">{updateAutomationConfigMutation.error.message}</p> : null}
             {runAutomationNowMutation.error ? <p className="error-text">{runAutomationNowMutation.error.message}</p> : null}
             {manualExecutionSummary ? <p className="success-text">{manualExecutionSummary}</p> : null}
           </div>

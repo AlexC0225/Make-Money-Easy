@@ -1,4 +1,4 @@
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from app.db.models.automation import AutomationConfig
@@ -53,8 +53,19 @@ class UserRepository:
         return self.session.scalar(statement)
 
     def get_automation_config_by_user_id(self, user_id: int) -> AutomationConfig | None:
-        statement = select(AutomationConfig).where(AutomationConfig.user_id == user_id)
+        statement = select(AutomationConfig).where(AutomationConfig.user_id == user_id).execution_options(populate_existing=True)
         return self.session.scalar(statement)
+
+    def update_automation_config(self, user_id: int, expected_version: int, values: dict) -> AutomationConfig | None:
+        result = self.session.execute(
+            update(AutomationConfig)
+            .where(AutomationConfig.user_id == user_id, AutomationConfig.version == expected_version)
+            .values(**values, version=AutomationConfig.version + 1)
+            .execution_options(synchronize_session=False)
+        )
+        if result.rowcount != 1:
+            return None
+        return self.get_automation_config_by_user_id(user_id)
 
     def list_enabled_automation_configs(self) -> list[AutomationConfig]:
         statement = (
@@ -64,7 +75,7 @@ class UserRepository:
         )
         return list(self.session.scalars(statement))
 
-    def upsert_automation_config(
+    def create_automation_config(
         self,
         user_id: int,
         strategy_name: str,
@@ -74,26 +85,15 @@ class UserRepository:
         max_open_positions: int,
         enabled: bool = True,
     ) -> AutomationConfig:
-        config = self.get_automation_config_by_user_id(user_id)
-        if config is None:
-            config = AutomationConfig(
-                user_id=user_id,
-                enabled=enabled,
-                strategy_name=strategy_name,
-                position_sizing_mode=position_sizing_mode,
-                buy_quantity=buy_quantity,
-                cash_allocation_pct=cash_allocation_pct,
-                max_open_positions=max_open_positions,
-            )
-            self.session.add(config)
-            self.session.flush()
-            return config
-
-        config.enabled = enabled
-        config.strategy_name = strategy_name
-        config.position_sizing_mode = position_sizing_mode
-        config.buy_quantity = buy_quantity
-        config.cash_allocation_pct = cash_allocation_pct
-        config.max_open_positions = max_open_positions
+        config = AutomationConfig(
+            user_id=user_id,
+            enabled=enabled,
+            strategy_name=strategy_name,
+            position_sizing_mode=position_sizing_mode,
+            buy_quantity=buy_quantity,
+            cash_allocation_pct=cash_allocation_pct,
+            max_open_positions=max_open_positions,
+        )
+        self.session.add(config)
         self.session.flush()
         return config

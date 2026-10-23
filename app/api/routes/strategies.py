@@ -9,7 +9,7 @@ from app.schemas.strategy import (
     StrategyRunRequest,
     StrategySignalRead,
 )
-from app.services.automation_service import AutomationService, AutomationServiceError
+from app.services.automation_service import AutomationService, AutomationServiceError, AutomationConfigConflict, AutomationConfigValidationError
 from app.services.strategy_service import StrategyService, StrategyServiceError
 from app.services.twstock_client import TwStockClient
 
@@ -76,6 +76,17 @@ def update_automation_config(
         config = service.update_config(user_id, payload)
         db.commit()
         return config
+    except AutomationConfigConflict as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail={
+            'code': 'config_version_conflict', 'message': str(exc),
+            'current': exc.current.model_dump(mode='json'),
+        }) from exc
+    except AutomationConfigValidationError as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=[{
+            'loc': ['body', exc.field], 'type': 'value_error', 'msg': str(exc),
+        }]) from exc
     except AutomationServiceError as exc:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc

@@ -6,11 +6,13 @@ type RequestOptions = RequestInit & {
 
 export class ApiError extends Error {
   status: number
+  detail: unknown
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, detail?: unknown) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.detail = detail
   }
 }
 
@@ -39,8 +41,12 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   })
 
   if (!response.ok) {
-    const payload = (await response.json().catch(() => null)) as { detail?: string } | null
-    throw new ApiError(payload?.detail ?? 'Request failed', response.status)
+    const payload = (await response.json().catch(() => null)) as { detail?: unknown } | null
+    const detail = payload?.detail
+    const message = typeof detail === 'string' ? detail
+      : detail && typeof detail === 'object' && 'message' in detail ? String(detail.message)
+      : response.status === 422 ? '請修正欄位後再儲存。' : '請求失敗，請稍後重試。'
+    throw new ApiError(message, response.status, detail)
   }
 
   if (response.status === 204) {

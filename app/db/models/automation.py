@@ -17,6 +17,7 @@ class AutomationConfig(Base):
     buy_quantity: Mapped[int] = mapped_column(Integer, default=1000)
     cash_allocation_pct: Mapped[float] = mapped_column(Float, default=10.0)
     max_open_positions: Mapped[int] = mapped_column(Integer, default=20)
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default='1')
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

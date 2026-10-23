@@ -108,13 +108,12 @@ def test_inactive_holding_is_still_in_default_history_sync(client, market_clock,
 
 
 def test_strategy_evaluation_failure_records_reason_for_held_stock(client, market_clock, quote_source):
+    from app.db.session import get_engine
+
     user_id = prepare_holdings(client, market_clock, quote_source, entry_candidate=False)
-    response = client.put(f'/api/v1/strategies/automation/{user_id}', json={
-        'enabled': True, 'strategy_name': 'unavailable_strategy',
-        'position_sizing_mode': 'fixed_shares', 'buy_quantity': 1000,
-        'cash_allocation_pct': 10, 'max_open_positions': 20,
-    })
-    assert response.status_code == 200
+    # Legacy config may refer to a removed strategy; new editors reject this.
+    with get_engine().begin() as connection:
+        connection.exec_driver_sql("UPDATE automation_configs SET strategy_name='unavailable_strategy'")
     result = client.post('/api/v1/jobs/run/automation')
     assert result.status_code == 200, result.text
     assessment = client.get(f'/api/v1/portfolio/positions?user_id={user_id}').json()[0]['last_assessment']

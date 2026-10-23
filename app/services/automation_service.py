@@ -20,6 +20,18 @@ class AutomationServiceError(Exception):
     pass
 
 
+class AutomationConfigConflict(AutomationServiceError):
+    def __init__(self, current: AutomationConfigRead):
+        super().__init__('Configuration changed. Review the current values before saving again.')
+        self.current = current
+
+
+class AutomationConfigValidationError(AutomationServiceError):
+    def __init__(self, field: str, message: str):
+        super().__init__(message)
+        self.field = field
+
+
 @dataclass
 class AutomationRunSummary:
     processed_users: int
@@ -42,7 +54,7 @@ class AutomationService:
         config = self.user_repository.get_automation_config_by_user_id(user_id)
         if config is None:
             settings = get_settings()
-            config = self.user_repository.upsert_automation_config(
+            config = self.user_repository.create_automation_config(
                 user_id=user_id,
                 strategy_name="connors_rsi2_long",
                 position_sizing_mode=POSITION_SIZING_FIXED_SHARES,
@@ -52,41 +64,20 @@ class AutomationService:
                 enabled=True,
             )
 
-        return AutomationConfigRead(
-            user_id=config.user_id,
-            enabled=config.enabled,
-            strategy_name=config.strategy_name,
-            position_sizing_mode=config.position_sizing_mode,
-            buy_quantity=config.buy_quantity,
-            cash_allocation_pct=config.cash_allocation_pct,
-            max_open_positions=config.max_open_positions,
-            updated_at=config.updated_at,
-        )
+        return AutomationConfigRead.model_validate(config)
 
     def update_config(self, user_id: int, payload: AutomationConfigUpdateRequest) -> AutomationConfigRead:
-        user = self.user_repository.get_user(user_id)
-        if user is None:
-            raise AutomationServiceError("User not found.")
-
-        config = self.user_repository.upsert_automation_config(
+        self.get_or_create_config(user_id)
+        if payload.strategy_name not in StrategyService(self.session).strategies:
+            raise AutomationConfigValidationError('strategy_name', 'Unknown strategy.')
+        config = self.user_repository.update_automation_config(
             user_id=user_id,
-            enabled=payload.enabled,
-            strategy_name=payload.strategy_name,
-            position_sizing_mode=payload.position_sizing_mode,
-            buy_quantity=payload.buy_quantity,
-            cash_allocation_pct=payload.cash_allocation_pct,
-            max_open_positions=payload.max_open_positions,
+            expected_version=payload.expected_version,
+            values=payload.model_dump(exclude={'expected_version'}),
         )
-        return AutomationConfigRead(
-            user_id=config.user_id,
-            enabled=config.enabled,
-            strategy_name=config.strategy_name,
-            position_sizing_mode=config.position_sizing_mode,
-            buy_quantity=config.buy_quantity,
-            cash_allocation_pct=config.cash_allocation_pct,
-            max_open_positions=config.max_open_positions,
-            updated_at=config.updated_at,
-        )
+        if config is None:
+            raise AutomationConfigConflict(self.get_or_create_config(user_id))
+        return AutomationConfigRead.model_validate(config)
 
     def resolve_daily_sync_codes(self) -> list[str]:
         market_data_service = MarketDataService(self.session, self.twstock_client)

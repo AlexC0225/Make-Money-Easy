@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 
 from app.config import get_settings
 from app.schemas.stock import DailyDataReadinessRead
@@ -66,6 +66,9 @@ class StrategyRunRequest(BaseModel):
 
 
 class AutomationConfigRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    version: int
+    lot_size: int = Field(default_factory=lambda: get_settings().default_lot_size)
     user_id: int
     enabled: bool
     strategy_name: str
@@ -77,21 +80,21 @@ class AutomationConfigRead(BaseModel):
 
 
 class AutomationConfigUpdateRequest(BaseModel):
+    expected_version: int = Field(gt=0, strict=True)
     enabled: bool = True
     strategy_name: str = Field(min_length=1)
     position_sizing_mode: Literal["fixed_shares", "cash_percent"] = POSITION_SIZING_FIXED_SHARES
-    buy_quantity: int = Field(default=1000, gt=0)
-    cash_allocation_pct: float = Field(default=10.0, gt=0, le=100)
-    max_open_positions: int = Field(default_factory=lambda: get_settings().max_open_positions, gt=0)
+    buy_quantity: int = Field(default=1000, gt=0, le=2147483647, strict=True, validate_default=True)
+    cash_allocation_pct: float = Field(default=10.0, gt=0, le=100, allow_inf_nan=False)
+    max_open_positions: int = Field(default_factory=lambda: get_settings().max_open_positions, gt=0, le=2147483647, strict=True)
 
-    @model_validator(mode="after")
-    def validate_sizing_mode(self):
+    @field_validator('buy_quantity')
+    @classmethod
+    def validate_buy_quantity(cls, value: int, info: ValidationInfo):
         lot_size = get_settings().default_lot_size
-        if self.position_sizing_mode == POSITION_SIZING_FIXED_SHARES and self.buy_quantity % lot_size != 0:
+        if info.data.get('position_sizing_mode') == POSITION_SIZING_FIXED_SHARES and value % lot_size != 0:
             raise ValueError(f"buy_quantity must be a multiple of {lot_size}.")
-        if self.position_sizing_mode == POSITION_SIZING_CASH_PERCENT and self.cash_allocation_pct <= 0:
-            raise ValueError("cash_allocation_pct must be greater than zero for cash_percent mode.")
-        return self
+        return value
 
 
 class BacktestResultRead(BaseModel):

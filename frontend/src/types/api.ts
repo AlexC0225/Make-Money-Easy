@@ -237,6 +237,8 @@ export type StrategyRunPayload = {
 }
 
 export type AutomationConfig = {
+  version: number
+  lot_size: number
   user_id: number
   enabled: boolean
   strategy_name: string
@@ -248,6 +250,7 @@ export type AutomationConfig = {
 }
 
 export type AutomationConfigUpdatePayload = {
+  expected_version: number
   enabled: boolean
   strategy_name: string
   position_sizing_mode: 'fixed_shares' | 'cash_percent'

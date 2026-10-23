@@ -25,6 +25,7 @@ REVISIONS = (
         ("rejection_code", "VARCHAR(64)"), ("rejection_reason", "VARCHAR(255)"),
     )),
     ("0008_position_assessment", "positions", (("last_assessment", "JSON"),)),
+    ("0009_automation_version", "automation_configs", (("version", "INTEGER NOT NULL DEFAULT 1"),)),
 )
 
 

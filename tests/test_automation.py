@@ -25,6 +25,7 @@ def test_automation_config_defaults_and_can_be_updated(client):
     update_response = client.put(
         f"/api/v1/strategies/automation/{user_id}",
         json={
+            "expected_version": get_payload['version'],
             "enabled": False,
             "strategy_name": "hybrid_tw_strategy",
             "position_sizing_mode": "cash_percent",

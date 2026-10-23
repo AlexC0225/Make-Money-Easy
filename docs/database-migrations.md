@@ -20,3 +20,5 @@ API 與排程啟動都透過 `create_db_and_tables` 執行有版本的增量升�
 `0007_order_rejection` 新增 nullable 的拒單代碼與說明。舊委託不改寫狀態、成交股數或均價，不補造歷史拒單；SQLite 升級案例透過委託 API 確認原成交保留。交易邊界見 [模擬委託原子性](atomic-paper-orders.md)。
 
 `0008_position_assessment` 為持倉新增 nullable 的最近自動化評估 JSON，舊持倉保留原數量與成本，評估維持 null。SQLite 升級已由持倉 API 驗證。語意見 [持倉監控](holding-monitoring.md)。
+
+`0009_automation_version` 為既有策略設定加入整數版本 1，保留其他值；後續儲存以版本條件更新。舊客戶端須先讀取 version 並以 expected_version 送出更新。SQLite 升級由 API 驗證，契約見 [策略設定](automation-settings.md)。
