@@ -314,3 +314,23 @@ def test_rerun_replaces_legacy_local_midnight_signal_in_latest_list(client, mark
     assert len(latest) == 1
     assert latest[0]['id'] == created.json()['id']
     assert latest[0]['actionable'] is True
+
+
+def test_premarket_retry_replaces_blocked_attempt_after_yesterday_is_confirmed(client, market_clock):
+    _, end = seed_rsi_entry_history()
+    market_clock['now'] = datetime.combine(end + timedelta(days=1), datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=7)
+    with get_session_factory()() as session:
+        session.query(DailyPrice).filter_by(trade_date=end).one().source_fetched_at = None
+        session.commit()
+    request = {'user_id': workspace_user(client), 'code': '2330', 'strategy_name': 'connors_rsi2_long'}
+    blocked = client.post('/api/v1/strategies/run', json=request)
+    assert blocked.json()['signal'] == 'BLOCKED'
+    with get_session_factory()() as session:
+        session.query(DailyPrice).filter_by(trade_date=end).one().source_fetched_at = market_clock['now'].astimezone(timezone.utc)
+        session.commit()
+    ready = client.post('/api/v1/strategies/run', json=request)
+    assert ready.json()['actionable'] is True
+    latest = client.get('/api/v1/strategies/signals?latest_only=true').json()
+    assert len(latest) == 1
+    assert latest[0]['id'] == ready.json()['id']
+    assert latest[0]['actionable'] is True
