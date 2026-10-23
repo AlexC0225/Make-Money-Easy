@@ -51,3 +51,35 @@ def test_member_switch_clears_cash_settings_and_watchlist_in_every_open_tab(clie
         expect(own.get_by_text('2317', exact=True)).to_have_count(0)
     finally:
         other_tab.close()
+
+
+def test_disabled_member_plan_is_reported_as_not_executed(client, browser_page):
+    from playwright.sync_api import expect
+
+    client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
+    config = client.get('/api/v1/strategies/automation/1').json()
+    assert client.put('/api/v1/strategies/automation/1', json=update_payload(config, enabled=False)).status_code == 200
+    page, url = browser_page
+    enter_workspace(client, page, url)
+    page.goto(f'{url}/dashboard')
+    page.get_by_role('button', name='手動執行計畫', exact=True).click()
+    expect(page.get_by_text('這次沒有執行策略計畫，請確認計畫已啟用。', exact=True)).to_be_visible()
+    expect(page.get_by_text('你的策略計畫已檢查完成', exact=False)).to_have_count(0)
+
+
+def test_failed_member_plan_displays_failure_summary(client, browser_page):
+    from playwright.sync_api import expect
+    from app.db.session import get_engine
+
+    client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
+    assert client.get('/api/v1/strategies/automation/1').status_code == 200
+    assert client.post('/api/v1/watchlist', json={'code': '2330'}).status_code == 201
+    # A previously saved strategy can disappear after an upgrade.
+    with get_engine().begin() as db:
+        db.exec_driver_sql("UPDATE automation_configs SET strategy_name='retired_strategy' WHERE user_id=1")
+    page, url = browser_page
+    enter_workspace(client, page, url)
+    page.goto(f'{url}/dashboard')
+    page.get_by_role('button', name='手動執行計畫', exact=True).click()
+    expect(page.get_by_text('策略計畫檢查含失敗項目，請查看執行明細。', exact=True)).to_be_visible()
+    expect(page.get_by_text('你的策略計畫已檢查完成', exact=False)).to_have_count(0)

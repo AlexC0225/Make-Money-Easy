@@ -227,10 +227,16 @@ export function DashboardPage() {
     )
   }
 
+  const manualExecutionFailed = Boolean(runAutomationNowMutation.data?.failed_users.length
+    || runAutomationNowMutation.data?.execution_details.some((detail) => detail.execution?.status === 'FAILED'))
   const manualExecutionSummary = runAutomationNowMutation.data
     ? runAutomationNowMutation.data.skipped
       ? `這次手動執行已略過：${runAutomationNowMutation.data.reason ?? '無可執行項目'}。`
-      : `你的策略計畫已檢查完成，共 ${runAutomationNowMutation.data.execution_details.length} 筆執行明細。`
+      : runAutomationNowMutation.data.processed_users === 0
+        ? '這次沒有執行策略計畫，請確認計畫已啟用。'
+        : manualExecutionFailed
+          ? '策略計畫檢查含失敗項目，請查看執行明細。'
+          : `你的策略計畫已檢查完成，共 ${runAutomationNowMutation.data.execution_details.length} 筆執行明細。`
     : null
 
   return (
@@ -357,7 +363,7 @@ export function DashboardPage() {
 
             {automationConfigQuery.error ? <p className="error-text">{automationConfigQuery.error.message}</p> : null}
             {runAutomationNowMutation.error ? <p className="error-text">{runAutomationNowMutation.error.message}</p> : null}
-            {manualExecutionSummary ? <p className="success-text">{manualExecutionSummary}</p> : null}
+            {manualExecutionSummary ? <p className={manualExecutionFailed ? 'error-text' : 'muted-text'}>{manualExecutionSummary}</p> : null}
           </div>
         </Panel>
       </div>
