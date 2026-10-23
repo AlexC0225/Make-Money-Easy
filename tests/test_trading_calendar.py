@@ -23,6 +23,9 @@ def test_is_trading_day_uses_twse_holiday_schedule(monkeypatch):
 
 
 def test_holiday_schedule_uses_roc_year_when_fetching(monkeypatch):
+    monkeypatch.setattr(TradingCalendarService, '_holiday_cache', {})
+    monkeypatch.setattr(TradingCalendarService, '_fetched_at', {})
+    monkeypatch.setattr(TradingCalendarService, '_failures', {})
     service = TradingCalendarService()
     captured_params = {}
 
@@ -39,7 +42,6 @@ def test_holiday_schedule_uses_roc_year_when_fetching(monkeypatch):
 
     monkeypatch.setattr("app.services.trading_calendar_service.requests.get", fake_get)
 
-    service._holiday_cache.pop(2025, None)
-    service._get_holiday_dates(2025)
+    assert service.is_trading_day(date(2025, 1, 2)) is True
 
     assert captured_params["queryYear"] == "114"
