@@ -74,6 +74,17 @@ def test_cached_snapshot_is_rechecked_against_current_clock_and_config(client, m
     assert cached['freshness_policy']['max_age_seconds'] == 5
 
 
+@pytest.mark.parametrize('price', ['NaN', 'Infinity', '-1', '0'])
+def test_invalid_source_price_is_unavailable_not_executable(client, quote_source, price):
+    quote_source['payload']['realtime']['latest_trade_price'] = price
+    response = client.get('/api/v1/stocks/2330/quote?force_refresh=true')
+    assert response.status_code == 200
+    assert response.json()['freshness_status'] == 'unavailable'
+    assert response.json()['latest_trade_price'] is None
+    assert response.json()['latest_trade_price_available'] is False
+    assert response.json()['executable'] is False
+
+
 @pytest.mark.parametrize('age,expected', [(0, 'fresh'), (120, 'fresh'), (121, 'stale'), (None, 'unknown_time'), (-1, 'future_time')])
 @pytest.mark.parametrize('use_cache', [False, True])
 def test_execution_checks_price_age_and_saves_its_policy(client, market_clock, quote_source, age, expected, use_cache):

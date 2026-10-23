@@ -121,7 +121,7 @@ class OrderService:
         statement = (
             select(Trade)
             .where(Trade.user_id == user_id)
-            .options(selectinload(Trade.stock))
+            .options(selectinload(Trade.stock), selectinload(Trade.order))
             .order_by(Trade.executed_at.desc(), Trade.id.desc())
         )
         return list(self.session.scalars(statement))

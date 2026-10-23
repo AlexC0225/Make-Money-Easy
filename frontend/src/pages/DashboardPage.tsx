@@ -102,7 +102,7 @@ export function DashboardPage() {
   }
 
   const requestQuoteActivation = (symbol: string, forceRefetch = false) => {
-    const now = performance.now()
+    const now = Date.now()
     const recentRequests = quoteRequestTimesRef.current.filter((timestamp) => now - timestamp < 5_000)
     quoteRequestTimesRef.current = recentRequests
 
@@ -366,7 +366,7 @@ export function DashboardPage() {
                   </strong>
                 </div>
                 <div className="quote-meta">
-                  <QuoteQuality key={`${activeSymbol}-${quoteQuery.dataUpdatedAt}`} quote={quoteQuery.data} />
+                  <QuoteQuality key={`${activeSymbol}-${quoteQuery.dataUpdatedAt}`} quote={quoteQuery.data} receivedAt={quoteQuery.dataUpdatedAt} />
                   <p>{describeQuoteSource(quoteQuery.data.latest_trade_price_source)}</p>
                   <p>開盤 {quoteQuery.data.open_price ?? '--'}</p>
                   <p>最高 {quoteQuery.data.high_price ?? '--'}</p>

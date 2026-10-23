@@ -42,3 +42,12 @@ def test_price_becomes_visibly_stale_even_when_auto_refresh_is_paused(client, br
     page.get_by_role('button', name='重新整理報價', exact=True).click()
     expect(page.get_by_text('價格在成交時效門檻內；實際成交仍需通過資金與持倉檢查。', exact=True)).to_be_visible()
     expect(page.get_by_text('價格已過期，不能用於成交。', exact=True)).to_be_visible(timeout=6000)
+    def offline(_):
+        raise RuntimeError('provider offline')
+    monkeypatch.setattr('app.services.twstock_client.twstock.realtime.get', offline)
+    page.get_by_role('link', name='回測實驗室', exact=True).click()
+    page.get_by_role('link', name='工作臺', exact=True).click()
+    with page.expect_response(lambda response: '/stocks/2330/quote' in response.url):
+        page.get_by_role('button', name='重新整理報價', exact=True).click()
+    expect(page.locator('.quote-card .info-card strong')).to_be_visible()
+    assert page.locator('.quote-card .info-card strong').inner_text() == '價格已過期，不能用於成交。'

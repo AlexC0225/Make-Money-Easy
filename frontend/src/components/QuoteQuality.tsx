@@ -5,13 +5,14 @@ function marketTime(value: string | null) {
   return value ? `${new Date(value).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false })}（台灣時間）` : '未知'
 }
 
-export function QuoteQuality({ quote }: { quote: Quote }) {
-  const [elapsed, setElapsed] = useState(0)
+export function QuoteQuality({ quote, receivedAt }: { quote: Quote; receivedAt: number }) {
+  const [elapsed, setElapsed] = useState(() => Math.max(0, (Date.now() - receivedAt) / 1000))
   useEffect(() => {
+    const cachedSeconds = Math.max(0, (Date.now() - receivedAt) / 1000)
     const started = performance.now()
-    const timer = window.setInterval(() => setElapsed((performance.now() - started) / 1000), 1000)
+    const timer = window.setInterval(() => setElapsed(cachedSeconds + (performance.now() - started) / 1000), 1000)
     return () => window.clearInterval(timer)
-  }, [])
+  }, [receivedAt])
   const age = quote.price_age_seconds === null ? null : quote.price_age_seconds + elapsed
   const stale = quote.freshness_status === 'stale' || (quote.freshness_status === 'fresh' && age !== null && age > quote.freshness_policy.max_age_seconds)
   const reason = stale ? '價格已過期，不能用於成交。' : quote.freshness_reason

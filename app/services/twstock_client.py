@@ -316,7 +316,8 @@ class TwStockClient:
             value = value.replace(",", "").strip()
             if value in ("", "-", "--"):
                 return None
-        return float(value) * multiplier
+        number = float(value) * multiplier
+        return number if isfinite(number) else None
 
     @staticmethod
     def _to_int(value: object, multiplier: float = 1.0) -> int | None:
