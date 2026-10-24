@@ -11,7 +11,9 @@ function jobTime(value: string) {
   return `${new Date(value).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false })}（台灣時間）`
 }
 
-export function BacktestJobDetails({ job }: { job: BacktestJob }) {
+export function BacktestJobDetails({ job, retry, retryNew, pending, error }: {
+  job: BacktestJob; retry: () => void; retryNew: () => void; pending: boolean; error?: string
+}) {
   return <section className="info-card" aria-label="回測任務詳情">
     <h3>回測任務</h3>
     <p>任務識別：{job.id}</p>
@@ -21,6 +23,12 @@ export function BacktestJobDetails({ job }: { job: BacktestJob }) {
     <p>提交時間：{jobTime(job.created_at)}</p>
     {job.status === 'queued' || job.status === 'running' ? <p>可以離開此頁，稍後由任務清單或此網址查看結果。</p> : null}
     {job.error_message ? <p role="alert">{job.error_message}（{job.error_code}）</p> : null}
+    {job.source_job_id ? <p>此次重試保留原條件與行情。<Link to={`/backtests?job=${job.source_job_id}`}>原失敗任務</Link></p> : null}
+    {job.status === 'failed' ? <button type="button" className="secondary-button" disabled={pending} onClick={retry}>
+      {pending ? '提交重試中…' : '重試此任務'}
+    </button> : null}
+    {job.status === 'failed' ? <button type="button" className="ghost-button" disabled={pending} onClick={retryNew}>建立另一次重試</button> : null}
+    {error ? <p role="alert">{error}</p> : null}
     {job.result_id !== null ? <Link to={`/backtests/${job.result_id}`}>查看結果</Link> : null}
   </section>
 }

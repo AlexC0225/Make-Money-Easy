@@ -46,6 +46,10 @@ REVISIONS = (
         ("experiment_json", "JSON"), ("source_result_id", "INTEGER REFERENCES backtest_results(id)"),
     )),
     ("0017_backtest_jobs", "backtest_jobs", ()),
+    ("0018_backtest_job_idempotency", "backtest_jobs", (
+        ("submission_key", "VARCHAR(128)"), ("request_fingerprint", "VARCHAR(64)"),
+        ("source_job_id", "VARCHAR(36) REFERENCES backtest_jobs(id)"),
+    )),
 )
 
 
@@ -104,4 +108,6 @@ def upgrade_schema(engine, metadata) -> None:
                 connection.exec_driver_sql('CREATE INDEX IF NOT EXISTS ix_backtest_results_owner_id ON backtest_results (owner_id)')
             if revision == '0015_signal_context':
                 connection.exec_driver_sql('CREATE INDEX IF NOT EXISTS ix_strategy_runs_owner_id ON strategy_runs (owner_id)')
+            if revision == '0018_backtest_job_idempotency':
+                connection.exec_driver_sql('CREATE UNIQUE INDEX IF NOT EXISTS uq_backtest_jobs_owner_submission ON backtest_jobs (owner_id, submission_key)')
             connection.execute(revision_table.insert().values(revision=revision))

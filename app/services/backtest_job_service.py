@@ -1,15 +1,23 @@
 from uuid import uuid4
 from datetime import timezone
+from dataclasses import asdict
+from copy import deepcopy
 
 from sqlalchemy import and_, func, or_, select
+from sqlalchemy.exc import IntegrityError
 
 from app.db.models.backtest_job import BacktestJob
 from app.services.backtest_service import BacktestService, BacktestServiceError
+from app.services.backtest_experiment import content_version, json_value
+
+
+class BacktestSubmissionConflict(BacktestServiceError):
+    pass
 
 
 def serialize_job(row: BacktestJob) -> dict:
     data = {key: getattr(row, key) for key in (
-        'id', 'status', 'result_id', 'error_code', 'error_message')}
+        'id', 'status', 'result_id', 'error_code', 'error_message', 'submission_key', 'source_job_id')}
     for key in ('created_at', 'started_at', 'finished_at'):
         value = getattr(row, key)
         data[key] = (value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value).astimezone(timezone.utc) if value else None
@@ -20,13 +28,50 @@ class BacktestJobService:
     def __init__(self, session):
         self.session = session
 
-    def submit(self, spec):
+    def _existing_submission(self, owner_id, submission_key, fingerprint):
+        row = self.session.scalar(select(BacktestJob).where(
+            BacktestJob.owner_id == owner_id, BacktestJob.submission_key == submission_key))
+        if row is not None and row.request_fingerprint != fingerprint:
+            raise BacktestSubmissionConflict('此提交識別已用於不同條件，請以新識別建立另一個實驗。')
+        return row
+
+    def submit(self, spec, submission_key=None):
+        submission_key = submission_key or str(uuid4())
+        fingerprint = content_version({key: json_value(value) for key, value in asdict(spec).items()})
+        existing = self._existing_submission(spec.user_id, submission_key, fingerprint)
+        if existing is not None:
+            return serialize_job(existing)
         snapshot = BacktestService(self.session).prepare_experiment(spec)
+        return self._enqueue(spec.user_id, submission_key, fingerprint, snapshot)
+
+    def retry(self, job_id, owner_id, submission_key=None):
+        source = self.session.scalar(select(BacktestJob).where(
+            BacktestJob.id == job_id, BacktestJob.owner_id == owner_id))
+        if source is None:
+            raise BacktestServiceError('找不到可存取的回測任務。')
+        submission_key = submission_key or str(uuid4())
+        fingerprint = content_version({'retry_of': job_id})
+        existing = self._existing_submission(owner_id, submission_key, fingerprint)
+        if existing is not None:
+            return serialize_job(existing)
+        if source.status != 'failed':
+            raise BacktestSubmissionConflict('只有失敗任務可重試；建立另一個研究請使用新的回測提交。')
+        return self._enqueue(owner_id, submission_key, fingerprint, deepcopy(source.experiment_json), source_job_id=job_id)
+
+    def _enqueue(self, owner_id, submission_key, fingerprint, snapshot, source_job_id=None):
         # Release the market read transaction before persisting the immutable inputs.
         self.session.rollback()
-        row = BacktestJob(id=str(uuid4()), owner_id=spec.user_id, status='queued', experiment_json=snapshot)
+        row = BacktestJob(id=str(uuid4()), owner_id=owner_id, status='queued', experiment_json=snapshot,
+                          submission_key=submission_key, request_fingerprint=fingerprint, source_job_id=source_job_id)
         self.session.add(row)
-        self.session.flush()
+        try:
+            self.session.flush()
+        except IntegrityError:
+            self.session.rollback()
+            existing = self._existing_submission(owner_id, submission_key, fingerprint)
+            if existing is None:
+                raise
+            return serialize_job(existing)
         return serialize_job(row)
 
     def get(self, job_id, owner_id):

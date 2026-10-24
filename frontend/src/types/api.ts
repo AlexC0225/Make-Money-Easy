@@ -332,6 +332,8 @@ export type BacktestPerformance = {
 
 export type BacktestJob = {
   id: string
+  source_job_id: string | null
+  submission_key: string | null
   status: 'queued' | 'running' | 'succeeded' | 'failed'
   request: { strategy_name: string; codes: string[]; start_date: string; end_date: string }
   result_id: number | null

@@ -36,3 +36,5 @@ API 與排程啟動都透過 `create_db_and_tables` 執行有版本的增量升�
 `0016_backtest_experiments` 新增 nullable 的完整實驗 JSON 與來源結果外鍵。既有結果維持 null，不以現行條件回填。SQLite／PostgreSQL 舊結構重複升級已透過 API 驗證原結果不變、無快照不能重跑；語意與限制見 [回測實驗](backtest-experiments.md)。
 
 `0017_backtest_jobs` 建立回測任務表，保存擁有者、完整實驗快照、排隊／執行／成功／失敗狀態、時間與結果外鍵。既有回測不補造任務。單次執行與中斷處理見 [回測背景任務](backtest-jobs.md)。
+
+`0018_backtest_job_idempotency` 新增 nullable 提交識別、條件指紋及來源任務外鍵，並建立 `(owner_id, submission_key)` 唯一索引。舊任務維持 null，不臆測提交意圖，原快照與狀態保留；SQLite／PostgreSQL 舊表與重複升級經任務 API、實際 worker 驗證可繼續執行。

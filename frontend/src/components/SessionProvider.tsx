@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { api } from '../api'
 import { isApiError } from '../api/client'
 import { SessionContext } from '../lib/session'
+import { clearBacktestSubmissions } from '../lib/backtestSubmission'
 import { clearActiveSyncRun, clearActiveUserId, setActiveUserId } from '../lib/storage'
 import type { LoginPayload, UserProfile } from '../types/api'
 
@@ -23,6 +24,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     generation.current += 1
     clearActiveUserId()
     clearActiveSyncRun()
+    clearBacktestSubmissions()
     queryClient.clear()
     setState({ user: null, status: 'ready' })
   }, [queryClient])

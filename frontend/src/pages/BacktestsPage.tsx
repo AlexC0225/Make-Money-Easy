@@ -12,6 +12,7 @@ import { BacktestEquityChart } from '../components/BacktestEquityChart'
 import { BacktestPriceChart } from '../components/BacktestPriceChart'
 import { ExecutionPolicyDetails } from '../components/ExecutionPolicyDetails'
 import { executionTimingLabel } from '../lib/backtest'
+import { startNewBacktestSubmission, submitWithIdentity } from '../lib/backtestSubmission'
 import { Panel } from '../components/Panel'
 import { QueryStatus } from '../components/QueryStatus'
 import { clsx, formatCurrency, formatPercent } from '../lib/format'
@@ -108,17 +109,27 @@ export function BacktestsPage() {
     ? preflightMutation.error.detail : preflightMutation.error?.message
 
   const runBacktestMutation = useMutation({
-    mutationFn: (payload: BacktestRunPayload) =>
-      api.submitBacktestJob({
-        ...payload,
-        user_id: activeUserId ?? undefined,
-      }),
+    mutationFn: (payload: BacktestRunPayload) => {
+      const request = { ...payload, user_id: activeUserId ?? undefined }
+      return submitWithIdentity(activeUserId, 'submit:' + JSON.stringify(request), (key) => api.submitBacktestJob(request, key))
+    },
     onSuccess: async (job) => {
       setBacktestStrategy(job.request.strategy_name)
       navigate(`/backtests?job=${job.id}`)
       await queryClient.invalidateQueries({ queryKey: ['backtest-jobs', activeUserId] })
     },
   })
+
+  const retryJobMutation = useMutation({
+    mutationFn: (jobId: string) => submitWithIdentity(activeUserId, 'retry:' + jobId, (key) => api.retryBacktestJob(jobId, key)),
+    onSuccess: async (job, sourceId) => {
+      if (selectedJobId === sourceId) navigate(`/backtests?job=${job.id}`)
+      await queryClient.invalidateQueries({ queryKey: ['backtest-jobs', activeUserId] })
+    },
+  })
+  const retryJobError = retryJobMutation.variables !== selectedJobId ? undefined
+    : isApiError(retryJobMutation.error) && typeof retryJobMutation.error.detail === 'string'
+      ? retryJobMutation.error.detail : retryJobMutation.error?.message
 
   const backtestsQuery = useQuery({
     queryKey: ['backtests', activeUserId, beforeId, selectedJobQuery.data?.result_id],
@@ -339,6 +350,12 @@ export function BacktestsPage() {
               >
                 {runBacktestMutation.isPending ? '提交中…' : '開始回測'}
               </button>
+              {runBacktestMutation.data ? <button className="secondary-button" type="button"
+                disabled={runBacktestMutation.isPending || preflightMutation.isPending || !preflightReport?.can_run}
+                onClick={() => {
+                  startNewBacktestSubmission(activeUserId, 'submit:' + JSON.stringify(preflightPayload))
+                  runBacktestMutation.mutate({ ...form, strategy_name: selectedStrategyName })
+                }}>另建相同條件回測</button> : null}
             </div>
 
             {defaultTargetsQuery.error ? <p className="error-text">{defaultTargetsQuery.error.message}</p> : null}
@@ -352,7 +369,13 @@ export function BacktestsPage() {
 
         <Panel title="回測摘要" subtitle="Backtest Snapshot">
           {selectedJobId ? <QueryStatus query={selectedJobQuery} label="回測任務詳情" /> : null}
-          {selectedJobQuery.data ? <BacktestJobDetails job={selectedJobQuery.data} /> : null}
+          {selectedJobQuery.data ? <BacktestJobDetails job={selectedJobQuery.data}
+            retry={() => retryJobMutation.mutate(selectedJobQuery.data.id)}
+            retryNew={() => {
+              startNewBacktestSubmission(activeUserId, 'retry:' + selectedJobQuery.data.id)
+              retryJobMutation.mutate(selectedJobQuery.data.id)
+            }}
+            pending={retryJobMutation.isPending} error={retryJobError} /> : null}
           {selectedBacktestId !== null ? <QueryStatus query={selectedResultQuery} label="回測詳情" /> : null}
           {resultId && selectedBacktestId === null ? <p role="alert">回測識別格式不正確。</p> : null}
           {highlightedResult ? (

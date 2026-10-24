@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, ForeignKey, String, func
+from sqlalchemy import JSON, DateTime, ForeignKey, Index, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -8,9 +8,13 @@ from app.db.base import Base
 
 class BacktestJob(Base):
     __tablename__ = 'backtest_jobs'
+    __table_args__ = (Index('uq_backtest_jobs_owner_submission', 'owner_id', 'submission_key', unique=True),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     owner_id: Mapped[int] = mapped_column(ForeignKey('users.id'), index=True)
+    submission_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    request_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    source_job_id: Mapped[str | None] = mapped_column(ForeignKey('backtest_jobs.id'), nullable=True)
     status: Mapped[str] = mapped_column(String(16), index=True)
     experiment_json: Mapped[dict] = mapped_column(JSON, deferred=True)
     result_id: Mapped[int | None] = mapped_column(ForeignKey('backtest_results.id'), nullable=True)
