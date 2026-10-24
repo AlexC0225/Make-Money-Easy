@@ -12,7 +12,7 @@ import { BacktestEquityChart } from '../components/BacktestEquityChart'
 import { BacktestPriceChart } from '../components/BacktestPriceChart'
 import { ExecutionPolicyDetails } from '../components/ExecutionPolicyDetails'
 import { executionTimingLabel } from '../lib/backtest'
-import { startNewBacktestSubmission, submitWithIdentity } from '../lib/backtestSubmission'
+import { backtestSubmissionIntent, startNewBacktestSubmission, submitWithIdentity } from '../lib/backtestSubmission'
 import { Panel } from '../components/Panel'
 import { QueryStatus } from '../components/QueryStatus'
 import { clsx, formatCurrency, formatPercent } from '../lib/format'
@@ -111,7 +111,7 @@ export function BacktestsPage() {
   const runBacktestMutation = useMutation({
     mutationFn: (payload: BacktestRunPayload) => {
       const request = { ...payload, user_id: activeUserId ?? undefined }
-      return submitWithIdentity(activeUserId, 'submit:' + JSON.stringify(request), (key) => api.submitBacktestJob(request, key))
+      return submitWithIdentity(activeUserId, backtestSubmissionIntent(request), (key) => api.submitBacktestJob(request, key))
     },
     onSuccess: async (job) => {
       setBacktestStrategy(job.request.strategy_name)
@@ -353,7 +353,7 @@ export function BacktestsPage() {
               {runBacktestMutation.data ? <button className="secondary-button" type="button"
                 disabled={runBacktestMutation.isPending || preflightMutation.isPending || !preflightReport?.can_run}
                 onClick={() => {
-                  startNewBacktestSubmission(activeUserId, 'submit:' + JSON.stringify(preflightPayload))
+                  startNewBacktestSubmission(activeUserId, backtestSubmissionIntent(preflightPayload))
                   runBacktestMutation.mutate({ ...form, strategy_name: selectedStrategyName })
                 }}>另建相同條件回測</button> : null}
             </div>

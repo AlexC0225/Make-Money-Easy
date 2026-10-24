@@ -34,6 +34,8 @@ def test_lost_submission_response_can_be_retried_after_reload_without_duplicate_
 
     page.route('**/api/v1/backtest-jobs', lose_first_response)
     try:
+        page.get_by_label('以投組模式回測').check()
+        page.get_by_label('以投組模式回測').uncheck()
         fill_request(page)
         page.get_by_role('button', name='開始回測', exact=True).click()
         expect(page.get_by_text('連線失敗，請檢查網路後重試。', exact=True)).to_be_visible()

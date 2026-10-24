@@ -1,4 +1,22 @@
+import type { BacktestRunPayload } from '../types/api'
+
 const PREFIX = 'mme-backtest-submissions:'
+
+export function backtestSubmissionIntent(request: BacktestRunPayload): string {
+  return 'submit:' + JSON.stringify({
+    code: request.code,
+    strategy_name: request.strategy_name,
+    start_date: request.start_date,
+    end_date: request.end_date,
+    initial_cash: request.initial_cash,
+    position_sizing_mode: request.position_sizing_mode,
+    lot_size: request.lot_size,
+    cash_allocation_pct: request.cash_allocation_pct,
+    max_open_positions: request.max_open_positions,
+    portfolio_mode: request.portfolio_mode ?? false,
+    user_id: request.user_id,
+  })
+}
 
 function readSubmissions(ownerId: number): Record<string, string> {
   const raw = window.sessionStorage.getItem(PREFIX + ownerId)
