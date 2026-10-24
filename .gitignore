@@ -9,6 +9,7 @@ __pycache__/
 .coverage
 .coverage.*
 htmlcov/
+.scratch/verification/
 
 # Virtual environments
 .venv/
