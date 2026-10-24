@@ -340,7 +340,7 @@ export function SetupPage() {
     activeSyncRun?.job_name === 'sync-stocks'
       ? '更新股票池與後續同步目標，完成後新的預設同步池會立即生效。'
       : `同步 ${rangeStart} 到 ${rangeEnd} 的歷史資料。這次預計處理 ${syncTargetCount} 檔標的。`
-  const syncProgressCaption = syncProgress?.current_code
+  const syncProgressCaption = syncProgress?.status === 'running' && syncProgress.current_code
     ? `目前正在同步 ${syncProgress.current_code}，已完成 ${syncProgressSummaryText}。`
     : syncProgress && syncProgress.status !== 'running'
       ? `${jobStatusLabel(syncProgress.status)}。逐檔結果與錯誤原因保存在同步任務歷史。`

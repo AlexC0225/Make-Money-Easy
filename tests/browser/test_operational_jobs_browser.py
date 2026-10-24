@@ -3,7 +3,41 @@ from tests.browser.test_backtest_funds_browser import enter_workspace
 from tests.test_automation_job_results import prepare_mixed_execution
 from tests.test_daily_data_readiness import market_clock
 from tests.test_quote_freshness import quote_source
-from tests.test_durable_job_progress import MixedHistoryClient
+from tests.test_durable_job_progress import InvalidStockSource, MixedHistoryClient
+from tests.test_stocks import FakeTwStockClient
+
+
+def test_failed_sync_does_not_claim_to_be_running_after_reload(client, browser_page):
+    from playwright.sync_api import expect
+
+    client.app.dependency_overrides[get_twstock_client] = InvalidStockSource
+    page, url = browser_page
+    enter_workspace(client, page, url)
+    page.goto(f'{url}/setup')
+    page.get_by_role('button', name='更新股票池', exact=True).click()
+    expect(page.get_by_text('更新股票池失敗', exact=True)).to_be_visible()
+    expect(page.locator('.global-sync-banner')).not_to_contain_text('目前正在同步')
+    page.reload()
+    expect(page.get_by_text('更新股票池失敗', exact=True)).to_be_visible()
+    expect(page.locator('.global-sync-banner')).not_to_contain_text('目前正在同步')
+    expect(page.get_by_text('失敗。逐檔結果與錯誤原因保存在同步任務歷史。', exact=True)).to_be_visible()
+
+
+def test_skipped_sync_history_explains_the_reason_in_chinese_after_reload(client, browser_page):
+    from playwright.sync_api import expect
+
+    client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
+    request = {'codes': ['2330'], 'start_date': '2026-03-24', 'end_date': '2026-03-26'}
+    assert client.post('/api/v1/jobs/sync/history-range', json=request).status_code == 200
+    repeated = client.post('/api/v1/jobs/sync/history-range', json=request)
+    assert repeated.status_code == 200, repeated.text
+    page, url = browser_page
+    enter_workspace(client, page, url)
+    page.goto(f"{url}/setup?sync_run={repeated.json()['run_id']}")
+    detail = page.get_by_role('region', name='同步任務詳情', exact=True)
+    expect(detail.get_by_text('指定期間的歷史資料已備妥，略過重複同步。', exact=True)).to_be_visible()
+    page.reload()
+    expect(detail.get_by_text('指定期間的歷史資料已備妥，略過重複同步。', exact=True)).to_be_visible()
 
 
 def test_sync_partial_result_survives_navigation_and_can_be_found_after_clearing_banner(client, browser_page):

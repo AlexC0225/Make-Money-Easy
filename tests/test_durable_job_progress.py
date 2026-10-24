@@ -15,6 +15,13 @@ class MixedHistoryClient(FakeTwStockClient):
         return super().get_history_range(code, start_date, end_date)
 
 
+class InvalidStockSource(FakeTwStockClient):
+    def list_stock_universe(self):
+        rows = super().list_stock_universe()
+        rows[1]['name'] = None
+        return rows
+
+
 def test_sync_reports_partial_completion_and_retains_per_stock_failure(client):
     client.app.dependency_overrides[get_twstock_client] = MixedHistoryClient
     response = client.post('/api/v1/jobs/sync/history-range', json={
@@ -126,6 +133,17 @@ def test_single_stock_sync_and_skipped_schedule_are_retained(client, monkeypatch
     assert progress.json()['finished_at'] is not None
 
 
+def test_failed_stock_universe_no_longer_reports_a_stock_as_running(client):
+    client.app.dependency_overrides[get_twstock_client] = InvalidStockSource
+    response = client.post('/api/v1/jobs/sync/stocks?run_id=failed-universe')
+    assert response.status_code == 500
+    result = client.get('/api/v1/jobs/sync/progress/failed-universe').json()
+    assert result['status'] == 'failed'
+    assert result['synced_codes'] == 1
+    assert result['failed_codes'] == ['2317']
+    assert result['current_code'] is None
+
+
 def test_sync_process_interruption_preserves_completed_stocks_and_ends_on_restart(client):
     import json
     import os
@@ -190,7 +208,7 @@ with TestClient(create_app(), headers={'X-MME-Request': '1'}) as client:
     assert restarted.returncode == 0, restarted.stderr
     progress = json.loads(restarted.stdout)
     assert progress['status'] == 'failed'
-    assert progress['error_message'] == 'Sync process interrupted; completed stock results are retained. Start a new sync to continue.'
+    assert progress['error_message'] == '同步程序已中斷，已完成的個股結果已保留。請建立新的同步任務以繼續。'
     assert progress['synced_codes'] == 1
     assert progress['completed_codes'] == 1
     assert progress['results'][0]['code'] == '2330'

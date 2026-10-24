@@ -46,7 +46,7 @@ class SyncProgressService:
                 state.status = 'failed'
                 state.finished_at = datetime.now(timezone.utc)
                 state.current_code = None
-                state.error_message = 'Sync process interrupted; completed stock results are retained. Start a new sync to continue.'
+                state.error_message = '同步程序已中斷，已完成的個股結果已保留。請建立新的同步任務以繼續。'
                 row.status, row.progress = state.status, self._serialize(state)
             return len(rows)
 
@@ -128,7 +128,7 @@ class SyncProgressService:
             state.completed_codes += 1
             if code and code not in state.skipped_codes:
                 state.skipped_codes.append(code)
-            state.results.append({'code': code, 'status': 'skipped', 'synced_rows': 0, 'reason': 'Requested history already available.'})
+            state.results.append({'code': code, 'status': 'skipped', 'synced_rows': 0, 'reason': '指定期間的歷史資料已備妥，略過重複同步。'})
             return state
 
     def mark_code_failure(self, run_id: str, code: str | None, error_message: str | None = None) -> SyncProgressState | None:
@@ -160,6 +160,7 @@ class SyncProgressService:
             state.status = "failed"
             state.error_message = error_message
             state.finished_at = datetime.now(timezone.utc)
+            state.current_code = None
             return state
 
     def skip_run(self, run_id: str, reason: str) -> SyncProgressState | None:

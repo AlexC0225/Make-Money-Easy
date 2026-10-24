@@ -141,10 +141,12 @@ function AppShell() {
     syncProgress && syncProgress.total_codes > 0
       ? `已完成 ${syncProgress.completed_codes} / ${syncProgress.total_codes}，已處理 ${syncProgress.synced_codes}，跳過 ${syncProgress.skipped_codes.length}，失敗 ${syncProgress.failed_codes.length}，資料待補 ${syncProgress.pending_codes.length}`
       : '正在向後端建立同步狀態，切換頁面不會中斷更新。'
-  const syncCaption = syncCurrentCode
+  const syncCaption = syncStatus === 'running' && syncCurrentCode
     ? `目前正在同步 ${syncCurrentCode}。`
     : syncStatus === 'completed'
       ? `總耗時 ${formatElapsedTime(activeSyncRun?.started_at ?? new Date().toISOString(), syncFinishedAt)}。`
+      : syncStatus === 'skipped'
+        ? '此次同步已略過，原因保存在同步任務歷史。'
       : (syncStatus === 'failed' || syncStatus === 'partial')
         ? syncErrorMessage ?? '同步未完成，請到工作區設定頁確認錯誤訊息。'
         : '同步由後端持續執行中，離開設定頁後仍可稍後回來查看進度。'

@@ -134,38 +134,10 @@ class MarketDataService:
     ) -> tuple[SyncTargetSelection, int, int, list[str], list[str]]:
         with self._track_sync('sync-history', progress_run_id) as progress_run_id:
             selection = self.resolve_sync_targets(codes=codes, user_id=user_id)
-            self.sync_progress_service.set_total(progress_run_id, len(selection.codes))
-            synced_codes = 0
-            synced_rows = 0
-            skipped_codes: list[str] = []
-            failed_codes: list[str] = []
-
-            for code in selection.codes:
-                try:
-                    if progress_run_id:
-                        self.sync_progress_service.set_current_code(progress_run_id, code)
-                    sync_result = self.sync_history(code=code, year=year, month=month)
-                    self.session.commit()
-                    if sync_result.status == "skipped":
-                        skipped_codes.append(code)
-                        if progress_run_id:
-                            self.sync_progress_service.mark_code_skipped(progress_run_id, code)
-                        continue
-
-                    synced_rows += sync_result.synced_rows
-                    synced_codes += 1
-                    if progress_run_id:
-                        self.sync_progress_service.mark_code_success(
-                            progress_run_id, code, sync_result.synced_rows,
-                            pending_reason=self.history_readiness[code].reason if not self.history_readiness[code].ready else None,
-                        )
-                except Exception as exc:
-                    self.session.rollback()
-                    failed_codes.append(code)
-                    if progress_run_id:
-                        self.sync_progress_service.mark_code_failure(progress_run_id, code, str(exc))
-
-            return selection, synced_codes, synced_rows, skipped_codes, failed_codes
+            return self._sync_history_selection(
+                selection, progress_run_id,
+                lambda code: self.sync_history(code=code, year=year, month=month),
+            )
 
     def sync_history_range(self, code: str, start_date: date, end_date: date) -> HistorySyncResult:
         return self._sync_history_window(
@@ -189,38 +161,45 @@ class MarketDataService:
     ) -> tuple[SyncTargetSelection, int, int, list[str], list[str]]:
         with self._track_sync('sync-history-range', progress_run_id) as progress_run_id:
             selection = self.resolve_sync_targets(codes=codes, user_id=user_id)
-            self.sync_progress_service.set_total(progress_run_id, len(selection.codes))
-            synced_codes = 0
-            synced_rows = 0
-            skipped_codes: list[str] = []
-            failed_codes: list[str] = []
+            return self._sync_history_selection(
+                selection, progress_run_id,
+                lambda code: self.sync_history_range(code=code, start_date=start_date, end_date=end_date),
+            )
 
-            for code in selection.codes:
-                try:
-                    if progress_run_id:
-                        self.sync_progress_service.set_current_code(progress_run_id, code)
-                    sync_result = self.sync_history_range(code=code, start_date=start_date, end_date=end_date)
-                    self.session.commit()
-                    if sync_result.status == "skipped":
-                        skipped_codes.append(code)
-                        if progress_run_id:
-                            self.sync_progress_service.mark_code_skipped(progress_run_id, code)
-                        continue
+    def _sync_history_selection(
+        self,
+        selection: SyncTargetSelection,
+        progress_run_id: str,
+        sync_one: Callable[[str], HistorySyncResult],
+    ) -> tuple[SyncTargetSelection, int, int, list[str], list[str]]:
+        self.sync_progress_service.set_total(progress_run_id, len(selection.codes))
+        synced_codes = 0
+        synced_rows = 0
+        skipped_codes: list[str] = []
+        failed_codes: list[str] = []
 
-                    synced_rows += sync_result.synced_rows
-                    synced_codes += 1
-                    if progress_run_id:
-                        self.sync_progress_service.mark_code_success(
-                            progress_run_id, code, sync_result.synced_rows,
-                            pending_reason=self.history_readiness[code].reason if not self.history_readiness[code].ready else None,
-                        )
-                except Exception as exc:
-                    self.session.rollback()
-                    failed_codes.append(code)
-                    if progress_run_id:
-                        self.sync_progress_service.mark_code_failure(progress_run_id, code, str(exc))
+        for code in selection.codes:
+            try:
+                self.sync_progress_service.set_current_code(progress_run_id, code)
+                sync_result = sync_one(code)
+                self.session.commit()
+                if sync_result.status == "skipped":
+                    skipped_codes.append(code)
+                    self.sync_progress_service.mark_code_skipped(progress_run_id, code)
+                    continue
 
-            return selection, synced_codes, synced_rows, skipped_codes, failed_codes
+                synced_rows += sync_result.synced_rows
+                synced_codes += 1
+                self.sync_progress_service.mark_code_success(
+                    progress_run_id, code, sync_result.synced_rows,
+                    pending_reason=self.history_readiness[code].reason if not self.history_readiness[code].ready else None,
+                )
+            except Exception as exc:
+                self.session.rollback()
+                failed_codes.append(code)
+                self.sync_progress_service.mark_code_failure(progress_run_id, code, str(exc))
+
+        return selection, synced_codes, synced_rows, skipped_codes, failed_codes
 
     def resolve_sync_targets(
         self,

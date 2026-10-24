@@ -39,7 +39,7 @@ export function SyncJobHistory() {
         <h3>{jobStatusLabel(detail.data.status)}</h3>
         <p>任務識別：{detail.data.run_id}</p>
         <p>已處理 {detail.data.synced_codes} · 跳過 {detail.data.skipped_codes.length} · 失敗 {detail.data.failed_codes.length} · 資料待補 {detail.data.pending_codes.length}</p>
-        {detail.data.error_message && !detail.data.results.some((row) => row.reason === detail.data?.error_message) ? <p role="alert">{detail.data.error_message}</p> : null}
+        {detail.data.error_message && !detail.data.results.some((row) => row.reason === detail.data?.error_message) ? <p role="alert">{detail.data.error_message === 'non_trading_day' ? '今日為非交易日，已略過排程同步。' : detail.data.error_message}</p> : null}
         <table className="data-table"><thead><tr><th>代碼</th><th>結果</th><th>原因</th></tr></thead>
           <tbody>{detail.data.results.map((row, index) => <tr key={index}><td>{row.code ?? '—'}</td><td>{row.status === 'applied' ? '已寫入' : jobStatusLabel(row.status)}</td><td>{row.reason ?? '—'}</td></tr>)}</tbody>
         </table>
