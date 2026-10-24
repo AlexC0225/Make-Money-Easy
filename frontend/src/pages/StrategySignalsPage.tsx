@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '../api'
+import { fieldValidationMessage, isApiError } from '../api/client'
 import { Panel } from '../components/Panel'
 import { QueryStatus } from '../components/QueryStatus'
 import { DailyDataStatus } from '../components/DailyDataStatus'
@@ -110,6 +111,22 @@ export function StrategySignalsPage() {
     refetchInterval: 30_000,
     retry: false,
   })
+  const pendingAnalysis = marketAnalyze.isPending || analyze.isPending
+  const fieldErrors: Record<string, string> = {}
+  const analysisError = marketAnalyze.error ?? analyze.error
+  if (isApiError(analysisError) && analysisError.status === 422 && Array.isArray(analysisError.detail)) {
+    for (const error of analysisError.detail) {
+      if (!Array.isArray(error.loc)) continue
+      const field = String(error.loc[1])
+      fieldErrors[field] = field === 'codes' && error.type === 'too_short'
+        ? '請輸入至少一個股票代碼。'
+        : field === 'codes' && error.type === 'too_long'
+          ? `一次最多分析 ${error.ctx?.max_length ?? 200} 檔股票。`
+          : fieldValidationMessage(error)
+    }
+  }
+  const codesError = fieldErrors.codes ?? fieldErrors.code
+  const resetAnalysisErrors = () => { marketAnalyze.reset(); analyze.reset() }
 
   return (
     <div className="page-grid">
@@ -125,15 +142,22 @@ export function StrategySignalsPage() {
 
       <Panel title="更新收盤分析" subtitle="研究股票">
         <div className="form-grid">
-          <label>分析股票<input value={code} onChange={(event) => setCode(event.target.value)} /></label>
-          <div><label htmlFor="signal-analysis-strategy">分析策略</label><select id="signal-analysis-strategy" value={strategyName} onChange={(event) => setStrategyName(event.target.value)}>
+          <div><label htmlFor="signal-analysis-codes">分析股票</label>
+            <input id="signal-analysis-codes" value={code} disabled={pendingAnalysis}
+              aria-invalid={Boolean(codesError)} aria-describedby={codesError ? 'signal-analysis-codes-error' : undefined}
+              onChange={(event) => { setCode(event.target.value); resetAnalysisErrors() }} />
+            {codesError ? <p id="signal-analysis-codes-error" role="alert" className="error-text">{codesError}</p> : null}
+          </div>
+          <div><label htmlFor="signal-analysis-strategy">分析策略</label><select id="signal-analysis-strategy" value={strategyName} disabled={pendingAnalysis}
+            aria-invalid={Boolean(fieldErrors.strategy_name)} aria-describedby={fieldErrors.strategy_name ? 'signal-analysis-strategy-error' : undefined}
+            onChange={(event) => { setStrategyName(event.target.value); resetAnalysisErrors() }}>
             {catalogQuery.data?.map((strategy) => <option key={strategy.name} value={strategy.name}>{strategy.title} / v{strategy.version}</option>)}
-          </select></div>
+          </select>{fieldErrors.strategy_name ? <p id="signal-analysis-strategy-error" role="alert" className="error-text">{fieldErrors.strategy_name}</p> : null}</div>
         </div>
         <QueryStatus query={catalogQuery} label="策略目錄" />
         <div className="action-row">
-          <button type="button" disabled={marketAnalyze.isPending || !code.trim() || !catalogQuery.data} onClick={() => marketAnalyze.mutate()}>更新市場分析</button>
-          <button type="button" disabled={analyze.isPending || !code.trim() || /[\s,，、]/.test(code.trim()) || !catalogQuery.data} onClick={() => analyze.mutate('personal')}>更新個人行動</button>
+          <button type="button" disabled={pendingAnalysis || !code.trim() || !catalogQuery.data} onClick={() => { resetAnalysisErrors(); marketAnalyze.mutate() }}>更新市場分析</button>
+          <button type="button" disabled={pendingAnalysis || !code.trim() || /[\s,，、]/.test(code.trim()) || !catalogQuery.data} onClick={() => { resetAnalysisErrors(); analyze.mutate('personal') }}>更新個人行動</button>
         </div>
         <p className="muted-text">更新分析只產生研究結果；模擬交易仍由工作臺的計畫執行。</p>
         <p>市場分析可輸入多個代碼，以逗號分隔，最多 200 檔；個人行動一次分析一檔。</p>

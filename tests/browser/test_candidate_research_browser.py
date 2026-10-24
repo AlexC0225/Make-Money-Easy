@@ -70,3 +70,27 @@ def test_candidate_filters_never_restore_an_older_stock_or_mix_intraday_results(
     expect(page.get_by_role('region', name='候選批次詳情', exact=True)).to_have_count(0)
     page.get_by_label('候選策略', exact=True).select_option('hybrid_tw_strategy')
     expect(page.get_by_text('目前沒有符合策略與情境的候選批次，請更新市場分析。', exact=True)).to_be_visible()
+
+
+def test_candidate_validation_identifies_stock_field_and_keeps_draft(client, browser_page):
+    from playwright.sync_api import expect
+
+    page, url = browser_page
+    enter_workspace(client, page, url)
+    page.goto(f'{url}/signals')
+    stock_input = page.get_by_label('分析股票', exact=True)
+    for draft, message in [
+        (',，、', '請輸入至少一個股票代碼。'),
+        (','.join(str(1000 + index) for index in range(201)), '一次最多分析 200 檔股票。'),
+    ]:
+        stock_input.fill(draft)
+        page.get_by_role('button', name='更新市場分析', exact=True).click()
+        expect(stock_input).to_have_attribute('aria-invalid', 'true')
+        expect(stock_input).to_have_attribute('aria-describedby', 'signal-analysis-codes-error')
+        expect(page.get_by_role('alert').filter(has_text=message)).to_be_visible()
+        expect(stock_input).to_have_value(draft)
+    stock_input.fill('9999')
+    page.get_by_role('button', name='更新市場分析', exact=True).click()
+    expect(page.get_by_role('region', name='候選批次詳情')).to_be_visible()
+    expect(stock_input).to_have_attribute('aria-invalid', 'false')
+    expect(page.get_by_text('一次最多分析 200 檔股票。', exact=True)).to_have_count(0)

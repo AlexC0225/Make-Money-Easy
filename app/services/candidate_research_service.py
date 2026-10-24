@@ -9,7 +9,6 @@ from app.db.models.candidate_batch import CandidateBatch
 from app.db.models.market_data import DailyPrice
 from app.db.models.stock import Stock
 from app.db.models.strategy import StrategyRun
-from app.db.repositories.stock_repository import StockRepository
 from app.services import daily_data_readiness
 from app.services.backtest_experiment import STOCK_FIELDS, capture_price, content_version, strategy_manifest
 from app.services.daily_data_readiness import DailyDataReadiness
@@ -21,6 +20,25 @@ class CandidateResearchService:
         self.session = session
         self.strategies = StrategyService(session)
 
+    def _load_market(self, codes, through=None):
+        stocks = {stock.code: stock for stock in self.session.scalars(select(Stock).where(Stock.code.in_(codes)))}
+        by_id = {stock.id: code for code, stock in stocks.items()}
+        prices = {code: [] for code in stocks}
+        query = select(DailyPrice).where(DailyPrice.stock_id.in_(by_id))
+        if through is not None:
+            query = query.where(DailyPrice.trade_date <= through)
+        for bar in self.session.scalars(query.order_by(DailyPrice.stock_id, DailyPrice.trade_date)):
+            prices[by_id[bar.stock_id]].append(bar)
+        return stocks, prices
+
+    @staticmethod
+    def _capture_market(stock, prices):
+        return {
+            'stock': {field: getattr(stock, field) for field in STOCK_FIELDS},
+            'prices': [capture_price(bar) for bar in prices],
+            'source': 'stored_daily_prices', 'adjustment': 'unknown',
+        }
+
     def generate(self, strategy_name, codes, analysis_context='after_close', selection='explicit'):
         strategy = self.strategies.get_strategy(strategy_name)
         if analysis_context != strategy.analysis_context:
@@ -30,18 +48,9 @@ class CandidateResearchService:
             raise StrategyServiceError('請指定至少一檔要評估的股票。')
         now = daily_data_readiness.market_now()
         batch_id = str(uuid4())
-        stocks = {stock.code: stock for stock in self.session.scalars(select(Stock).where(Stock.code.in_(codes)))}
-        by_id = {stock.id: code for code, stock in stocks.items()}
-        prices = {code: [] for code in stocks}
-        for bar in self.session.scalars(select(DailyPrice).where(DailyPrice.stock_id.in_(by_id)).order_by(DailyPrice.stock_id, DailyPrice.trade_date)):
-            # Future sessions are never inputs to this batch.
-            if bar.trade_date <= now.date():
-                prices[by_id[bar.stock_id]].append(bar)
-        market = {code: {
-            'stock': {field: getattr(stock, field) for field in STOCK_FIELDS},
-            'prices': [capture_price(bar) for bar in prices[code]],
-            'source': 'stored_daily_prices', 'adjustment': 'unknown',
-        } for code, stock in stocks.items()}
+        # Future sessions are never inputs to this batch.
+        stocks, prices = self._load_market(codes, through=now.date())
+        market = {code: self._capture_market(stock, prices[code]) for code, stock in stocks.items()}
         data_version = content_version(market)
         manifest = strategy_manifest(strategy)
         results = []
@@ -124,7 +133,9 @@ class CandidateResearchService:
         strategy = self.strategies.strategies.get(batch.strategy_name)
         compatible = strategy is not None and strategy_manifest(strategy) == retained['strategy']
         captured_day = datetime.fromisoformat(batch.result_json['generated_at']).astimezone(ZoneInfo('Asia/Taipei')).date()
-        repository = StockRepository(self.session)
+        candidate_codes = [item['stock_code'] for item in batch.result_json['results']
+                           if compatible and item['status'] == 'candidate' and item['signal'] == 'BUY']
+        stocks, all_prices = self._load_market(candidate_codes) if candidate_codes else ({}, {})
         validity = {}
         for result in batch.result_json['results']:
             code = result['stock_code']
@@ -136,11 +147,9 @@ class CandidateResearchService:
             elif not compatible:
                 reason = '策略版本或實作已變更，請重新分析。'
             else:
-                stock = repository.get_by_code(code)
-                prices = repository.get_daily_prices(stock.id) if stock else []
-                current = {'stock': {field: getattr(stock, field) for field in STOCK_FIELDS},
-                           'prices': [capture_price(bar) for bar in prices if bar.trade_date <= captured_day],
-                           'source': 'stored_daily_prices', 'adjustment': 'unknown'} if stock else None
+                stock = stocks.get(code)
+                prices = all_prices.get(code, [])
+                current = self._capture_market(stock, [bar for bar in prices if bar.trade_date <= captured_day]) if stock else None
                 if current != retained['market'].get(code):
                     reason = '行情或股票資料已變更，請重新分析。'
                 else:
