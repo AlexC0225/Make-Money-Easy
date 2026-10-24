@@ -1,6 +1,8 @@
 from app.db.models.automation import AutomationConfig
 from app.db.models.auth import AuthSession
 from app.db.models.backtest_job import BacktestJob
+from app.db.models.sync_job import SyncJob
+from app.db.models.automation_job import AutomationJob
 from app.db.models.market_data import DailyPrice, RealtimeQuote
 from app.db.models.order import Order, Trade
 from app.db.models.portfolio import Position
@@ -15,6 +17,8 @@ __all__ = [
     "Account",
     "BacktestResult",
     "BacktestJob",
+    "SyncJob",
+    "AutomationJob",
     "DailyPrice",
     "Order",
     "Position",

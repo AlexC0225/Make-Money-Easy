@@ -11,10 +11,24 @@ class SyncTargetStockRead(BaseModel):
 
 
 class StockUniverseSyncResponse(BaseModel):
+    run_id: str
     synced_count: int
 
 
+class ExecutionCounts(BaseModel):
+    evaluated: int
+    eligible: int
+    applied: int
+    skipped: int
+    failed: int
+
+
 class AutomationRunResponse(BaseModel):
+    run_id: str
+    started_at: datetime
+    finished_at: datetime | None = None
+    status: str
+    counts: ExecutionCounts
     skipped: bool
     reason: str | None = None
     processed_users: int
@@ -28,7 +42,7 @@ class HistorySyncRequest(BaseModel):
     user_id: int | None = Field(default=None, ge=1)
     year: int = Field(ge=1990, le=2100)
     month: int = Field(ge=1, le=12)
-    run_id: str | None = None
+    run_id: str | None = Field(default=None, min_length=1, max_length=128)
 
 
 class HistoryRangeSyncRequest(BaseModel):
@@ -36,7 +50,7 @@ class HistoryRangeSyncRequest(BaseModel):
     user_id: int | None = Field(default=None, ge=1)
     start_date: str
     end_date: str
-    run_id: str | None = None
+    run_id: str | None = Field(default=None, min_length=1, max_length=128)
 
 
 class SyncTargetPreviewResponse(BaseModel):
@@ -53,6 +67,7 @@ class SyncTargetPreviewResponse(BaseModel):
 
 
 class HistorySyncResponse(SyncTargetPreviewResponse):
+    run_id: str
     readiness: dict[str, DailyDataReadinessRead] = Field(default_factory=dict)
     retry_codes: list[str] = Field(default_factory=list)
     year: int
@@ -64,6 +79,7 @@ class HistorySyncResponse(SyncTargetPreviewResponse):
 
 
 class HistoryRangeSyncResponse(SyncTargetPreviewResponse):
+    run_id: str
     readiness: dict[str, DailyDataReadinessRead] = Field(default_factory=dict)
     retry_codes: list[str] = Field(default_factory=list)
     start_date: str
@@ -84,6 +100,8 @@ class SyncProgressResponse(BaseModel):
     synced_rows: int
     skipped_codes: list[str] = Field(default_factory=list)
     failed_codes: list[str] = Field(default_factory=list)
+    pending_codes: list[str] = Field(default_factory=list)
+    results: list[dict[str, object]] = Field(default_factory=list)
     current_code: str | None = None
     started_at: datetime
     finished_at: datetime | None = None

@@ -143,6 +143,9 @@ export const api = {
     }),
   getSyncProgress: (runId: string) =>
     request<SyncProgress>(`/jobs/sync/progress/${runId}`),
+  listSyncJobs: (offset = 0) => request<SyncProgress[]>('/jobs/sync/progress', { params: { limit: 20, offset } }),
+  listAutomationJobs: (offset = 0) => request<AutomationRunResult[]>('/jobs/automation', { params: { limit: 20, offset } }),
+  getAutomationJob: (runId: string) => request<AutomationRunResult>(`/jobs/automation/${runId}`),
   syncHistoryRange: (payload: HistoryRangeSyncPayload) =>
     request<HistoryRangeSyncResult>('/jobs/sync/history-range', {
       method: 'POST',

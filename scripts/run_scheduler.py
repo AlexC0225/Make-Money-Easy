@@ -2,10 +2,14 @@ import time
 
 from app.db.session import create_db_and_tables
 from app.jobs.scheduler import build_scheduler
+from app.services.sync_progress_service import SyncProgressService
+from app.services.automation_job_service import recover_automation_interrupted
 
 
 def main() -> None:
     create_db_and_tables()
+    SyncProgressService('scheduler').recover_interrupted()
+    recover_automation_interrupted('scheduler')
     scheduler = build_scheduler()
     scheduler.start()
     print("Scheduler started. Registered jobs:", flush=True)

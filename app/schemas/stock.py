@@ -94,6 +94,7 @@ class RealtimeQuoteRead(BaseModel):
 
 
 class StockSyncResponse(BaseModel):
+    run_id: str
     data_readiness: DailyDataReadinessRead | None = None
     code: str
     name: str

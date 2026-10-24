@@ -1,14 +1,14 @@
-﻿import { useEffect, useRef, useState } from 'react'
+﻿import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CandlestickChart, RefreshCw, Wallet } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 
 import { api } from '../api'
 import { KLineChart } from '../components/KLineChart'
 import { Panel } from '../components/Panel'
 import { AutomationConfigEditor } from '../components/AutomationConfigEditor'
 import { PositionTable } from '../components/PositionTable'
-import { HoldingAssessment } from '../components/HoldingAssessment'
+import { AutomationJobHistory } from '../components/AutomationJobHistory'
 import { QuoteQuality } from '../components/QuoteQuality'
 import { QueryStatus } from '../components/QueryStatus'
 import { StatCard } from '../components/StatCard'
@@ -35,6 +35,7 @@ function toDateInputValue(input: Date) {
 }
 
 export function DashboardPage() {
+  const [, setSearchParams] = useSearchParams()
   const queryClient = useQueryClient()
   const activeUserId = getActiveUserId()
   const [symbolInput, setSymbolInput] = useState('2330')
@@ -83,52 +84,6 @@ export function DashboardPage() {
     setResolvedStockCode(normalizedCode)
     setSymbolInput(normalizedCode)
     requestQuoteActivation(normalizedCode)
-  }
-
-  const requestQuoteActivation = (symbol: string, forceRefetch = false) => {
-    const now = Date.now()
-    const recentRequests = quoteRequestTimesRef.current.filter((timestamp) => now - timestamp < 5_000)
-    quoteRequestTimesRef.current = recentRequests
-
-    if (recentRequests.length < 3) {
-      quoteRequestTimesRef.current = [...recentRequests, now]
-      setQuoteThrottleMessage(null)
-      queuedSymbolRef.current = null
-      if (queuedTimerRef.current !== null) {
-        window.clearTimeout(queuedTimerRef.current)
-        queuedTimerRef.current = null
-      }
-
-      if (activeSymbolRef.current !== symbol) {
-        setActiveSymbol(symbol)
-        return
-      }
-
-      if (forceRefetch) {
-        void quoteQuery.refetch()
-        void historyQuery.refetch()
-      }
-      return
-    }
-
-    const earliestRequest = recentRequests[0]
-    const waitMs = Math.max(0, 5_000 - (now - earliestRequest)) + 50
-    queuedSymbolRef.current = symbol
-    setQuoteThrottleMessage(`查詢過於頻繁，約 ${Math.ceil(waitMs / 1000)} 秒後會自動重試。`)
-
-    if (queuedTimerRef.current !== null) {
-      window.clearTimeout(queuedTimerRef.current)
-    }
-
-    queuedTimerRef.current = window.setTimeout(() => {
-      queuedTimerRef.current = null
-      const queuedSymbol = queuedSymbolRef.current
-      queuedSymbolRef.current = null
-      if (!queuedSymbol) {
-        return
-      }
-      requestQuoteActivation(queuedSymbol, true)
-    }, waitMs)
   }
 
   const refreshMarketView = () => {
@@ -190,7 +145,9 @@ export function DashboardPage() {
 
   const runAutomationNowMutation = useMutation({
     mutationFn: api.runAutomationNow,
-    onSuccess: async () => {
+    onSuccess: async (result) => {
+      setSearchParams((current) => { const next = new URLSearchParams(current); next.set('automation_run', result.run_id); return next })
+      await queryClient.invalidateQueries({ queryKey: ['automation-jobs', activeUserId] })
       await queryClient.invalidateQueries({ queryKey: ['portfolio-summary', activeUserId] })
       await queryClient.invalidateQueries({ queryKey: ['positions', activeUserId] })
     },
@@ -215,6 +172,54 @@ export function DashboardPage() {
     retry: false,
   })
 
+  const refetchQuote = quoteQuery.refetch
+  const refetchHistory = historyQuery.refetch
+  const requestQuoteActivation = useCallback(function activate(symbol: string, forceRefetch = false) {
+    const now = Date.now()
+    const recentRequests = quoteRequestTimesRef.current.filter((timestamp) => now - timestamp < 5_000)
+    quoteRequestTimesRef.current = recentRequests
+
+    if (recentRequests.length < 3) {
+      quoteRequestTimesRef.current = [...recentRequests, now]
+      setQuoteThrottleMessage(null)
+      queuedSymbolRef.current = null
+      if (queuedTimerRef.current !== null) {
+        window.clearTimeout(queuedTimerRef.current)
+        queuedTimerRef.current = null
+      }
+
+      if (activeSymbolRef.current !== symbol) {
+        setActiveSymbol(symbol)
+        return
+      }
+
+      if (forceRefetch) {
+        void refetchQuote()
+        void refetchHistory()
+      }
+      return
+    }
+
+    const earliestRequest = recentRequests[0]
+    const waitMs = Math.max(0, 5_000 - (now - earliestRequest)) + 50
+    queuedSymbolRef.current = symbol
+    setQuoteThrottleMessage(`查詢過於頻繁，約 ${Math.ceil(waitMs / 1000)} 秒後會自動重試。`)
+
+    if (queuedTimerRef.current !== null) {
+      window.clearTimeout(queuedTimerRef.current)
+    }
+
+    queuedTimerRef.current = window.setTimeout(() => {
+      queuedTimerRef.current = null
+      const queuedSymbol = queuedSymbolRef.current
+      queuedSymbolRef.current = null
+      if (!queuedSymbol) {
+        return
+      }
+      activate(queuedSymbol, true)
+    }, waitMs)
+  }, [refetchQuote, refetchHistory])
+
   if (activeUserId === null) {
     return (
       <div className="empty-workspace">
@@ -227,12 +232,14 @@ export function DashboardPage() {
     )
   }
 
-  const manualExecutionFailed = Boolean(runAutomationNowMutation.data?.failed_users.length
+  const manualExecutionFailed = Boolean(runAutomationNowMutation.data?.status === 'failed' || runAutomationNowMutation.data?.status === 'partial' || runAutomationNowMutation.data?.failed_users.length
     || runAutomationNowMutation.data?.execution_details.some((detail) => detail.execution?.status === 'FAILED'))
   const manualExecutionSummary = runAutomationNowMutation.data
-    ? runAutomationNowMutation.data.skipped
+    ? runAutomationNowMutation.data.reason === 'no_enabled_plan'
+      ? null
+      : runAutomationNowMutation.data.skipped
       ? `這次手動執行已略過：${runAutomationNowMutation.data.reason ?? '無可執行項目'}。`
-      : runAutomationNowMutation.data.processed_users === 0
+      : runAutomationNowMutation.data.processed_users === 0 && !manualExecutionFailed
         ? '這次沒有執行策略計畫，請確認計畫已啟用。'
         : manualExecutionFailed
           ? '策略計畫檢查含失敗項目，請查看執行明細。'
@@ -368,16 +375,7 @@ export function DashboardPage() {
         </Panel>
       </div>
 
-      {runAutomationNowMutation.data?.execution_details.length ? <Panel title="本次執行明細" subtitle="先檢查持倉，再處理入場候選">
-        <div className="table-wrap"><table className="data-table">
-          <thead><tr><th>代碼</th><th>檢查範圍</th><th>結果</th></tr></thead>
-          <tbody>{runAutomationNowMutation.data.execution_details.filter((detail) => detail.user_id === activeUserId).map((detail, index) => <tr key={`${detail.code}-${index}`}>
-            <td>{detail.code ?? '—'}</td>
-            <td>{detail.evaluation_scope === 'holding' ? '持倉監控' : '入場候選'}</td>
-            <td>{detail.assessment ? <HoldingAssessment assessment={detail.assessment} /> : detail.execution?.message}</td>
-          </tr>)}</tbody>
-        </table></div>
-      </Panel> : null}
+      <AutomationJobHistory ownerId={activeUserId} />
 
       <Panel title="目前持倉" subtitle="Portfolio">
         <QueryStatus query={positionsQuery} label="持倉" />

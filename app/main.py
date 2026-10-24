@@ -10,6 +10,8 @@ from app.config import get_settings
 from app.db.session import create_db_and_tables
 from app.jobs.scheduler import build_scheduler
 from app.jobs.backtests import running_worker
+from app.services.sync_progress_service import SyncProgressService
+from app.services.automation_job_service import recover_automation_interrupted
 
 
 @asynccontextmanager
@@ -25,8 +27,12 @@ async def lifespan(_: FastAPI):
                        for origin in origins)):
             raise RuntimeError('Shared deployment requires HTTPS origins, secure cookies and debug=false.')
     create_db_and_tables()
+    SyncProgressService('api').recover_interrupted()
+    recover_automation_interrupted('api')
     scheduler = None
     if settings.scheduler_enabled:
+        SyncProgressService('scheduler').recover_interrupted()
+        recover_automation_interrupted('scheduler')
         scheduler = build_scheduler()
         scheduler.start()
 

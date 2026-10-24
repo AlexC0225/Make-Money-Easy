@@ -53,7 +53,9 @@ function formatElapsedTime(startedAt: string, finishedAt?: string | null) {
   return `${minutes} 分 ${String(seconds).padStart(2, '0')} 秒`
 }
 
-function getSyncBannerTitle(activeSyncRun: ActiveSyncRun, status?: 'running' | 'completed' | 'failed') {
+function getSyncBannerTitle(activeSyncRun: ActiveSyncRun, status?: string) {
+  if (status === 'partial') return `${activeSyncRun.label}部分完成`
+  if (status === 'skipped') return `${activeSyncRun.label}已略過`
   if (status === 'completed') {
     return `${activeSyncRun.label}已完成`
   }
@@ -102,7 +104,7 @@ function AppShell() {
       }
 
       const status = query.state.data?.status
-      return status === 'completed' || status === 'failed' ? false : 1000
+      return status && status !== 'running' ? false : 1000
     },
     refetchIntervalInBackground: true,
   })
@@ -137,13 +139,13 @@ function AppShell() {
       : undefined
   const syncSummary =
     syncProgress && syncProgress.total_codes > 0
-      ? `已完成 ${syncProgress.completed_codes} / ${syncProgress.total_codes}，新增 ${syncProgress.synced_codes}，跳過 ${syncProgress.skipped_codes.length}，失敗 ${syncProgress.failed_codes.length}`
+      ? `已完成 ${syncProgress.completed_codes} / ${syncProgress.total_codes}，已處理 ${syncProgress.synced_codes}，跳過 ${syncProgress.skipped_codes.length}，失敗 ${syncProgress.failed_codes.length}，資料待補 ${syncProgress.pending_codes.length}`
       : '正在向後端建立同步狀態，切換頁面不會中斷更新。'
   const syncCaption = syncCurrentCode
     ? `目前正在同步 ${syncCurrentCode}。`
     : syncStatus === 'completed'
       ? `總耗時 ${formatElapsedTime(activeSyncRun?.started_at ?? new Date().toISOString(), syncFinishedAt)}。`
-      : syncStatus === 'failed'
+      : (syncStatus === 'failed' || syncStatus === 'partial')
         ? syncErrorMessage ?? '同步未完成，請到工作區設定頁確認錯誤訊息。'
         : '同步由後端持續執行中，離開設定頁後仍可稍後回來查看進度。'
 

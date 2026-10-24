@@ -20,6 +20,8 @@ import {
   type ActiveSyncRun,
 } from '../lib/storage'
 import type { ManualPositionInput, PortfolioBootstrapPayload } from '../types/api'
+import { SyncJobHistory } from '../components/SyncJobHistory'
+import { jobStatusLabel } from '../lib/jobStatus'
 
 const emptyPosition: ManualPositionInput = {
   code: '',
@@ -57,12 +59,6 @@ function createSyncRunId(prefix: string) {
   return `${prefix}-${randomId}`
 }
 
-function getElapsedSeconds(startedAt: string, finishedAt?: string | null) {
-  const startedMs = new Date(startedAt).getTime()
-  const endedMs = finishedAt ? new Date(finishedAt).getTime() : Date.now()
-  return Math.max(0, Math.floor((endedMs - startedMs) / 1000))
-}
-
 function formatElapsedTime(totalSeconds: number) {
   const minutes = Math.floor(totalSeconds / 60)
   const seconds = totalSeconds % 60
@@ -98,7 +94,8 @@ function getProgressTitle(jobName: ActiveSyncRun['job_name']) {
   return jobName === 'sync-stocks' ? '更新股票池' : '同步歷史區間'
 }
 
-function getProgressStatusLabel(status?: 'running' | 'completed' | 'failed') {
+function getProgressStatusLabel(status?: string) {
+  if (status === 'partial' || status === 'skipped') return jobStatusLabel(status)
   if (status === 'completed') {
     return '已完成'
   }
@@ -123,9 +120,8 @@ export function SetupPage() {
   const queryClient = useQueryClient()
   const [activeUserId, setActiveUserIdState] = useState<number | null>(() => getActiveUserId())
   const [activeSyncRun, setActiveSyncRunState] = useState<ActiveSyncRun | null>(() => getActiveSyncRun())
-  const [syncElapsedSeconds, setSyncElapsedSeconds] = useState(0)
+  const [clockNow, setClockNow] = useState(() => Date.now())
   const [hydrated, setHydrated] = useState(false)
-  const [clearedInvalidWorkspace, setClearedInvalidWorkspace] = useState(false)
   const [positions, setPositions] = useState<ManualPositionInput[]>([])
   const [overrideCodes, setOverrideCodes] = useState('')
   const [rangeStart, setRangeStart] = useState(() => {
@@ -173,11 +169,7 @@ export function SetupPage() {
     staleTime: 60_000,
   })
 
-  useEffect(() => {
-    if (!userQuery.data || !positionsQuery.data || hydrated) {
-      return
-    }
-
+  if (userQuery.data && positionsQuery.data && !hydrated) {
     setHydrated(true)
     setForm({
       user_id: userQuery.data.id,
@@ -200,7 +192,7 @@ export function SetupPage() {
         market_price: position.market_price,
       })),
     )
-  }, [hydrated, positionsQuery.data, userQuery.data])
+  }
 
   const bootstrapMutation = useMutation({
     mutationFn: api.bootstrapPortfolio,
@@ -242,7 +234,7 @@ export function SetupPage() {
       }
 
       const status = query.state.data?.status
-      return status === 'completed' || status === 'failed' ? false : 1000
+      return status && status !== 'running' ? false : 1000
     },
     refetchIntervalInBackground: true,
   })
@@ -262,23 +254,13 @@ export function SetupPage() {
   }, [activeSyncRun, syncProgressQuery.error])
 
   useEffect(() => {
-    if (!activeSyncRun) {
-      setSyncElapsedSeconds(0)
-      return
-    }
-
-    const updateElapsed = () => {
-      setSyncElapsedSeconds(getElapsedSeconds(activeSyncRun.started_at, syncProgressQuery.data?.finished_at))
-    }
-
-    updateElapsed()
-    if (syncProgressQuery.data?.status !== 'running') {
-      return
-    }
-
-    const timer = window.setInterval(updateElapsed, 1000)
+    if (!activeSyncRun || syncProgressQuery.data?.finished_at) return
+    const timer = window.setInterval(() => setClockNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
-  }, [activeSyncRun, syncProgressQuery.data?.finished_at, syncProgressQuery.data?.status])
+  }, [activeSyncRun, syncProgressQuery.data?.finished_at])
+  const syncElapsedSeconds = activeSyncRun
+    ? Math.max(0, Math.floor(((syncProgressQuery.data?.finished_at ? new Date(syncProgressQuery.data.finished_at).getTime() : clockNow) - new Date(activeSyncRun.started_at).getTime()) / 1000))
+    : 0
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -291,7 +273,6 @@ export function SetupPage() {
   const resetWorkspace = () => {
     clearActiveUserId()
     setActiveUserIdState(null)
-    setClearedInvalidWorkspace(false)
     setHydrated(false)
     setPositions([])
     setOverrideCodes('')
@@ -303,19 +284,6 @@ export function SetupPage() {
       positions: [],
     })
   }
-
-  useEffect(() => {
-    if (activeUserId === null || clearedInvalidWorkspace) {
-      return
-    }
-
-    if (!userQuery.error && !positionsQuery.error) {
-      return
-    }
-
-    setClearedInvalidWorkspace(true)
-    resetWorkspace()
-  }, [activeUserId, clearedInvalidWorkspace, positionsQuery.error, userQuery.error])
 
   const previewCodes = manualOverrideCodes ?? syncTargetsQuery.data?.codes ?? []
   const syncTargetCount = previewCodes.length || syncTargetsQuery.data?.codes.length || 0
@@ -374,6 +342,8 @@ export function SetupPage() {
       : `同步 ${rangeStart} 到 ${rangeEnd} 的歷史資料。這次預計處理 ${syncTargetCount} 檔標的。`
   const syncProgressCaption = syncProgress?.current_code
     ? `目前正在同步 ${syncProgress.current_code}，已完成 ${syncProgressSummaryText}。`
+    : syncProgress && syncProgress.status !== 'running'
+      ? `${jobStatusLabel(syncProgress.status)}。逐檔結果與錯誤原因保存在同步任務歷史。`
     : activeSyncRun
       ? getSyncProgressHint(activeSyncRun.job_name, syncElapsedSeconds)
       : ''
@@ -536,6 +506,7 @@ export function SetupPage() {
         </form>
       </Panel>
 
+      <SyncJobHistory />
       <Panel title="資料同步" subtitle="Market Data">
         <div className="stack-form">
           {showSyncProgressCard ? (

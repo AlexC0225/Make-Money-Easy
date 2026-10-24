@@ -16,7 +16,7 @@ def test_member_sees_persistent_unevaluated_holding_and_latest_attempt(client, b
     page.goto(url)
     expect(page.get_by_text('尚未執行持倉評估', exact=True)).to_be_visible()
     page.get_by_role('button', name='手動執行計畫', exact=True).click()
-    expect(page.get_by_role('heading', name='本次執行明細', exact=True)).to_be_visible()
+    expect(page.get_by_role('region', name='策略任務詳情', exact=True)).to_be_visible()
     holding_row = page.get_by_role('table').filter(has=page.get_by_role('columnheader', name='最近持倉評估')).get_by_role('row').filter(has_text='2330')
     expect(holding_row.get_by_text('未完成評估', exact=True)).to_be_visible()
     expect(holding_row.get_by_text('2025/10/10 10:00:00', exact=True)).to_be_visible()

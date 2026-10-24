@@ -6,6 +6,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from app.config import get_settings
+from app.services.execution_summary import execution_counts
 
 
 class JobLoggingService:
@@ -116,6 +117,9 @@ class JobLoggingService:
                 return f"Task skipped: {reason}"
             return "Task skipped."
 
+        if status == 'PARTIAL':
+            return 'Task partially completed. Review per-stock failures and retained results.'
+
         if job_name == "run-daily-workspace-automation":
             processed_users = payload.get("processed_users", 0)
             applied_users = payload.get("applied_users", 0)
@@ -157,22 +161,10 @@ class JobLoggingService:
 
             execution_details = payload.get("execution_details")
             if isinstance(execution_details, list):
-                execution_statuses = {
-                    "total": len(execution_details),
-                    "applied": 0,
-                    "skipped": 0,
-                    "failed": 0,
-                }
-                for detail in execution_details:
-                    execution = detail.get("execution", {}) if isinstance(detail, dict) else {}
-                    status_name = execution.get("status")
-                    if status_name == "APPLIED":
-                        execution_statuses["applied"] += 1
-                    elif status_name == "FAILED":
-                        execution_statuses["failed"] += 1
-                    else:
-                        execution_statuses["skipped"] += 1
+                counts = execution_counts(execution_details)
+                execution_statuses = {'total': len(execution_details), **{key: counts[key] for key in ('applied', 'skipped', 'failed')}}
                 updates.append({"label": "execution_summary", "value": execution_statuses})
+                updates.append({'label': 'execution_counts', 'value': counts})
 
         if job_name == "sync-stock-universe":
             self._append_if_present(updates, "synced_count", payload, "synced_count")

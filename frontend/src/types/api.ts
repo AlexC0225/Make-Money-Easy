@@ -276,6 +276,11 @@ export type AutomationConfigUpdatePayload = {
 }
 
 export type AutomationRunResult = {
+  run_id: string
+  started_at: string
+  finished_at: string | null
+  status: 'running' | 'completed' | 'partial' | 'failed' | 'skipped'
+  counts: { evaluated: number; eligible: number; applied: number; skipped: number; failed: number }
   skipped: boolean
   reason?: string | null
   processed_users: number
@@ -527,13 +532,15 @@ export type StockUniverseSyncResult = {
 export type SyncProgress = {
   run_id: string
   job_name: string
-  status: 'running' | 'completed' | 'failed'
+  status: 'running' | 'completed' | 'partial' | 'failed' | 'skipped'
+  results: Array<{ code: string | null; status: string; synced_rows: number; reason: string | null }>
   total_codes: number
   completed_codes: number
   synced_codes: number
   synced_rows: number
   skipped_codes: string[]
   failed_codes: string[]
+  pending_codes: string[]
   current_code?: string | null
   started_at: string
   finished_at?: string | null

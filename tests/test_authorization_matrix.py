@@ -22,6 +22,7 @@ MEMBER_ENDPOINTS = [
     ('POST', '/backtest-jobs'), ('GET', '/backtest-jobs'), ('GET', '/backtest-jobs/{job_id}'),
     ('POST', '/backtest-jobs/{job_id}/retry'),
     ('POST', '/backtests/run'), ('POST', '/jobs/run/automation'), ('GET', '/jobs/sync/targets'),
+    ('GET', '/jobs/automation'), ('GET', '/jobs/automation/{run_id}'),
     ('GET', '/stocks'), ('GET', '/stocks/search'), ('GET', '/stocks/{code}/history'),
     ('GET', '/stocks/{code}/readiness'), ('GET', '/stocks/{code}/history-range'),
     ('GET', '/stocks/{code}/quote'), ('GET', '/market/overview'),
@@ -30,6 +31,7 @@ ADMIN_ENDPOINTS = [
     ('GET', '/members'), ('POST', '/members'), ('PATCH', '/members/{member_id}'),
     ('POST', '/jobs/sync/stocks'), ('POST', '/jobs/sync/history'),
     ('POST', '/jobs/sync/history-range'), ('GET', '/jobs/sync/progress/{run_id}'),
+    ('GET', '/jobs/sync/progress'),
     ('POST', '/stocks/{code}/sync'),
 ]
 

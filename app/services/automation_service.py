@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from uuid import uuid4
+from typing import Callable
 
 from sqlalchemy import select
 
@@ -11,6 +12,7 @@ from app.config import get_settings
 from app.schemas.strategy import AutomationConfigRead, AutomationConfigUpdateRequest
 from app.schemas.portfolio import PositionAssessmentRead
 from app.services import daily_data_readiness
+from app.services.execution_summary import execution_counts
 from app.services.market_data_service import MarketDataService
 from app.services.position_sizing_service import POSITION_SIZING_FIXED_SHARES
 from app.services.strategy_service import StrategyService, StrategyServiceError
@@ -95,7 +97,7 @@ class AutomationService:
 
         return market_data_service._normalize_codes(all_codes)
 
-    def run_daily_automation(self, user_id: int | None = None) -> AutomationRunSummary:
+    def run_daily_automation(self, user_id: int | None = None, on_result: Callable[[dict], None] | None = None) -> AutomationRunSummary:
         strategy_service = StrategyService(self.session)
         market_data_service = MarketDataService(self.session, self.twstock_client)
         processed_users = 0
@@ -110,7 +112,6 @@ class AutomationService:
                 holding_codes = market_data_service.list_holding_codes(config.user_id)
                 entry_codes = market_data_service.resolve_trading_target_codes(user_id=config.user_id)
                 target_codes = market_data_service._normalize_codes([*holding_codes, *entry_codes])
-                succeeded = 0
                 for code in target_codes:
                     scope = 'holding' if code in holding_codes else 'entry'
                     detail = {
@@ -146,8 +147,8 @@ class AutomationService:
                                 'message': result.execution.message if result.execution else 'Execution result unavailable.',
                             },
                         })
-                        succeeded += 1
-                    except StrategyServiceError as exc:
+                    except Exception as exc:
+                        self.session.rollback()
                         detail.update({
                             'signal': 'ERROR', 'signal_reason': None,
                             'execution': {
@@ -157,13 +158,12 @@ class AutomationService:
                         })
                     if scope == 'holding':
                         self._record_holding_assessment(detail)
+                    if on_result:
+                        on_result(detail)
                     execution_details.append(detail)
-                if succeeded > 0:
-                    applied_users += 1
-                else:
-                    failed_users.append(config.user_id)
             except Exception as exc:
-                execution_details.append(
+                self.session.rollback()
+                detail = (
                     {
                         "user_id": config.user_id,
                         "code": None,
@@ -182,8 +182,12 @@ class AutomationService:
                         },
                     }
                 )
-                failed_users.append(config.user_id)
+                if on_result:
+                    on_result(detail)
+                execution_details.append(detail)
 
+        applied_users = len({detail['user_id'] for detail in execution_details if execution_counts([detail])['applied']})
+        failed_users = sorted({detail['user_id'] for detail in execution_details if execution_counts([detail])['failed']})
         return AutomationRunSummary(
             processed_users=processed_users,
             applied_users=applied_users,

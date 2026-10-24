@@ -50,6 +50,8 @@ REVISIONS = (
         ("submission_key", "VARCHAR(128)"), ("request_fingerprint", "VARCHAR(64)"),
         ("source_job_id", "VARCHAR(36) REFERENCES backtest_jobs(id)"),
     )),
+    ("0019_sync_jobs", "sync_jobs", ()),
+    ("0020_automation_jobs", "automation_jobs", ()),
 )
 
 

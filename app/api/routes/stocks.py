@@ -1,3 +1,4 @@
+from app.services.market_data_service import MarketDataService
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -180,21 +181,16 @@ def sync_stock_history(
     db: Session = Depends(get_db_session),
     client: TwStockClient = Depends(get_twstock_client),
 ) -> StockSyncResponse:
-    try:
-        metadata = client.get_stock_metadata(code)
-        history = client.get_history(code=code, year=year, month=month)
-    except TwStockClientError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=str(exc),
-        ) from exc
-
+    service = MarketDataService(db, client)
+    _, _, synced_count, _, failed = service.sync_history_batch(codes=[code], year=year, month=month)
+    if failed:
+        progress = service.sync_progress_service.get_run(service.progress_run_id)
+        raise HTTPException(status_code=502, detail=progress.error_message or 'Stock sync failed.')
     repository = StockRepository(db)
-    stock = repository.upsert_stock(**metadata)
-    synced_count = repository.upsert_daily_prices(stock_id=stock.id, prices=history, fetched_at=daily_data_readiness.market_now())
-    db.commit()
+    stock = repository.get_by_code(code)
 
     return StockSyncResponse(
+        run_id=service.progress_run_id,
         data_readiness=DailyDataReadiness().assess(repository.get_daily_prices(stock.id)),
         code=stock.code,
         name=stock.name,

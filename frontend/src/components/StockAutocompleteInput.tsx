@@ -53,7 +53,7 @@ export function StockAutocompleteInput({
     }
 
     lastResolvedMatchRef.current = null
-  }, [deferredValue, emitResolved, minSearchLength, onResolved, searchQuery.data])
+  }, [deferredValue, minSearchLength, onResolved, searchQuery.data])
 
   return (
     <>
