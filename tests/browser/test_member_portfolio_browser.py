@@ -5,6 +5,7 @@ from tests.auth_helpers import TEST_PASSWORD
 from tests.browser.test_backtest_funds_browser import enter_workspace
 from tests.test_automation_editing import update_payload
 from tests.test_member_portfolio import second_member
+from tests.test_daily_data_readiness import market_clock
 from tests.test_stocks import FakeTwStockClient
 
 
@@ -53,7 +54,7 @@ def test_member_switch_clears_cash_settings_and_watchlist_in_every_open_tab(clie
         other_tab.close()
 
 
-def test_disabled_member_plan_is_reported_as_not_executed(client, browser_page):
+def test_disabled_member_plan_is_reported_as_not_executed(client, browser_page, market_clock):
     from playwright.sync_api import expect
 
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
@@ -67,7 +68,7 @@ def test_disabled_member_plan_is_reported_as_not_executed(client, browser_page):
     expect(page.get_by_text('你的策略計畫已檢查完成', exact=False)).to_have_count(0)
 
 
-def test_failed_member_plan_displays_failure_summary(client, browser_page):
+def test_failed_member_plan_displays_failure_summary(client, browser_page, market_clock):
     from playwright.sync_api import expect
     from app.db.session import get_engine
 
