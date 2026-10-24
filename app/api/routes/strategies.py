@@ -14,8 +14,45 @@ from app.schemas.strategy import (
 from app.services.automation_service import AutomationService, AutomationServiceError, AutomationConfigConflict, AutomationConfigValidationError
 from app.services.strategy_service import StrategyService, StrategyServiceError
 from app.services.twstock_client import TwStockClient
+from app.schemas.candidate import CandidateBatchRequest
+from app.services.candidate_research_service import CandidateResearchService
 
 router = APIRouter(prefix="/strategies", tags=["strategies"])
+
+
+@router.post('/candidate-batches', status_code=201, dependencies=[Depends(require_member)])
+def create_candidate_batch(payload: CandidateBatchRequest, db: Session = Depends(get_db_session)):
+    try:
+        result = CandidateResearchService(db).generate(payload.strategy_name, payload.codes, payload.analysis_context)
+        db.commit()
+        return result
+    except StrategyServiceError as exc:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get('/candidate-batches', dependencies=[Depends(require_member)])
+def list_candidate_batches(strategy_name: str | None = None,
+                           analysis_context: Literal['after_close', 'intraday'] = 'after_close',
+                           limit: int = Query(default=20, ge=1, le=100), offset: int = Query(default=0, ge=0),
+                           db: Session = Depends(get_db_session)):
+    return CandidateResearchService(db).list(strategy_name, analysis_context, limit, offset)
+
+
+@router.get('/candidate-batches/{batch_id}', dependencies=[Depends(require_member)])
+def get_candidate_batch(batch_id: str, industry: str | None = None, db: Session = Depends(get_db_session)):
+    result = CandidateResearchService(db).get(batch_id, industry=industry)
+    if result is None:
+        raise HTTPException(status_code=404, detail='找不到此候選批次。')
+    return result
+
+
+@router.get('/candidate-batches/{batch_id}/snapshot', dependencies=[Depends(require_member)])
+def get_candidate_snapshot(batch_id: str, db: Session = Depends(get_db_session)):
+    result = CandidateResearchService(db).get(batch_id, snapshot=True)
+    if result is None:
+        raise HTTPException(status_code=404, detail='找不到此候選批次。')
+    return result
 
 
 @router.get("/catalog", response_model=list[StrategyDefinitionRead])

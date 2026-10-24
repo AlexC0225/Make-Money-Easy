@@ -17,6 +17,8 @@ MEMBER_ENDPOINTS = [
     ('GET', '/strategies/catalog'), ('GET', '/strategies/automation/{user_id}'),
     ('PUT', '/strategies/automation/{user_id}'), ('POST', '/strategies/run'),
     ('GET', '/strategies/signals'), ('GET', '/backtests'), ('GET', '/backtests/{result_id}'),
+    ('POST', '/strategies/candidate-batches'), ('GET', '/strategies/candidate-batches'),
+    ('GET', '/strategies/candidate-batches/{batch_id}'), ('GET', '/strategies/candidate-batches/{batch_id}/snapshot'),
     ('GET', '/backtests/{result_id}/snapshot'), ('POST', '/backtests/{result_id}/rerun'),
     ('POST', '/backtests/preflight'),
     ('POST', '/backtest-jobs'), ('GET', '/backtest-jobs'), ('GET', '/backtest-jobs/{job_id}'),
@@ -37,7 +39,7 @@ ADMIN_ENDPOINTS = [
 
 
 def concrete_path(path):
-    return '/api/v1' + path.format(user_id=1, code='2330', result_id=1, member_id=1, run_id='private-run', job_id='private-job')
+    return '/api/v1' + path.format(user_id=1, code='2330', result_id=1, member_id=1, run_id='private-run', job_id='private-job', batch_id='market-batch')
 
 
 def test_every_business_endpoint_rejects_anonymous_logged_out_and_disabled_members(client):

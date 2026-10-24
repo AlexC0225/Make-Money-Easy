@@ -1,0 +1,132 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, useSearchParams } from 'react-router-dom'
+import { api } from '../api'
+import { jobTime } from '../lib/jobStatus'
+import { strategyReason } from '../lib/strategyReasons'
+import { useSession } from '../lib/session'
+import type { ResearchCondition } from '../types/api'
+import { Panel } from './Panel'
+import { QueryStatus } from './QueryStatus'
+import { DailyDataStatus } from './DailyDataStatus'
+
+const resultLabels = { candidate: '入選候選', excluded: '未入選', blocked: '資料未就緒', failed: '評估失敗' }
+
+function knownSignal(signal: string | null) {
+  return signal === null || ['BUY', 'SELL', 'HOLD', 'BLOCKED'].includes(signal)
+}
+
+function conditionValue(value: number | boolean, unit: string) {
+  if (typeof value === 'boolean') return value ? '成立' : '不成立'
+  return unit === '比例' ? `${(value * 100).toLocaleString('zh-TW', { maximumFractionDigits: 4 })}%`
+    : value.toLocaleString('zh-TW', { maximumFractionDigits: 6 })
+}
+
+function Conditions({ rows }: { rows: ResearchCondition[] }) {
+  return <div className="table-wrap"><table className="data-table">
+    <thead><tr><th>入選條件</th><th>實際值</th><th>比較</th><th>門檻</th><th>結果</th></tr></thead>
+    <tbody>{rows.map((row) => <tr key={row.key}>
+      <td>{row.label}</td><td>{conditionValue(row.value, row.unit)} {row.unit === '比例' ? '' : row.unit}</td>
+      <td>{row.comparison}</td><td>{conditionValue(row.threshold, row.unit)}</td><td>{row.passed ? '符合' : '未符合'}</td>
+    </tr>)}</tbody>
+  </table></div>
+}
+
+export function CandidateResearch() {
+  const { user } = useSession()
+  const queryClient = useQueryClient()
+  const [params, setParams] = useSearchParams()
+  const strategyName = params.get('candidate_strategy') ?? 'connors_rsi2_long'
+  const context = params.get('candidate_context') === 'intraday' ? 'intraday' : 'after_close'
+  const industry = params.get('candidate_industry') ?? ''
+  const offset = Math.max(0, Number(params.get('candidate_offset')) || 0)
+  const catalog = useQuery({ queryKey: ['strategy-catalog'], queryFn: api.listStrategies })
+  const list = useQuery({ queryKey: ['candidate-batches', strategyName, context, offset],
+    queryFn: () => api.listCandidateBatches(strategyName, context, offset), staleTime: 30_000, retry: false })
+  const batchId = params.get('candidate_batch') ?? list.data?.[0]?.id
+  const detail = useQuery({ queryKey: ['candidate-batch', batchId], queryFn: () => api.getCandidateBatch(batchId!),
+    enabled: Boolean(batchId), staleTime: 30_000, refetchInterval: 30_000, retry: false })
+  const watchlist = useQuery({ queryKey: ['watchlist', user?.id], queryFn: () => api.getWatchlist(user!.id), enabled: Boolean(user) })
+  const add = useMutation({ mutationFn: (code: string) => api.addWatchlist(user!.id, code),
+    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['watchlist', user?.id] }) } })
+  function select(key: string, value: string, clearBatch = false) {
+    setParams((current) => {
+      const next = new URLSearchParams(current)
+      if (value) next.set(key, value); else next.delete(key)
+      if (clearBatch) { next.delete('candidate_batch'); next.delete('candidate_industry'); next.delete('candidate_offset') }
+      return next
+    })
+  }
+  function changePage(nextOffset: number) {
+    setParams((current) => {
+      const next = new URLSearchParams(current)
+      next.delete('candidate_batch'); next.delete('candidate_industry'); next.set('candidate_offset', String(nextOffset))
+      return next
+    })
+  }
+  const batch = detail.data
+  const matches = batch?.strategy_name === strategyName && batch.analysis_context === context
+  const industries = [...new Set(batch?.results.map((row) => row.industry?.trim() || '未分類') ?? [])].sort()
+  const rows = batch?.results.filter((row) => !industry || (row.industry?.trim() || '未分類') === industry) ?? []
+  return <Panel title="市場股票候選" subtitle="共同研究">
+    <div className="form-grid">
+      <label>候選策略<select aria-label="候選策略" value={strategyName} onChange={(event) => select('candidate_strategy', event.target.value, true)}>
+        {catalog.data?.map((strategy) => <option key={strategy.name} value={strategy.name}>{strategy.title}</option>)}
+      </select></label>
+      <label>分析情境<select aria-label="分析情境" value={context} onChange={(event) => select('candidate_context', event.target.value, true)}>
+        <option value="after_close">收盤分析</option><option value="intraday">盤中訊號</option>
+      </select></label>
+      <label>產業<select aria-label="產業" value={industry} onChange={(event) => select('candidate_industry', event.target.value)}>
+        <option value="">全部產業</option>
+        {industry && !industries.includes(industry) ? <option value={industry}>{industry}（此批次無此產業）</option> : null}
+        {industries.map((name) => <option key={name}>{name}</option>)}
+      </select></label>
+    </div>
+    <QueryStatus query={list} label="候選批次" />
+    {context === 'intraday' ? <p>現有策略使用日線，尚無盤中研究能力；不以收盤結果代替盤中訊號。</p> : null}
+    {list.data?.length === 0 ? <p>目前沒有符合策略與情境的候選批次，請更新市場分析。</p> : null}
+    {list.data?.length ? <label>研究批次<select aria-label="研究批次" value={batchId ?? ''} onChange={(event) => select('candidate_batch', event.target.value)}>
+      {!list.data.some((item) => item.id === batchId) && batch ? <option value={batch.id}>{jobTime(batch.generated_at)} · v{batch.strategy_version}</option> : null}
+      {list.data.map((item) => <option key={item.id} value={item.id}>{jobTime(item.generated_at)} · v{item.strategy_version} · {item.universe.codes.length} 檔</option>)}
+    </select></label> : null}
+    <div className="inline-actions">
+      <button className="ghost-button" disabled={offset === 0} onClick={() => changePage(Math.max(0, offset - 20))}>較新批次</button>
+      <button className="ghost-button" disabled={!list.data || list.data.length < 20} onClick={() => changePage(offset + 20)}>較早批次</button>
+    </div>
+    {batchId ? <QueryStatus query={detail} label="候選詳情" /> : null}
+    {batch && matches ? <section aria-label="候選批次詳情">
+      <h3>{batch.strategy_title} · 版本 {batch.strategy_version} · {context === 'after_close' ? '收盤分析' : '盤中訊號'}</h3>
+      <p>產生時間：{jobTime(batch.generated_at)}</p>
+      <p>評估範圍：{batch.universe.codes.join('、')}</p>
+      <p>{batch.universe.notice}</p>
+      <p>本批次共 {batch.results.length} 檔；成功評估 {batch.results.filter((row) => ['BUY', 'SELL', 'HOLD'].includes(row.signal ?? '')).length} 檔；入選 {batch.results.filter((row) => row.status === 'candidate' && row.signal === 'BUY').length} 檔。下列順序按代碼，尚未評分排序。</p>
+      <details><summary>批次與資料版本</summary><p>批次：{batch.id}</p><p>資料版本：{batch.data_version}</p></details>
+      {rows.length === 0 ? <p>此批次沒有符合產業篩選的股票。</p> : null}
+      {rows.map((row) => <article key={row.stock_code} aria-label={`股票 ${row.stock_code} 研究詳情`} className="signal-item signal-item--stacked">
+        <h3>{row.stock_code} {row.stock_name ?? '未同步股票'} · {knownSignal(row.signal) ? resultLabels[row.status] ?? '未知結果' : '未知結果'}</h3>
+        {!knownSignal(row.signal) ? <p role="alert">未知訊號（{row.signal}），不可作為交易建議。</p> : null}
+        <p>{row.industry || '未分類'}</p>
+        <p>策略理由：{strategyReason(row.reason)}</p>
+        {row.data_readiness ? <>
+          <p>資料日期：{row.data_readiness.latest_data_date ?? '未記錄'}</p>
+          <DailyDataStatus state={row.data_readiness} />
+        </> : null}
+        <p>{batch.current_validity?.[row.stock_code]?.reason ?? '尚未確認此批次目前是否適用。'}</p>
+        {row.evidence ? <details><summary>檢視條件與風險</summary>
+          <p>顯示值經四捨五入，條件判斷使用保存的原始精度。</p>
+          <Conditions rows={row.evidence.conditions} />
+          {typeof row.indicators.best_four_point_buy_reason === 'string' ? <p>四大買賣點依據：{row.indicators.best_four_point_buy_reason}</p> : null}
+          <p>失效條件：{row.evidence.invalidation}</p>
+          <ul>{row.evidence.risks.map((risk) => <li key={risk}>{risk}</li>)}</ul>
+          <ul>{row.evidence.limitations.map((limit) => <li key={limit}>{limit}</li>)}</ul>
+        </details> : <p>本次未完成指標評估，不提供推估數值。</p>}
+        {row.stock_name ? <div className="inline-actions">
+          <button type="button" disabled={!user || add.isPending || watchlist.data?.some((item) => item.code === row.stock_code)} onClick={() => add.mutate(row.stock_code)}>
+            {watchlist.data?.some((item) => item.code === row.stock_code) ? '已在我的自選股' : '加入我的自選股'}
+          </button>
+          <Link to={`/dashboard?symbol=${encodeURIComponent(row.stock_code)}`}>查看行情</Link>
+        </div> : null}
+        {add.error && add.variables === row.stock_code ? <p role="alert">{add.error.message}</p> : null}
+      </article>)}
+    </section> : batch && !matches ? <p>此批次的策略或情境與篩選不同，請重新選擇批次。</p> : null}
+  </Panel>
+}

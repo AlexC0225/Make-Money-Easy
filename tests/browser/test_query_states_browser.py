@@ -33,7 +33,7 @@ def test_asset_loading_and_failure_are_unknown_until_real_zero_is_loaded(client,
 
 @pytest.mark.parametrize('path,endpoint,label,empty', [
     ('dashboard', '**/api/v1/portfolio/positions?*', '持倉', '目前沒有持倉，先到初始化頁輸入部位，或在工作台直接買進。'),
-    ('signals', '**/api/v1/strategies/signals?*', '策略訊號', '目前還沒有策略訊號。'),
+    ('signals', '**/api/v1/strategies/candidate-batches?*', '候選批次', '目前沒有符合策略與情境的候選批次，請更新市場分析。'),
     ('backtests', '**/api/v1/backtests?*', '回測紀錄', '目前還沒有回測紀錄。'),
 ])
 def test_list_loading_error_retry_and_true_empty_are_distinct(client, browser_page, path, endpoint, label, empty):
@@ -81,19 +81,27 @@ def test_unknown_saved_signal_is_visible_as_unknown_and_never_hold(client, brows
     # A future/legacy signal value in storage must not be reinterpreted as HOLD.
     with get_engine().begin() as connection:
         connection.exec_driver_sql("UPDATE strategy_runs SET signal='FUTURE_SIGNAL'")
+    from app.db.models.candidate_batch import CandidateBatch
+    from app.db.session import get_session_factory
+    from copy import deepcopy
+    with get_session_factory()() as db:
+        batch = db.query(CandidateBatch).one()
+        result = deepcopy(batch.result_json)
+        result['results'][0]['signal'] = 'FUTURE_SIGNAL'
+        batch.result_json = result
+        db.commit()
     signal = client.get('/api/v1/strategies/signals?latest_only=true').json()[0]
     assert signal['signal'] == 'FUTURE_SIGNAL'
     assert signal['actionable'] is False
     page.goto(f'{url}/signals')
-    expect(page.get_by_role('tab', name='HOLD 0', exact=True)).to_be_visible()
-    page.get_by_role('tab', name='未知 1', exact=True).click()
     expect(page.get_by_text('未知訊號（FUTURE_SIGNAL），不可作為交易建議。', exact=True)).to_be_visible()
+    expect(page.get_by_text('資料與策略仍符合本批次分析條件；成交仍需另外檢查。', exact=True)).to_have_count(0)
 
 
 @pytest.mark.parametrize('path,endpoint,label', [
     ('dashboard', '**/api/v1/portfolio?*', '資產資料'),
     ('dashboard', '**/api/v1/portfolio/positions?*', '持倉'),
-    ('signals', '**/api/v1/strategies/signals?*', '策略訊號'),
+    ('signals', '**/api/v1/strategies/candidate-batches/*', '候選詳情'),
     ('backtests', '**/api/v1/backtests?*', '回測紀錄'),
 ])
 def test_failed_refresh_keeps_real_data_with_last_success_time_and_can_retry(client, browser_page, market_clock, quote_source, path, endpoint, label):
@@ -106,12 +114,11 @@ def test_failed_refresh_keeps_real_data_with_last_success_time_and_can_retry(cli
     enter_workspace(client, page, url)
     request = prepare_buy(client, market_clock, quote_source)
     assert client.post('/api/v1/strategies/run', json=request).json()['execution']['applied'] is True
-    if label == '策略訊號':
+    if label == '候選詳情':
         assert client.post('/api/v1/strategies/run', json={**request, 'scope': 'market', 'execute_trade': False}).status_code == 200
     seed_legacy_backtest()
     page.goto(f'{url}/{path}')
-    if label == '策略訊號':
-        page.get_by_role('tab', name='BUY 1', exact=True).click()
+    if label == '候選詳情':
         market = page.locator('section').filter(has=page.get_by_role('heading', name='市場股票候選', exact=True))
         evidence = market.get_by_text('策略理由：收盤價高於 200 日均線，且 RSI(2) 低於 5。', exact=True)
     elif label == '回測紀錄':

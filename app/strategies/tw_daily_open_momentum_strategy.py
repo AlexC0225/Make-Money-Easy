@@ -2,6 +2,7 @@ from statistics import mean
 
 from app.db.models.market_data import DailyPrice
 from app.strategies.base import StrategySignal
+from app.strategies.research_evidence import condition, research_evidence
 
 
 class TaiwanDailyOpenMomentumLongStrategy:
@@ -15,10 +16,9 @@ class TaiwanDailyOpenMomentumLongStrategy:
     name = "tw_daily_open_momentum_long"
     version = '1'
     analysis_context = 'after_close'
-    title = "Taiwan Daily Open Momentum Long-only"
+    title = "台股隔日開盤動能做多"
     description = (
-        "Conservative Taiwan momentum rules with liquidity and trend filters, "
-        "daily open execution, and fixed plus ATR-based risk control."
+        "依收盤日線檢查流動性、趨勢與動能，於後續開盤評估成交，搭配固定幅度及 ATR 風險規則。"
     )
     minimum_required_history = 121
     execution_timing = "next_market_open"
@@ -86,6 +86,23 @@ class TaiwanDailyOpenMomentumLongStrategy:
         protective_stop = max(protective_stop_candidates) if protective_stop_candidates else None
 
         snapshot = {
+            'research_evidence': research_evidence([
+                condition('price_floor', '收盤價下限', latest_close, '>', self.price_floor, '元'),
+                condition('volume', '20 日平均成交量', avg_volume20, '>=', self.minimum_average_volume, '股'),
+                condition('turnover', '20 日平均成交額', avg_turnover20, '>=', self.minimum_average_turnover, '元'),
+                condition('close_above_ma20', '收盤價高於 20 日均線', latest_close, '>', ma20, '元'),
+                condition('ma20_above_ma60', '20 日均線高於 60 日均線', ma20, '>', ma60, '元'),
+                condition('ma60_above_ma120', '60 日均線高於 120 日均線', ma60, '>', ma120, '元'),
+                condition('ma20_slope', '20 日均線變化', ma20_slope, '>', 0, '元'),
+                condition('ma60_slope', '60 日均線變化', ma60_slope, '>', 0, '元'),
+                condition('return20', '20 日報酬', return20, '>', self.minimum_return_20, '比例'),
+                condition('return60', '60 日報酬', return60, '>', self.minimum_return_60, '比例'),
+                condition('return120', '120 日報酬', return120, '>', self.minimum_return_120, '比例'),
+                condition('breakout', '收盤價突破前 20 日收盤高點', latest_close, '>', breakout_level, '元'),
+                condition('relative_volume', '相對成交量', relative_volume, '>=', self.minimum_relative_volume, '倍'),
+                condition('extension', '高於 20 日均線的幅度', extension_above_ma20, '<=', self.maximum_extension_above_ma20, '比例'),
+            ], [f'保護價採成本下方 {self.initial_stop_pct:.0%}、成本減 {self.initial_stop_atr_multiple} 倍 ATR、持倉最高收盤減 {self.trailing_stop_atr_multiple} 倍 ATR 中較高者。',
+                f'收盤跌破保護價或 20 日均線、短期動能惡化或持有達 {self.max_holding_days} 個交易日觸發退出；跳空可能越過保護價。']),
             "close": round(latest_close, 4),
             "ma20": round(ma20, 4),
             "ma60": round(ma60, 4),

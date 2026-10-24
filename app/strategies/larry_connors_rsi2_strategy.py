@@ -2,13 +2,14 @@ from statistics import mean
 
 from app.db.models.market_data import DailyPrice
 from app.strategies.base import StrategySignal
+from app.strategies.research_evidence import condition, research_evidence
 
 
 class LarryConnorsRsi2LongStrategy:
     name = "connors_rsi2_long"
     version = '1'
     analysis_context = 'after_close'
-    title = "Larry Connors RSI(2) Long-only"
+    title = "康納斯 RSI(2) 日線做多"
     description = "收盤高於 SMA200 且 RSI(2) < 5 時做多，採日線均值回歸。"
     minimum_required_history = 200
     execution_timing = "next_market_open"
@@ -35,6 +36,11 @@ class LarryConnorsRsi2LongStrategy:
         has_position = bool(position_context and position_context.get("quantity", 0) > 0)
 
         snapshot = {
+            'research_evidence': research_evidence([
+                condition('trend', '收盤價高於長期均線', latest_close, '>', sma200, '元'),
+                condition('entry_rsi', 'RSI(2) 低於入場門檻', rsi2, '<', self.entry_rsi),
+            ], [f'持倉時 RSI(2) 高於 {self.exit_rsi}、收盤價高於成本或持有達 {self.max_holding_days} 個交易日即觸發退出規則。',
+                '均值回歸可能遇到持續下跌；此策略沒有固定價格停損，退出規則不保證成交價。']),
             "close": latest_close,
             "sma200": round(sma200, 4),
             "rsi2": round(rsi2, 4),

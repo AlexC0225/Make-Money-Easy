@@ -38,6 +38,7 @@ def strategy_manifest(strategy) -> dict:
     descriptive = ('name', 'version', 'title', 'description', 'analysis_context')
     source = inspect.getsource(type(strategy))
     dependencies = {'base': inspect.getsource(import_module('app.strategies.base'))}
+    dependencies['research_evidence'] = inspect.getsource(import_module('app.strategies.research_evidence'))
     if strategy.name == 'hybrid_tw_strategy':
         dependencies.update(twstock=metadata.version('twstock'),
                             adapter=inspect.getsource(import_module('app.strategies.twstock_adapter')))

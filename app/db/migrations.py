@@ -52,6 +52,7 @@ REVISIONS = (
     )),
     ("0019_sync_jobs", "sync_jobs", ()),
     ("0020_automation_jobs", "automation_jobs", ()),
+    ("0021_candidate_batches", "candidate_batches", ()),
 )
 
 

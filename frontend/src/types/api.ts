@@ -584,3 +584,27 @@ export type WatchlistItem = {
   note?: string | null
   created_at: string
 }
+
+export type ResearchCondition = {
+  key: string; label: string; value: number | boolean; comparison: string
+  threshold: number | boolean; unit: string; passed: boolean
+}
+
+export type CandidateResult = {
+  stock_code: string; stock_name: string | null; industry: string | null
+  status: 'candidate' | 'excluded' | 'blocked' | 'failed'; signal: string | null
+  signal_id: number | null; reason: string | null; data_readiness: DailyDataReadiness | null
+  indicators: Record<string, unknown>
+  evidence: { version: string; conditions: ResearchCondition[]; invalidation: string; risks: string[]; limitations: string[] } | null
+}
+
+export type CandidateBatchSummary = {
+  id: string; strategy_name: string; strategy_version: string; strategy_title: string
+  analysis_context: 'after_close' | 'intraday'; generated_at: string; data_version: string
+  universe: { selection: string; codes: string[]; notice: string }
+}
+
+export type CandidateBatch = CandidateBatchSummary & {
+  results: CandidateResult[]
+  current_validity?: Record<string, { usable: boolean; reason: string }>
+}

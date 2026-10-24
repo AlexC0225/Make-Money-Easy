@@ -1,26 +1,20 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '../api'
 import { Panel } from '../components/Panel'
 import { QueryStatus } from '../components/QueryStatus'
 import { DailyDataStatus } from '../components/DailyDataStatus'
-import { signalCategory as normalizeSignalTab, signalTabLabels, type SignalTab } from '../lib/signals'
-import { clsx, formatCurrency } from '../lib/format'
+import { CandidateResearch } from '../components/CandidateResearch'
+import { signalCategory as normalizeSignalTab, signalTabLabels } from '../lib/signals'
+import { formatCurrency } from '../lib/format'
 import { getActiveUserId } from '../lib/storage'
+import { strategyReason } from '../lib/strategyReasons'
 import type { StrategySignal } from '../types/api'
 
-const ALL_INDUSTRIES = '__ALL_INDUSTRIES__'
 const executionLabels: Record<string, string> = {
   APPLIED: '已成交', FILLED: '已成交', REJECTED: '已拒絕', FAILED: '失敗', SKIPPED: '已略過', BLOCKED: '已阻擋', PENDING: '處理中',
-}
-const strategyReasons: Record<string, string> = {
-  trend_above_sma200_and_rsi2_below_5: '收盤價高於 200 日均線，且 RSI(2) 低於 5。',
-  rsi2_above_70: 'RSI(2) 高於 70，符合出場條件。',
-  close_above_entry_price: '收盤價高於進場成本，符合出場條件。',
-  max_hold_2_days: '已達兩個交易日的持有期限。',
-  holding_wait_exit: '持有中，尚未符合出場條件。',
-  entry_condition_not_met: '尚未符合進場條件。',
 }
 
 function signalBadge(signal: string) {
@@ -51,7 +45,7 @@ function SignalCard({ signal }: { signal: StrategySignal }) {
         <strong>{signal.strategy_name} / {signal.stock_code} {signal.stock_name}</strong>
         <span className="signal-industry-tag">{getIndustryLabel(signal.industry)}</span>
       </div>
-      <p>策略理由：{strategyReasons[signal.signal_reason ?? ''] ?? signal.signal_reason ?? '未記錄'}</p>
+      <p>策略理由：{strategyReason(signal.signal_reason)}</p>
       {normalizeSignalTab(signal) === 'UNKNOWN' ? <p className="error-text">未知訊號（{signal.signal}），不可作為交易建議。</p> : null}
       <p>策略版本 {signal.strategy_version}；{signal.analysis_context === 'after_close' ? '收盤分析' : '盤中訊號'}</p>
       <DailyDataStatus state={signal.data_readiness} />
@@ -70,22 +64,11 @@ function SignalCard({ signal }: { signal: StrategySignal }) {
 }
 
 export function StrategySignalsPage() {
+  const [, setParams] = useSearchParams()
   const activeUserId = getActiveUserId()
   const queryClient = useQueryClient()
   const [code, setCode] = useState('2330')
   const [strategyName, setStrategyName] = useState('connors_rsi2_long')
-  const [selectedSignalTab, setSelectedSignalTab] = useState<SignalTab>('BUY')
-  const [selectedIndustry, setSelectedIndustry] = useState<string>(ALL_INDUSTRIES)
-  const signalTabs: SignalTab[] = ['SELL', 'HOLD', 'BUY', 'BLOCKED', 'UNKNOWN']
-
-  const signalsQuery = useQuery({
-    queryKey: ['signals', 'market', 'latest'],
-    queryFn: () => api.listSignals({ scope: 'market', latestOnly: true }),
-    staleTime: 30_000,
-    refetchInterval: 30_000,
-    retry: false,
-  })
-
   const tradesQuery = useQuery({
     queryKey: ['portfolio-trades', activeUserId],
     queryFn: () => api.getTrades(activeUserId!, 30),
@@ -102,8 +85,20 @@ export function StrategySignalsPage() {
   const catalogQuery = useQuery({ queryKey: ['strategy-catalog'], queryFn: api.listStrategies })
   const analyze = useMutation({
     mutationFn: (scope: 'market' | 'personal') => api.runStrategy({ scope, code: code.trim(), strategy_name: strategyName, execute_trade: false }),
-    onSuccess: async (result) => {
-      if (result.scope === 'market') setSelectedSignalTab(normalizeSignalTab(result))
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['signals'] })
+    },
+  })
+  const marketAnalyze = useMutation({
+    mutationFn: () => api.createCandidateBatch(strategyName, code.split(/[\s,，、]+/).filter(Boolean)),
+    onSuccess: async (batch) => {
+      setParams((current) => {
+        const next = new URLSearchParams(current)
+        next.set('candidate_batch', batch.id); next.set('candidate_strategy', batch.strategy_name)
+        next.set('candidate_context', batch.analysis_context); next.delete('candidate_industry'); next.delete('candidate_offset')
+        return next
+      })
+      await queryClient.invalidateQueries({ queryKey: ['candidate-batches'] })
       await queryClient.invalidateQueries({ queryKey: ['signals'] })
     },
   })
@@ -115,20 +110,6 @@ export function StrategySignalsPage() {
     refetchInterval: 30_000,
     retry: false,
   })
-
-  const latestSignals = signalsQuery.data ?? []
-  const industryOptions = Array.from(new Set(latestSignals.map((signal) => getIndustryLabel(signal.industry)))).sort(
-    (left, right) => left.localeCompare(right, 'zh-Hant'),
-  )
-  const industryScopedSignals = latestSignals.filter((signal) => {
-    if (selectedIndustry === ALL_INDUSTRIES) {
-      return true
-    }
-    return getIndustryLabel(signal.industry) === selectedIndustry
-  })
-  const filteredSignals = industryScopedSignals.filter(
-    (signal) => normalizeSignalTab(signal) === selectedSignalTab,
-  )
 
   return (
     <div className="page-grid">
@@ -151,85 +132,19 @@ export function StrategySignalsPage() {
         </div>
         <QueryStatus query={catalogQuery} label="策略目錄" />
         <div className="action-row">
-          <button type="button" disabled={analyze.isPending || !code.trim() || !catalogQuery.data} onClick={() => analyze.mutate('market')}>更新市場分析</button>
-          <button type="button" disabled={analyze.isPending || !code.trim() || !catalogQuery.data} onClick={() => analyze.mutate('personal')}>更新個人行動</button>
+          <button type="button" disabled={marketAnalyze.isPending || !code.trim() || !catalogQuery.data} onClick={() => marketAnalyze.mutate()}>更新市場分析</button>
+          <button type="button" disabled={analyze.isPending || !code.trim() || /[\s,，、]/.test(code.trim()) || !catalogQuery.data} onClick={() => analyze.mutate('personal')}>更新個人行動</button>
         </div>
         <p className="muted-text">更新分析只產生研究結果；模擬交易仍由工作臺的計畫執行。</p>
+        <p>市場分析可輸入多個代碼，以逗號分隔，最多 200 檔；個人行動一次分析一檔。</p>
+        {marketAnalyze.isPending ? <p role="status">正在建立候選批次…</p> : null}
+        {marketAnalyze.error ? <p role="alert">{marketAnalyze.error.message}</p> : null}
         {analyze.isPending ? <p role="status">正在分析…</p> : null}
         {analyze.error ? <p className="error-text">{analyze.error.message}</p> : null}
       </Panel>
 
-      <div className="metric-grid">
-        <article className="metric-card">
-          <span>最新紀錄</span>
-          <strong>{signalsQuery.data ? industryScopedSignals.length : '—'}</strong>
-        </article>
-        <article className="metric-card">
-          <span>賣出訊號</span>
-          <strong>{signalsQuery.data ? industryScopedSignals.filter((signal) => normalizeSignalTab(signal) === 'SELL').length : '—'}</strong>
-        </article>
-        <article className="metric-card">
-          <span>持有訊號</span>
-          <strong>{signalsQuery.data ? industryScopedSignals.filter((signal) => normalizeSignalTab(signal) === 'HOLD').length : '—'}</strong>
-        </article>
-        <article className="metric-card">
-          <span>買入訊號</span>
-          <strong>{signalsQuery.data ? industryScopedSignals.filter((signal) => normalizeSignalTab(signal) === 'BUY').length : '—'}</strong>
-        </article>
-      </div>
-
+      <CandidateResearch />
       <div className="dashboard-columns dashboard-columns--wide">
-        <Panel
-          title="市場股票候選"
-          subtitle="最新分析"
-          action={
-            <div className="signal-toolbar">
-              <label className="signal-filter-field">
-                <span>產業</span>
-                <select value={selectedIndustry} onChange={(event) => setSelectedIndustry(event.target.value)}>
-                  <option value={ALL_INDUSTRIES}>全部產業</option>
-                  {industryOptions.map((industry) => (
-                    <option key={industry} value={industry}>
-                      {industry}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          }
-        >
-          <div className="stack-form">
-            <p className="muted-text">每種策略顯示最近一批收盤分析；單股更新只包含該股票，不混入較早的分析。</p>
-            <QueryStatus query={signalsQuery} label="策略訊號" />
-            <div className="tab-row" role="tablist" aria-label="訊號類型">
-              {signalTabs.map((tab) => {
-                const count = industryScopedSignals.filter((signal) => normalizeSignalTab(signal) === tab).length
-                return (
-                  <button
-                    key={tab}
-                    className={clsx('tab-button', selectedSignalTab === tab && 'tab-button--active')}
-                    type="button"
-                    role="tab"
-                    aria-selected={selectedSignalTab === tab}
-                    onClick={() => setSelectedSignalTab(tab)}
-                  >
-                    {signalTabLabels[tab]} {signalsQuery.data ? count : '—'}
-                  </button>
-                )
-              })}
-            </div>
-
-            <div className="signal-list signal-list--scrollable">
-              {filteredSignals.map((signal) => <SignalCard key={signal.id} signal={signal} />)}
-              {signalsQuery.data?.length === 0 ? <div className="empty-card">目前還沒有策略訊號。</div> : null}
-              {latestSignals.length > 0 && filteredSignals.length === 0 ? (
-                <div className="empty-card">目前篩選條件下沒有 {signalTabLabels[selectedSignalTab]} 訊號。</div>
-              ) : null}
-            </div>
-
-          </div>
-        </Panel>
-
         <Panel title="個人持倉行動" subtitle="只有你可見">
           <QueryStatus query={personalQuery} label="個人持倉行動" />
           <div className="signal-list signal-list--scrollable">

@@ -36,8 +36,9 @@ class DailyDataReadiness:
         raise TradingCalendarServiceError('No trading session found in calendar.')
 
     def assess(self, prices: list, *, minimum_history: int = 1, requested_end: date | None = None,
-               start_date: date | None = None, for_execution: bool = False) -> DailyDataReadinessRead:
-        now = market_now()
+               start_date: date | None = None, for_execution: bool = False,
+               now: datetime | None = None) -> DailyDataReadinessRead:
+        now = now or market_now()
         latest = max((bar.trade_date for bar in prices if bar.trade_date <= now.date()), default=None)
         common = dict(checked_at=now, latest_data_date=latest)
         try:

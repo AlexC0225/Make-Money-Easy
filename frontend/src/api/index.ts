@@ -1,6 +1,8 @@
 import { request } from './client'
 import type {
   AutomationConfig,
+  CandidateBatch,
+  CandidateBatchSummary,
   DailyDataReadiness,
   AutomationConfigUpdatePayload,
   AutomationRunResult,
@@ -38,6 +40,13 @@ import type {
 } from '../types/api'
 
 export const api = {
+  createCandidateBatch: (strategyName: string, codes: string[]) => request<CandidateBatch>('/strategies/candidate-batches', {
+    method: 'POST', body: JSON.stringify({ strategy_name: strategyName, analysis_context: 'after_close', codes }),
+  }),
+  listCandidateBatches: (strategyName: string, context: string, offset = 0) => request<CandidateBatchSummary[]>('/strategies/candidate-batches', {
+    params: { strategy_name: strategyName, analysis_context: context, limit: 20, offset },
+  }),
+  getCandidateBatch: (id: string) => request<CandidateBatch>(`/strategies/candidate-batches/${encodeURIComponent(id)}`),
   submitBacktestJob: (payload: BacktestRunPayload, submissionKey: string) => request<BacktestJob>('/backtest-jobs', {
     method: 'POST', headers: { 'Idempotency-Key': submissionKey }, body: JSON.stringify(payload),
   }),

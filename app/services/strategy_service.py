@@ -88,6 +88,16 @@ class StrategyService:
         if stock is None:
             raise StrategyServiceError("Stock not found. Please sync the stock first.")
 
+        if user_id is None:
+            if execute_trade:
+                raise StrategyServiceError('Executing a strategy requires user_id.')
+            from app.services.candidate_research_service import CandidateResearchService
+            batch = CandidateResearchService(self.session).generate(strategy_name, [code])
+            result = batch['results'][0]
+            if result['signal_id'] is None:
+                raise StrategyServiceError(result['reason'])
+            return self._serialize_signal_run(self.session.get(StrategyRun, result['signal_id']))
+
         scope = 'personal' if user_id is not None else 'market'
         position_context = self._build_position_context(user_id=user_id, stock_id=stock.id) if user_id is not None else None
         portfolio_context = None
@@ -296,20 +306,15 @@ class StrategyService:
         else:
             stock_codes = [stock.code for stock in self.stock_repository.list_active_stocks(limit=limit)]
 
-        processed = 0
-        saved_signals = 0
-        failed_codes: list[str] = []
-        analysis_batch_id = str(uuid4())
-
-        for code in stock_codes:
-            try:
-                self.run_strategy(code=code, strategy_name=strategy_name, analysis_batch_id=analysis_batch_id)
-                processed += 1
-                saved_signals += 1
-            except StrategyServiceError:
-                failed_codes.append(code)
-
-        return processed, saved_signals, failed_codes
+        if not stock_codes:
+            return 0, 0, []
+        from app.services.candidate_research_service import CandidateResearchService
+        batch = CandidateResearchService(self.session).generate(
+            strategy_name, stock_codes, selection='explicit' if codes else 'stored_active',
+        )
+        failed_codes = [item['stock_code'] for item in batch['results'] if item['signal_id'] is None]
+        saved_signals = len(batch['results']) - len(failed_codes)
+        return saved_signals, saved_signals, failed_codes
 
     def _apply_signal_to_portfolio(
         self,

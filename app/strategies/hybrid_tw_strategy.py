@@ -4,6 +4,7 @@ import twstock
 
 from app.db.models.market_data import DailyPrice
 from app.strategies.base import StrategySignal
+from app.strategies.research_evidence import condition, research_evidence
 from app.strategies.twstock_adapter import TwStockAnalyticsAdapter
 
 
@@ -11,8 +12,8 @@ class HybridTwStrategy:
     name = "hybrid_tw_strategy"
     version = '1'
     analysis_context = 'after_close'
-    title = "Hybrid TW Trend + BestFourPoint"
-    description = "MA20 / MA60 趨勢搭配成交量與 BestFourPoint 訊號。"
+    title = "台股趨勢與四大買賣點"
+    description = "20／60 日均線趨勢搭配成交量與四大買賣點條件。"
     minimum_required_history = 60
     execution_timing = "next_market_open"
     trade_frequency = "signal_based"
@@ -48,6 +49,15 @@ class HybridTwStrategy:
         latest_volume = int(latest.volume or 0)
 
         snapshot = {
+            'research_evidence': research_evidence([
+                condition('buy_point', '四大買賣點出現買入條件', bool(buy_reason), '=', True, '條件'),
+                condition('ma20_above_ma60', '20 日均線高於 60 日均線', ma20, '>', ma60, '元'),
+                condition('close_above_ma20', '收盤價高於 20 日均線', latest_close, '>', ma20, '元'),
+                condition('volume', '成交量不低於 20 日平均', latest_volume, '>=', avg_volume20, '股'),
+            ], ['出現四大買賣點賣出條件或收盤價跌破 20 日均線會產生賣出判斷。',
+                '市場賣出判斷不代表個人已持倉或可放空；模擬交易仍須檢查持股及成交條件。']),
+            'best_four_point_buy_reason': buy_reason or None,
+            'best_four_point_sell_reason': sell_reason or None,
             "close": latest_close,
             "ma5": ma5_series[-1],
             "ma20": ma20,

@@ -1,0 +1,38 @@
+const reasons: Record<string, string> = {
+  trend_above_sma200_and_rsi2_below_5: '收盤價高於 200 日均線，且 RSI(2) 低於 5。',
+  rsi2_above_70: 'RSI(2) 高於 70，符合出場條件。',
+  close_above_entry_price: '收盤價高於進場成本，符合出場條件。',
+  max_hold_2_days: '已達兩個交易日的持有期限。',
+  holding_wait_exit: '持有中，尚未符合出場條件。',
+  entry_condition_not_met: '尚未符合進場條件。',
+  price_floor_filter: '收盤價未高於價格下限。',
+  volume_filter: '平均成交量未達門檻。',
+  turnover_filter: '平均成交額未達門檻。',
+  trend_filter: '價格與均線未形成所需的多頭排列。',
+  ma20_slope_filter: '20 日均線尚未向上。',
+  ma60_slope_filter: '60 日均線尚未向上。',
+  return20_filter: '20 日報酬未高於門檻。',
+  return60_filter: '60 日報酬未高於門檻。',
+  return120_filter: '120 日報酬未高於門檻。',
+  breakout_not_confirmed: '收盤價尚未突破前期高點。',
+  relative_volume_filter: '相對成交量未達門檻。',
+  volume_expansion_filter: '成交量擴張未高於門檻。',
+  too_extended_above_ma20: '收盤價與 20 日均線的距離超過上限。',
+  rsi14_filter: 'RSI(14) 未高於入場門檻。',
+  trend_momentum_breakout_confirmed: '趨勢、動能與突破條件均符合。',
+  trend_breakout_volume_rsi_confirmed: '趨勢、突破、量能與 RSI 條件均符合。',
+  trend_filter_not_triggered: '趨勢與買賣點尚未觸發。',
+  close_below_protective_stop: '收盤價跌破保護價。',
+  close_below_ma20: '收盤價跌破 20 日均線。',
+  close_below_ma10: '收盤價跌破 10 日均線。',
+  short_term_momentum_deterioration: '短期均線與報酬同時轉弱。',
+  max_hold_30_days: '已達 30 個交易日的持有期限。',
+  max_hold_20_days: '已達 20 個交易日的持有期限。',
+  holding_momentum_position: '持有動能部位，尚未觸發退出。',
+  rsi14_below_50: 'RSI(14) 低於退出門檻。',
+  close_below_atr_trailing_stop: '收盤價跌破 ATR 移動停損。',
+}
+
+export function strategyReason(reason?: string | null) {
+  return reason ? reasons[reason] ?? reason : '未記錄'
+}

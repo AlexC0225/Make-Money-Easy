@@ -35,12 +35,13 @@ function toDateInputValue(input: Date) {
 }
 
 export function DashboardPage() {
-  const [, setSearchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const linkedSymbol = searchParams.get('symbol')?.trim().toUpperCase() || null
   const queryClient = useQueryClient()
   const activeUserId = getActiveUserId()
-  const [symbolInput, setSymbolInput] = useState('2330')
+  const [symbolInput, setSymbolInput] = useState(linkedSymbol ?? '2330')
   const [resolvedStockCode, setResolvedStockCode] = useState<string | null>(null)
-  const [activeSymbol, setActiveSymbol] = useState<string | null>(null)
+  const [activeSymbol, setActiveSymbol] = useState<string | null>(linkedSymbol)
   const [quoteThrottleMessage, setQuoteThrottleMessage] = useState<string | null>(null)
   const [chartStart, setChartStart] = useState(() => {
     const today = new Date()

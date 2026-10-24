@@ -2,6 +2,7 @@ from statistics import mean
 
 from app.db.models.market_data import DailyPrice
 from app.strategies.base import StrategySignal
+from app.strategies.research_evidence import condition, research_evidence
 
 
 class TaiwanMomentumBreakoutLongStrategy:
@@ -10,10 +11,9 @@ class TaiwanMomentumBreakoutLongStrategy:
     name = "tw_momentum_breakout_long"
     version = '1'
     analysis_context = 'after_close'
-    title = "Taiwan Momentum Breakout Long-only"
+    title = "台股動能突破做多"
     description = (
-        "Trend filter + 20-day breakout + volume expansion + RSI(14), "
-        "with ATR-based trailing stop and max holding period control."
+        "結合趨勢、20 日突破、量能擴張及 RSI(14)，以 ATR 移動停損與持有期限管理退出。"
     )
     minimum_required_history = 120
     execution_timing = "next_market_open"
@@ -71,6 +71,19 @@ class TaiwanMomentumBreakoutLongStrategy:
                 trailing_stop = max(trailing_stop, initial_stop)
 
         snapshot = {
+            'research_evidence': research_evidence([
+                condition('price_floor', '收盤價下限', latest_close, '>', self.price_floor, '元'),
+                condition('volume', '20 日平均成交量', avg_volume20, '>=', self.minimum_average_volume, '股'),
+                condition('turnover', '20 日平均成交額', avg_turnover20, '>=', self.minimum_average_turnover, '元'),
+                condition('close_above_ma20', '收盤價高於 20 日均線', latest_close, '>', ma20, '元'),
+                condition('ma20_above_ma60', '20 日均線高於 60 日均線', ma20, '>', ma60, '元'),
+                condition('ma60_slope', '60 日均線變化', ma60_slope, '>', 0, '元'),
+                condition('return60', '60 日報酬', return60, '>', self.minimum_return_60, '比例'),
+                condition('breakout', f'收盤價突破前 {self.breakout_lookback} 日收盤高點', latest_close, '>', breakout_level, '元'),
+                condition('relative_volume', '相對成交量', relative_volume, '>', self.volume_expansion_ratio, '倍'),
+                condition('entry_rsi', 'RSI(14) 入場門檻', rsi14, '>', self.minimum_rsi_entry),
+            ], [f'收盤跌破 10 日均線、RSI(14) 低於 {self.maximum_rsi_exit} 或持有達 {self.max_holding_days} 個交易日觸發退出。',
+                f'停損以成本減 {self.initial_stop_atr_multiple} 倍 ATR 與持倉最高收盤減 {self.trailing_stop_atr_multiple} 倍 ATR 管理；突破可能失敗，跳空可能越過停損。']),
             "close": round(latest_close, 4),
             "ma10": round(ma10, 4),
             "ma20": round(ma20, 4),

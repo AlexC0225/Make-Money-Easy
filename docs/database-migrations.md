@@ -40,3 +40,5 @@ API 與排程啟動都透過 `create_db_and_tables` 執行有版本的增量升�
 `0018_backtest_job_idempotency` 新增 nullable 提交識別、條件指紋及來源任務外鍵，並建立 `(owner_id, submission_key)` 唯一索引。舊任務維持 null，不臆測提交意圖，原快照與狀態保留；SQLite／PostgreSQL 舊表與重複升級經任務 API、實際 worker 驗證可繼續執行。
 
 `0019_sync_jobs` 建立持久同步進度表，保存狀態、程序角色及逐檔結果，取代程序內記憶體。`0020_automation_jobs` 建立成員擁有的策略任務表，每檔結果與帳本同交易提交。新程序重複啟動可讀回完成紀錄，原 running 任務明確結束為失敗。舊記憶體進度及文字日誌沒有可驗證的任務來源，不補造歷史。契約見 [同步與策略任務](operational-jobs.md)。
+
+`0021_candidate_batches` 建立共同市場研究批次，保存策略與行情快照、原始結果及股票池。舊市場／個人訊號不回填為候選批次，不推定缺失的行情證據。新批次與對應市場訊號同交易提交，詳見 [股票候選研究](candidate-research.md)。
