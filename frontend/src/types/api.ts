@@ -596,12 +596,20 @@ export type CandidateResult = {
   signal_id: number | null; reason: string | null; data_readiness: DailyDataReadiness | null
   indicators: Record<string, unknown>
   evidence: { version: string; conditions: ResearchCondition[]; invalidation: string; risks: string[]; limitations: string[] } | null
+  ranking?: {
+    status: 'ranked' | 'not_candidate' | 'unavailable'; score: number | null; rank: number | null; reason: string | null
+    components: (ResearchCondition & { weight: number; normalized_margin: number; points: number; contribution: number })[]
+  }
 }
 
 export type CandidateBatchSummary = {
   id: string; strategy_name: string; strategy_version: string; strategy_title: string
   analysis_context: 'after_close' | 'intraday'; generated_at: string; data_version: string
   universe: { selection: string; codes: string[]; notice: string }
+  ranking_policy?: {
+    version: string; supported: boolean; component_keys: string[]; formula: string
+    score_decimals: number; tie_breaker: string; notice: string
+  }
 }
 
 export type CandidateBatch = CandidateBatchSummary & {

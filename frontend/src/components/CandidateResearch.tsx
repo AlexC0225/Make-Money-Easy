@@ -4,7 +4,7 @@ import { api } from '../api'
 import { jobTime } from '../lib/jobStatus'
 import { strategyReason } from '../lib/strategyReasons'
 import { useSession } from '../lib/session'
-import type { ResearchCondition } from '../types/api'
+import type { CandidateBatchSummary, CandidateResult, ResearchCondition } from '../types/api'
 import { Panel } from './Panel'
 import { QueryStatus } from './QueryStatus'
 import { DailyDataStatus } from './DailyDataStatus'
@@ -29,6 +29,33 @@ function Conditions({ rows }: { rows: ResearchCondition[] }) {
       <td>{row.comparison}</td><td>{conditionValue(row.threshold, row.unit)}</td><td>{row.passed ? '符合' : '未符合'}</td>
     </tr>)}</tbody>
   </table></div>
+}
+
+function Ranking({ result, policy }: { result: CandidateResult; policy: CandidateBatchSummary['ranking_policy'] }) {
+  const ranking = result.ranking
+  if (result.status !== 'candidate' || result.signal !== 'BUY') return <p>此結果不提供候選分數。</p>
+  if (!policy || !ranking) return <p>此舊批次未保存評分，請重新分析以建立新版排序。</p>
+  if (ranking.status !== 'ranked' || ranking.score === null || ranking.rank === null) {
+    return <p>{ranking.reason ?? '此候選尚無可用評分。'}</p>
+  }
+  const score = (value: number) => value.toLocaleString('zh-TW', { maximumFractionDigits: policy.score_decimals })
+  return <>
+    <p>批次第 {ranking.rank} 名 · 條件符合分數 {score(ranking.score)} 分</p>
+    <details><summary>檢視評分組成</summary>
+      <p>規則版本：{policy.version}</p>
+      <p>{policy.formula}</p>
+      <p>總分保留 {policy.score_decimals} 位小數；同分依股票代碼遞增。</p>
+      <p>僅對原策略已入選候選評分；未列入評分的條件仍須符合原策略門檻。</p>
+      <div className="table-wrap"><table className="data-table">
+        <thead><tr><th>評分條件</th><th>實際值</th><th>比較</th><th>門檻</th><th>分項分數</th><th>權重</th><th>總分貢獻</th></tr></thead>
+        <tbody>{ranking.components.map((item) => <tr key={item.key}>
+          <td>{item.label}</td><td>{conditionValue(item.value, item.unit)}</td><td>{item.comparison}</td>
+          <td>{conditionValue(item.threshold, item.unit)}</td><td>{score(item.points)}</td>
+          <td>{score(item.weight * 100)}%</td><td>{score(item.contribution)}</td>
+        </tr>)}</tbody>
+      </table></div>
+    </details>
+  </>
 }
 
 export function CandidateResearch() {
@@ -98,7 +125,11 @@ export function CandidateResearch() {
       <p>產生時間：{jobTime(batch.generated_at)}</p>
       <p>評估範圍：{batch.universe.codes.join('、')}</p>
       <p>{batch.universe.notice}</p>
-      <p>本批次共 {batch.results.length} 檔；成功評估 {batch.results.filter((row) => ['BUY', 'SELL', 'HOLD'].includes(row.signal ?? '')).length} 檔；入選 {batch.results.filter((row) => row.status === 'candidate' && row.signal === 'BUY').length} 檔。下列順序按代碼，尚未評分排序。</p>
+      <p>本批次共 {batch.results.length} 檔；成功評估 {batch.results.filter((row) => ['BUY', 'SELL', 'HOLD'].includes(row.signal ?? '')).length} 檔；入選 {batch.results.filter((row) => row.status === 'candidate' && row.signal === 'BUY').length} 檔。</p>
+      {batch.ranking_policy ? <>
+        <p>{batch.ranking_policy.notice}</p>
+        <p>已評分候選依保存分數遞減，同分依股票代碼遞增；其餘結果按代碼顯示。篩選保留原批次名次。</p>
+      </> : <p>此舊批次未保存排序規則，保留原始順序。</p>}
       <details><summary>批次與資料版本</summary><p>批次：{batch.id}</p><p>資料版本：{batch.data_version}</p></details>
       {rows.length === 0 ? <p>此批次沒有符合產業篩選的股票。</p> : null}
       {rows.map((row) => <article key={row.stock_code} aria-label={`股票 ${row.stock_code} 研究詳情`} className="signal-item signal-item--stacked">
@@ -106,6 +137,7 @@ export function CandidateResearch() {
         {!knownSignal(row.signal) ? <p role="alert">未知訊號（{row.signal}），不可作為交易建議。</p> : null}
         <p>{row.industry || '未分類'}</p>
         <p>策略理由：{strategyReason(row.reason)}</p>
+        <Ranking result={row} policy={batch.ranking_policy} />
         {row.data_readiness ? <>
           <p>資料日期：{row.data_readiness.latest_data_date ?? '未記錄'}</p>
           <DailyDataStatus state={row.data_readiness} />

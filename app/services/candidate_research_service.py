@@ -11,6 +11,7 @@ from app.db.models.stock import Stock
 from app.db.models.strategy import StrategyRun
 from app.services import daily_data_readiness
 from app.services.backtest_experiment import STOCK_FIELDS, capture_price, content_version, strategy_manifest
+from app.services.candidate_ranking import rank_candidates
 from app.services.daily_data_readiness import DailyDataReadiness
 from app.services.strategy_service import StrategyService, StrategyServiceError
 
@@ -97,15 +98,17 @@ class CandidateResearchService:
             self.session.flush()
             item['signal_id'] = row.id
             results.append(item)
+        ranking_policy, results = rank_candidates(strategy_name, results)
         result = {'id': batch_id, 'strategy_name': strategy_name, 'strategy_version': strategy.version,
                   'strategy_title': strategy.title, 'analysis_context': analysis_context,
                   'generated_at': now.astimezone(timezone.utc).isoformat(), 'data_version': data_version,
                   'universe': {'selection': selection, 'codes': codes,
                                'notice': '僅評估本批次列出的股票；不代表掃描全市場，也不含歷史時點股票池。'},
-                  'results': results}
+                  'results': results, 'ranking_policy': ranking_policy}
         row = CandidateBatch(id=batch_id, strategy_name=strategy_name, strategy_version=strategy.version,
                              analysis_context=analysis_context, generated_at=now.astimezone(timezone.utc),
-                             result_json=result, snapshot_json={'strategy': manifest, 'market': market, 'data_version': data_version})
+                             result_json=result, snapshot_json={'strategy': manifest, 'market': market, 'data_version': data_version,
+                                                               'ranking_policy': ranking_policy})
         self.session.add(row)
         self.session.flush()
         return result
