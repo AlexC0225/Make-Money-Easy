@@ -8,7 +8,8 @@ from tests.test_stocks import FakeTwStockClient
 
 
 @pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], indirect=True)
-def test_member_checks_warmup_before_running_and_sees_saved_effective_interval(client, browser_page, market_clock):
+@pytest.mark.parametrize('submission_response_delay_ms', [0, 6000], ids=['normal_response', 'slow_response'])
+def test_member_checks_warmup_before_running_and_sees_saved_effective_interval(client, browser_page, market_clock, submission_response_delay_ms):
     from playwright.sync_api import expect
 
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
@@ -29,7 +30,20 @@ def test_member_checks_warmup_before_running_and_sees_saved_effective_interval(c
     report = page.get_by_role('region', name='執行前資料預檢', exact=True)
     expect(report.get_by_text('整體有效區間：2025-10-08 ～ 2025-10-09', exact=True)).to_be_visible()
     expect(report.get_by_text('暖機使有效起點延後；要求區間並非完整測試期間。', exact=True)).to_be_visible()
+    # Delay only delivery of the real HTTP response; the API and worker still run.
+    page.evaluate('''(delay) => {
+        const send = window.fetch.bind(window);
+        window.fetch = async (...args) => {
+            const response = await send(...args);
+            if (args[0] === '/api/v1/backtest-jobs' && args[1]?.method === 'POST') {
+                await new Promise(resolve => setTimeout(resolve, delay));
+            }
+            return response;
+        };
+    }''', submission_response_delay_ms)
     page.get_by_role('button', name='開始回測', exact=True).click()
+    job = page.get_by_role('region', name='回測任務詳情', exact=True)
+    expect(job.get_by_text('已完成', exact=True)).to_be_visible(timeout=15000)
     saved = page.get_by_role('region', name='當次有效區間', exact=True)
     expect(saved.get_by_text('整體有效區間：2025-10-08 ～ 2025-10-09', exact=True)).to_be_visible()
     expect(saved.get_by_text('要求區間：2025-01-02 ～ 2025-10-09', exact=True)).to_be_visible()
