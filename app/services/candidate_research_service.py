@@ -99,8 +99,17 @@ class CandidateResearchService:
             item['signal_id'] = row.id
             results.append(item)
         ranking_policy, results = rank_candidates(strategy_name, results)
+        data_timing = {}
+        for item in results:
+            readiness = item['data_readiness'] or {}
+            data_timing[item['stock_code']] = {
+                'granularity': '1d', 'price_as_of': readiness.get('latest_data_date'),
+                'time_precision': 'trading_date',
+                'delay_status': 'end_of_day' if readiness.get('ready') else readiness.get('status', 'unknown'),
+            }
         result = {'id': batch_id, 'strategy_name': strategy_name, 'strategy_version': strategy.version,
                   'strategy_title': strategy.title, 'analysis_context': analysis_context,
+                  'data_timing': data_timing,
                   'generated_at': now.astimezone(timezone.utc).isoformat(), 'data_version': data_version,
                   'universe': {'selection': selection, 'codes': codes,
                                'notice': '僅評估本批次列出的股票；不代表掃描全市場，也不含歷史時點股票池。'},

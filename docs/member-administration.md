@@ -25,7 +25,7 @@
 | stocks sync、jobs sync 與進度 | 僅管理者 | 一般成員 403；管理者也不能指定他人的同步目標 | 401 | sessions、member_portfolio、authorization_matrix |
 | members GET／POST／PATCH | 僅管理者管理資格 | 一般成員 403，沒有他人帳本入口 | 401 | member_administration、authorization_matrix、瀏覽器流程 |
 
-`tests/test_authorization_matrix.py` 明列目前 52 個受保護操作（含 #16 快照／重跑、#17 預檢、#18 回測任務、#19 重試、#20 執行歷史、#21 候選批次、#23 候選回測條件及 #24 回測比較），逐一檢查匿名、保留的登出 cookie、停用 cookie 與管理操作。它會比對 OpenAPI 操作清單：後續增加端點必須補上分類，並在該票加上有實際私人資料的所有權驗證；清單存在本身不取代上述各領域雙成員測試。
+`tests/test_authorization_matrix.py` 明列目前 53 個受保護操作（含 #16 快照／重跑、#17 預檢、#18 回測任務、#19 重試、#20 執行歷史、#21 候選批次、#23 候選回測條件、#24 回測比較及 #27 研究能力），逐一檢查匿名、保留的登出 cookie、停用 cookie 與管理操作。它會比對 OpenAPI 操作清單：後續增加端點必須補上分類，並在該票加上有實際私人資料的所有權驗證；清單存在本身不取代上述各領域雙成員測試。
 
 ## 正式共用模式的啟用順序
 

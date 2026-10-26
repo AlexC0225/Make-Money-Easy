@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validat
 from pydantic_core import PydanticCustomError
 
 from app.config import get_settings
+from app.core.research_context import INTRADAY_UNAVAILABLE_REASON
 from app.schemas.stock import DailyDataReadinessRead
 from app.services.position_sizing_service import POSITION_SIZING_CASH_PERCENT, POSITION_SIZING_FIXED_SHARES
 
@@ -152,6 +153,7 @@ class BacktestResultRead(BaseModel):
 
 class BacktestRunRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
+    analysis_context: Literal['after_close', 'intraday'] = 'after_close'
     source_candidate_batch_id: str | None = Field(default=None, min_length=1, max_length=36)
     portfolio_mode: bool = False
     user_id: int | None = Field(default=None, ge=1)
@@ -167,6 +169,8 @@ class BacktestRunRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_dates(self):
+        if self.analysis_context == 'intraday':
+            raise ValueError(INTRADAY_UNAVAILABLE_REASON)
         if self.end_date < self.start_date:
             raise ValueError("end_date must be on or after start_date.")
         lot_size = get_settings().default_lot_size

@@ -685,12 +685,22 @@ export type CandidateResult = {
 export type CandidateBatchSummary = {
   id: string; strategy_name: string; strategy_version: string; strategy_title: string
   analysis_context: 'after_close' | 'intraday'; generated_at: string; data_version: string
+  data_timing?: Record<string, ResearchDataTiming>
   universe: { selection: string; codes: string[]; notice: string }
   ranking_policy?: {
     version: string; supported: boolean; component_keys: string[]; formula: string
     score_decimals: number; tie_breaker: string; notice: string
   }
 }
+
+export type ResearchDataTiming = {
+  granularity: '1d'; price_as_of: string | null; time_precision: 'trading_date'; delay_status: string
+}
+
+export type ResearchCapabilities = Record<'after_close' | 'intraday', {
+  label: string; data_granularity: string; candidate_available: boolean; backtest_available: boolean
+  quote_observation_available: boolean; reason_code: string | null; reason: string
+}>
 
 export type CandidateBatch = CandidateBatchSummary & {
   results: CandidateResult[]

@@ -8,6 +8,9 @@ import type { CandidateBatchSummary, CandidateResult, ResearchCondition } from '
 import { Panel } from './Panel'
 import { QueryStatus } from './QueryStatus'
 import { DailyDataStatus } from './DailyDataStatus'
+import { ResearchDataTiming } from './ResearchDataTiming'
+import { batchTimingLabel } from '../lib/researchTiming'
+import { IntradayResearch } from './IntradayResearch'
 
 const resultLabels = { candidate: '入選候選', excluded: '未入選', blocked: '資料未就緒', failed: '評估失敗' }
 
@@ -100,7 +103,7 @@ export function CandidateResearch() {
         {catalog.data?.map((strategy) => <option key={strategy.name} value={strategy.name}>{strategy.title}</option>)}
       </select></label>
       <label>分析情境<select aria-label="分析情境" value={context} onChange={(event) => select('candidate_context', event.target.value, true)}>
-        <option value="after_close">收盤分析</option><option value="intraday">盤中訊號</option>
+        <option value="after_close">收盤分析</option><option value="intraday">盤中觀察</option>
       </select></label>
       <label>產業<select aria-label="產業" value={industry} onChange={(event) => select('candidate_industry', event.target.value)}>
         <option value="">全部產業</option>
@@ -110,10 +113,11 @@ export function CandidateResearch() {
     </div>
     <QueryStatus query={list} label="候選批次" />
     {context === 'intraday' ? <p>現有策略使用日線，尚無盤中研究能力；不以收盤結果代替盤中訊號。</p> : null}
+    {context === 'intraday' ? <IntradayResearch /> : null}
     {list.data?.length === 0 ? <p>目前沒有符合策略與情境的候選批次，請更新市場分析。</p> : null}
     {list.data?.length ? <label>研究批次<select aria-label="研究批次" value={batchId ?? ''} onChange={(event) => select('candidate_batch', event.target.value)}>
       {!list.data.some((item) => item.id === batchId) && batch ? <option value={batch.id}>{jobTime(batch.generated_at)} · v{batch.strategy_version}</option> : null}
-      {list.data.map((item) => <option key={item.id} value={item.id}>{jobTime(item.generated_at)} · v{item.strategy_version} · {item.universe.codes.length} 檔</option>)}
+      {list.data.map((item) => <option key={item.id} value={item.id}>{jobTime(item.generated_at)} · v{item.strategy_version} · {item.universe.codes.length} 檔 · {batchTimingLabel(item)}</option>)}
     </select></label> : null}
     <div className="inline-actions">
       <button className="ghost-button" disabled={offset === 0} onClick={() => changePage(Math.max(0, offset - 20))}>較新批次</button>
@@ -137,6 +141,7 @@ export function CandidateResearch() {
         {!knownSignal(row.signal) ? <p role="alert">未知訊號（{row.signal}），不可作為交易建議。</p> : null}
         <p>{row.industry || '未分類'}</p>
         <p>策略理由：{strategyReason(row.reason)}</p>
+        <ResearchDataTiming timing={batch.data_timing?.[row.stock_code]} />
         <Ranking result={row} policy={batch.ranking_policy} />
         {row.data_readiness ? <>
           <p>資料日期：{row.data_readiness.latest_data_date ?? '未記錄'}</p>

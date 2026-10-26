@@ -15,6 +15,7 @@ MEMBER_ENDPOINTS = [
     ('GET', '/portfolio/trades'), ('POST', '/portfolio/bootstrap'),
     ('GET', '/watchlist'), ('POST', '/watchlist'), ('DELETE', '/watchlist/{code}'),
     ('GET', '/strategies/catalog'), ('GET', '/strategies/automation/{user_id}'),
+    ('GET', '/strategies/research-capabilities'),
     ('PUT', '/strategies/automation/{user_id}'), ('POST', '/strategies/run'),
     ('GET', '/strategies/signals'), ('GET', '/backtests'), ('GET', '/backtests/{result_id}'),
     ('GET', '/backtests/compare'),

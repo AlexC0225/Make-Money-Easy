@@ -17,8 +17,14 @@ from app.services.twstock_client import TwStockClient
 from app.schemas.candidate import CandidateBatchRequest
 from app.services.candidate_research_service import CandidateResearchService
 from app.services.candidate_backtest_source import CandidateBacktestSource, CandidateBacktestSourceError
+from app.core.research_context import research_capabilities
 
 router = APIRouter(prefix="/strategies", tags=["strategies"])
+
+
+@router.get('/research-capabilities', dependencies=[Depends(require_member)])
+def get_research_capabilities():
+    return research_capabilities()
 
 
 @router.post('/candidate-batches', status_code=201, dependencies=[Depends(require_member)])

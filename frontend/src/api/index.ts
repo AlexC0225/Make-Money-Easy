@@ -1,5 +1,6 @@
 import { request } from './client'
 import type {
+  ResearchCapabilities,
   AutomationConfig,
   CandidateBatch,
   CandidateBacktestContext,
@@ -42,6 +43,7 @@ import type {
 } from '../types/api'
 
 export const api = {
+  getResearchCapabilities: () => request<ResearchCapabilities>('/strategies/research-capabilities'),
   createCandidateBatch: (strategyName: string, codes: string[]) => request<CandidateBatch>('/strategies/candidate-batches', {
     method: 'POST', body: JSON.stringify({ strategy_name: strategyName, analysis_context: 'after_close', codes }),
   }),
