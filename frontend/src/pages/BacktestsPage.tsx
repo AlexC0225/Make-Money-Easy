@@ -106,6 +106,14 @@ function BacktestWorkspace({ candidateSource }: { candidateSource?: CandidateBac
     ? Number(resultId) : selectedJobQuery.data?.result_id ?? null
   const beforeId = Number(searchParams.get('before_id')) || undefined
   const pageSize = 12
+  function changeHistoryPage(cursor?: number) {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current)
+      if (cursor) next.set('before_id', String(cursor))
+      else next.delete('before_id')
+      return next
+    })
+  }
 
   const strategyCatalogQuery = useQuery({
     queryKey: ['strategy-catalog'],
@@ -563,9 +571,9 @@ function BacktestWorkspace({ candidateSource }: { candidateSource?: CandidateBac
           <button type="button" disabled={comparisonIds.length === 0} onClick={() => setComparisonIds([])}>清除比較選取</button>
         </div>
         <div className="inline-actions">
-          <button type="button" className="ghost-button" disabled={!beforeId || backtestsQuery.isFetching} onClick={() => setSearchParams({})}>最新紀錄</button>
+          <button type="button" className="ghost-button" disabled={!beforeId || backtestsQuery.isFetching} onClick={() => changeHistoryPage()}>最新紀錄</button>
           <button type="button" className="ghost-button" disabled={(backtestsQuery.data?.length ?? 0) <= pageSize || backtestsQuery.isFetching}
-            onClick={() => setSearchParams({ before_id: String(pageResults[pageResults.length - 1].id) })}>較早紀錄</button>
+            onClick={() => changeHistoryPage(pageResults[pageResults.length - 1].id)}>較早紀錄</button>
         </div>
         <div className="signal-list signal-list--scrollable">
           {pageResults.map((item) => (
