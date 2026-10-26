@@ -16,6 +16,7 @@ from app.services.strategy_service import StrategyService, StrategyServiceError
 from app.services.twstock_client import TwStockClient
 from app.schemas.candidate import CandidateBatchRequest
 from app.services.candidate_research_service import CandidateResearchService
+from app.services.candidate_backtest_source import CandidateBacktestSource, CandidateBacktestSourceError
 
 router = APIRouter(prefix="/strategies", tags=["strategies"])
 
@@ -53,6 +54,14 @@ def get_candidate_snapshot(batch_id: str, db: Session = Depends(get_db_session))
     if result is None:
         raise HTTPException(status_code=404, detail='找不到此候選批次。')
     return result
+
+
+@router.get('/candidate-batches/{batch_id}/backtest-context', dependencies=[Depends(require_member)])
+def get_candidate_backtest_context(batch_id: str, code: str = Query(min_length=1), db: Session = Depends(get_db_session)):
+    try:
+        return CandidateBacktestSource(db).describe(batch_id, code)
+    except CandidateBacktestSourceError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @router.get("/catalog", response_model=list[StrategyDefinitionRead])

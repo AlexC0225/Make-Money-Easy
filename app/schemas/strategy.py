@@ -137,6 +137,8 @@ class BacktestResultRead(BaseModel):
 
 
 class BacktestRunRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    source_candidate_batch_id: str | None = Field(default=None, min_length=1, max_length=36)
     portfolio_mode: bool = False
     user_id: int | None = Field(default=None, ge=1)
     code: str = Field(default="")

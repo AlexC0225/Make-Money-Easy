@@ -21,6 +21,7 @@ export function BacktestJobDetails({ job, retry, retryNew, pending, error }: {
     <p>{job.request.strategy_name} / {job.request.codes.join('、')}</p>
     <p>要求區間：{job.request.start_date} ～ {job.request.end_date}</p>
     <p>提交時間：{jobTime(job.created_at)}</p>
+    {job.source_candidate ? <p><Link to={`/signals?candidate_batch=${encodeURIComponent(job.source_candidate.batch_id)}`}>查看來源候選批次</Link></p> : null}
     {job.status === 'queued' || job.status === 'running' ? <p>可以離開此頁，稍後由任務清單或此網址查看結果。</p> : null}
     {job.error_message ? <p role="alert">{job.error_message}（{job.error_code}）</p> : null}
     {job.source_job_id ? <p>此次重試保留原條件與行情。<Link to={`/backtests?job=${job.source_job_id}`}>原失敗任務</Link></p> : null}

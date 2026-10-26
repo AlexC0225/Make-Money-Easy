@@ -25,6 +25,7 @@ export function BacktestExperimentDetails({ result, rerun, pending, error }: {
     <p>實驗 #{result.id} · <Link to={`/backtests/${result.id}`}>固定網址</Link></p>
     {result.source_result_id ? <p><Link to={`/backtests/${result.source_result_id}`}>來源回測 #{result.source_result_id}</Link></p> : null}
     {experiment ? <>
+      {experiment.source_candidate ? <p><Link to={`/signals?candidate_batch=${encodeURIComponent(experiment.source_candidate.batch_id)}`}>查看來源候選批次</Link></p> : null}
       <strong>{experiment.strategy.title} · 策略版本 {experiment.strategy.version}</strong>
       <p>{experiment.strategy.description}</p>
       <p>分析情境：{experiment.strategy.analysis_context === 'after_close' ? '收盤分析' : experiment.strategy.analysis_context}</p>
@@ -40,12 +41,16 @@ export function BacktestExperimentDetails({ result, rerun, pending, error }: {
         <p>保存行情：{code}，共 {data.row_count} 筆</p>
         <p>{data.first_date ?? '未知'} ～ {data.last_date ?? '未知'}（含暖機）；價格調整方式：{data.adjustment === 'unknown' ? '未知' : data.adjustment}</p>
       </div>)}
-      <details><summary>完整策略參數</summary><dl>{Object.entries(experiment.strategy.parameters).map(([name, value]) =>
-        <div key={name}><dt>{parameterLabels[name] ?? name}</dt><dd>{String(value)}</dd></div>)}</dl></details>
+      <StrategyParameters parameters={experiment.strategy.parameters} />
       <a href={`/api/v1/backtests/${result.id}/snapshot`} download={`backtest-${result.id}-snapshot.json`}>下載實驗與行情快照</a>
     </> : null}
     <p>{result.rerun_unavailable_reason ?? '重跑使用原行情、策略、引擎與成本，不讀取目前表單或最新行情。'}</p>
     <button className="primary-button" type="button" onClick={rerun} disabled={!result.rerun_available || pending}>{pending ? '重跑中…' : '依原快照重跑'}</button>
     {error ? <p role="alert">{error}</p> : null}
   </section>
+}
+
+export function StrategyParameters({ parameters }: { parameters: Record<string, string | number | boolean> }) {
+  return <details><summary>完整策略參數</summary><dl>{Object.entries(parameters).map(([name, value]) =>
+    <div key={name}><dt>{parameterLabels[name] ?? name}</dt><dd>{String(value)}</dd></div>)}</dl></details>
 }

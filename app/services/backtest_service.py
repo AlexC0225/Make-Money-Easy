@@ -15,6 +15,7 @@ from app.services.daily_backtest_engine import run_daily_backtest
 from app.services.backtest_performance import build_performance_report
 from app.services.backtest_preflight import assess_backtest_data
 from app.services.backtest_experiment import capture_experiment, experiment_summary, restore_market, replay_unavailable_reason
+from app.services.candidate_backtest_source import CandidateBacktestSource, CandidateBacktestSourceError
 from app.services.strategy_service import StrategyService, StrategyServiceError
 from app.services.twstock_client import TwStockClient
 
@@ -44,6 +45,7 @@ class BacktestSpec:
     cash_allocation_pct: float
     max_open_positions: int
     portfolio_mode: bool = False
+    source_candidate_batch_id: str | None = None
 
 
 class BacktestService:
@@ -71,6 +73,8 @@ class BacktestService:
 
         snapshot = capture_experiment(payload, strategy, self.settings, stocks_by_code, prices_by_code, start_indices)
         snapshot['data_preflight'] = report
+        if report.get('source_candidate'):
+            snapshot['source_candidate'] = report['source_candidate']
         self._record_effective_ranges(result_payload, report)
         result_payload.update(engine_version=snapshot['engine_version'], data_version=snapshot['data_version'])
 
@@ -99,21 +103,34 @@ class BacktestService:
                                                for row in report['stocks'] if row['status'] == 'unavailable'))
         snapshot = capture_experiment(payload, strategy, self.settings, stocks, prices, indices)
         snapshot['data_preflight'] = report
+        if report.get('source_candidate'):
+            snapshot['source_candidate'] = report['source_candidate']
         return snapshot
 
     def _prepare_backtest(self, payload):
+        if payload.source_candidate_batch_id and (len(payload.codes) != 1 or payload.portfolio_mode):
+            raise BacktestServiceError('候選來源回測須明確指定一檔股票，不能套用預設股票池或投組模式。')
         payload.codes = self._resolve_backtest_codes(payload.codes, user_id=payload.user_id)
         try:
             strategy = self.strategy_service.get_strategy(payload.strategy_name)
         except StrategyServiceError as exc:
             raise BacktestServiceError(str(exc)) from exc
-        stocks, prices = {}, {}
-        for code in payload.codes:
-            stock = self.stock_repository.get_by_code(code)
-            if stock is not None:
-                stocks[code] = stock
-                prices[code] = self.stock_repository.get_daily_prices(stock.id, end_date=payload.end_date)
+        stocks, prices, source = {}, {}, None
+        if payload.source_candidate_batch_id:
+            try:
+                source, stocks, prices = CandidateBacktestSource(self.session).market_for(
+                    payload.source_candidate_batch_id, payload.codes[0], payload.strategy_name, payload.end_date)
+            except CandidateBacktestSourceError as exc:
+                raise BacktestServiceError(str(exc)) from exc
+        else:
+            for code in payload.codes:
+                stock = self.stock_repository.get_by_code(code)
+                if stock is not None:
+                    stocks[code] = stock
+                    prices[code] = self.stock_repository.get_daily_prices(stock.id, end_date=payload.end_date)
         report, indices, prices = assess_backtest_data(payload, strategy, stocks, prices)
+        if source:
+            report['source_candidate'] = source
         return strategy, stocks, prices, report, indices
 
     @staticmethod

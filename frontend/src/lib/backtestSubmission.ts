@@ -15,6 +15,7 @@ export function backtestSubmissionIntent(request: BacktestRunPayload): string {
     max_open_positions: request.max_open_positions,
     portfolio_mode: request.portfolio_mode ?? false,
     user_id: request.user_id,
+    ...(request.source_candidate_batch_id ? { source_candidate_batch_id: request.source_candidate_batch_id } : {}),
   })
 }
 

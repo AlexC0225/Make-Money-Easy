@@ -21,6 +21,8 @@ def serialize_job(row: BacktestJob) -> dict:
     for key in ('created_at', 'started_at', 'finished_at'):
         value = getattr(row, key)
         data[key] = (value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value).astimezone(timezone.utc) if value else None
+    if row.experiment_json.get('source_candidate'):
+        data['source_candidate'] = row.experiment_json['source_candidate']
     return {**data, 'request': row.experiment_json['request']}
 
 
@@ -37,7 +39,11 @@ class BacktestJobService:
 
     def submit(self, spec, submission_key=None):
         submission_key = submission_key or str(uuid4())
-        fingerprint = content_version({key: json_value(value) for key, value in asdict(spec).items()})
+        request = {key: json_value(value) for key, value in asdict(spec).items()}
+        # Keep pre-candidate submission identities valid after this additive change.
+        if request.get('source_candidate_batch_id') is None:
+            request.pop('source_candidate_batch_id', None)
+        fingerprint = content_version(request)
         existing = self._existing_submission(spec.user_id, submission_key, fingerprint)
         if existing is not None:
             return serialize_job(existing)

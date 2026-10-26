@@ -2,6 +2,7 @@ import { request } from './client'
 import type {
   AutomationConfig,
   CandidateBatch,
+  CandidateBacktestContext,
   CandidateBatchSummary,
   DailyDataReadiness,
   AutomationConfigUpdatePayload,
@@ -47,6 +48,8 @@ export const api = {
     params: { strategy_name: strategyName, analysis_context: context, limit: 20, offset },
   }),
   getCandidateBatch: (id: string) => request<CandidateBatch>(`/strategies/candidate-batches/${encodeURIComponent(id)}`),
+  getCandidateBacktestContext: (id: string, code: string) => request<CandidateBacktestContext>(
+    `/strategies/candidate-batches/${encodeURIComponent(id)}/backtest-context`, { params: { code } }),
   submitBacktestJob: (payload: BacktestRunPayload, submissionKey: string) => request<BacktestJob>('/backtest-jobs', {
     method: 'POST', headers: { 'Idempotency-Key': submissionKey }, body: JSON.stringify(payload),
   }),

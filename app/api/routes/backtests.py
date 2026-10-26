@@ -28,6 +28,7 @@ def _normalize_codes(raw_value: str) -> list[str]:
 
 def _backtest_spec(payload: BacktestRunRequest, member: User) -> BacktestSpec:
     return BacktestSpec(
+        source_candidate_batch_id=payload.source_candidate_batch_id,
         portfolio_mode=payload.portfolio_mode,
         user_id=owned_user_id(member, payload.user_id),
         codes=_normalize_codes(payload.code),

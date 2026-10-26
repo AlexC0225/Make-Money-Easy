@@ -156,6 +156,7 @@ export function CandidateResearch() {
             {watchlist.data?.some((item) => item.code === row.stock_code) ? '已在我的自選股' : '加入我的自選股'}
           </button>
           <Link to={`/dashboard?symbol=${encodeURIComponent(row.stock_code)}`}>查看行情</Link>
+          <Link to={`/backtests?candidate_batch=${encodeURIComponent(batch.id)}&candidate_code=${encodeURIComponent(row.stock_code)}`}>以此條件回測</Link>
         </div> : null}
         {add.error && add.variables === row.stock_code ? <p role="alert">{add.error.message}</p> : null}
       </article>)}

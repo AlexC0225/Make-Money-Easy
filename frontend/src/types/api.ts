@@ -336,6 +336,7 @@ export type BacktestPerformance = {
 }
 
 export type BacktestJob = {
+  source_candidate?: CandidateBacktestContext
   id: string
   source_job_id: string | null
   submission_key: string | null
@@ -350,6 +351,7 @@ export type BacktestJob = {
 }
 
 export type BacktestDataPreflight = {
+  source_candidate?: CandidateBacktestContext
   can_run: boolean
   strategy_name: string
   strategy_version: string
@@ -371,6 +373,7 @@ export type BacktestDataPreflight = {
 }
 
 export type BacktestExperiment = {
+  source_candidate?: CandidateBacktestContext
   data_preflight?: BacktestDataPreflight
   schema_version: number
   request: Omit<BacktestRunPayload, 'code' | 'user_id'> & { codes: string[] }
@@ -470,6 +473,7 @@ export type BacktestResult = {
 }
 
 export type BacktestRunPayload = {
+  source_candidate_batch_id?: string
   portfolio_mode?: boolean
   user_id?: number
   code: string
@@ -481,6 +485,18 @@ export type BacktestRunPayload = {
   lot_size: number
   cash_allocation_pct: number
   max_open_positions: number
+}
+
+export type CandidateBacktestContext = {
+  batch_id: string
+  stock_code: string
+  stock_name: string | null
+  generated_at: string
+  data_version: string | null
+  strategy: BacktestExperiment['strategy'] | null
+  available_start: string | null
+  available_end: string | null
+  unavailable_reason: string | null
 }
 
 export type TradeExecution = {

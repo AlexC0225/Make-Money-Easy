@@ -1,11 +1,12 @@
 import { BacktestPerformanceReport } from '../components/BacktestPerformanceReport'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import { api } from '../api'
 import { isApiError } from '../api/client'
 import { BacktestExperimentDetails } from '../components/BacktestExperimentDetails'
+import { CandidateBacktestSource } from '../components/CandidateBacktestSource'
 import { BacktestDataPreflight } from '../components/BacktestDataPreflight'
 import { BacktestJobDetails, BacktestJobs } from '../components/BacktestJobs'
 import { BacktestEquityChart } from '../components/BacktestEquityChart'
@@ -17,7 +18,7 @@ import { Panel } from '../components/Panel'
 import { QueryStatus } from '../components/QueryStatus'
 import { clsx, formatCurrency, formatPercent } from '../lib/format'
 import { getActiveUserId, getBacktestStrategy, setBacktestStrategy } from '../lib/storage'
-import type { BacktestResult, BacktestRunPayload, BacktestTrade } from '../types/api'
+import type { BacktestResult, BacktestRunPayload, BacktestTrade, CandidateBacktestContext } from '../types/api'
 
 function describeStrategy(strategyName?: string) {
   switch (strategyName) {
@@ -39,15 +40,16 @@ function toDateInputValue(input: Date) {
   return `${year}-${month}-${day}`
 }
 
-function createInitialBacktestForm(): BacktestRunPayload {
+function createInitialBacktestForm(source?: CandidateBacktestContext): BacktestRunPayload {
   const today = new Date()
   const start = new Date(today.getFullYear() - 1, today.getMonth(), today.getDate())
 
   return {
-    code: '',
-    strategy_name: getBacktestStrategy() ?? 'hybrid_tw_strategy',
-    start_date: toDateInputValue(start),
-    end_date: toDateInputValue(today),
+    ...(source ? { source_candidate_batch_id: source.batch_id } : {}),
+    code: source?.stock_code ?? '',
+    strategy_name: source?.strategy?.name ?? getBacktestStrategy() ?? 'hybrid_tw_strategy',
+    start_date: source?.available_start ?? toDateInputValue(start),
+    end_date: source?.available_end ?? toDateInputValue(today),
     initial_cash: 1_000_000,
     position_sizing_mode: 'fixed_shares',
     lot_size: 1000,
@@ -67,9 +69,24 @@ function summarizeTarget(result: BacktestResult) {
 }
 
 export function BacktestsPage() {
+  const [search] = useSearchParams()
+  const batchId = search.get('candidate_batch')
+  const code = search.get('candidate_code')
+  const source = useQuery({ queryKey: ['candidate-backtest-context', batchId, code],
+    queryFn: () => api.getCandidateBacktestContext(batchId!, code!), enabled: !!batchId && !!code, retry: false })
+  if (batchId !== null) {
+    if (!batchId || !code) return <div className="info-card"><p role="alert">候選來源缺少批次或股票代碼。</p><Link to="/signals">返回股票研究</Link></div>
+    if (!source.data) return <QueryStatus query={source} label="候選回測條件" />
+    if (source.data.unavailable_reason || !source.data.strategy) return <CandidateBacktestSource source={source.data} />
+    return <BacktestWorkspace key={`${batchId}:${code}`} candidateSource={source.data} />
+  }
+  return <BacktestWorkspace key="general" />
+}
+
+function BacktestWorkspace({ candidateSource }: { candidateSource?: CandidateBacktestContext }) {
   const activeUserId = getActiveUserId()
   const queryClient = useQueryClient()
-  const [form, setForm] = useState<BacktestRunPayload>(() => createInitialBacktestForm())
+  const [form, setForm] = useState<BacktestRunPayload>(() => createInitialBacktestForm(candidateSource))
   const navigate = useNavigate()
   const { resultId } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -97,9 +114,9 @@ export function BacktestsPage() {
     retry: false,
   })
 
-  const selectedStrategyName = strategyCatalogQuery.data?.some((strategy) => strategy.name === form.strategy_name)
+  const selectedStrategyName = candidateSource?.strategy?.name ?? (strategyCatalogQuery.data?.some((strategy) => strategy.name === form.strategy_name)
     ? form.strategy_name
-    : strategyCatalogQuery.data?.[0]?.name ?? form.strategy_name
+    : strategyCatalogQuery.data?.[0]?.name ?? form.strategy_name)
 
   const preflightPayload = { ...form, strategy_name: selectedStrategyName, user_id: activeUserId ?? undefined }
   const preflightMutation = useMutation({ mutationFn: api.preflightBacktest })
@@ -115,7 +132,10 @@ export function BacktestsPage() {
     },
     onSuccess: async (job) => {
       setBacktestStrategy(job.request.strategy_name)
-      navigate(`/backtests?job=${job.id}`)
+      const current = new URLSearchParams(window.location.search)
+      if (!candidateSource || (current.get('candidate_batch') === candidateSource.batch_id && current.get('candidate_code') === candidateSource.stock_code)) {
+        navigate(`/backtests?job=${job.id}`)
+      }
       await queryClient.invalidateQueries({ queryKey: ['backtest-jobs', activeUserId] })
     },
   })
@@ -201,10 +221,12 @@ export function BacktestsPage() {
       <div className="backtest-layout">
         <Panel title="回測設定" subtitle="Manual Backtest">
           <div className="stack-form">
+            {candidateSource ? <CandidateBacktestSource source={candidateSource} /> : null}
             <div className="backtest-form-grid">
               <label>
                 股票代碼 / 投資清單
                 <textarea
+                  disabled={!!candidateSource}
                   rows={3}
                   value={form.code}
                   onChange={(event) => setForm((current) => ({ ...current, code: event.target.value }))}
@@ -215,6 +237,8 @@ export function BacktestsPage() {
               <label>
                 回測策略
                 <select
+                  disabled={!!candidateSource}
+                  aria-label="回測策略"
                   value={selectedStrategyName}
                   onChange={(event) => {
                     const nextStrategy = event.target.value
@@ -222,7 +246,7 @@ export function BacktestsPage() {
                     setBacktestStrategy(nextStrategy)
                   }}
                 >
-                  {(strategyCatalogQuery.data ?? []).map((strategy) => (
+                  {(candidateSource?.strategy ? [candidateSource.strategy] : strategyCatalogQuery.data ?? []).map((strategy) => (
                     <option key={strategy.name} value={strategy.name}>
                       {strategy.title}
                     </option>
@@ -333,7 +357,7 @@ export function BacktestsPage() {
 
             <div className="inline-actions">
               <label>
-                <input type="checkbox" checked={form.portfolio_mode ?? false}
+                <input type="checkbox" checked={form.portfolio_mode ?? false} disabled={!!candidateSource}
                   onChange={(event) => setForm((current) => ({ ...current, portfolio_mode: event.target.checked }))} />
                 以投組模式回測
               </label>

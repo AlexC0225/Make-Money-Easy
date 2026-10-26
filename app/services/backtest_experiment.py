@@ -70,6 +70,8 @@ def capture_price(bar) -> dict:
 
 def capture_experiment(spec, strategy, settings, stocks, prices, start_indices) -> dict:
     request = {key: json_value(value) for key, value in asdict(spec).items() if key != 'user_id'}
+    if request.get('source_candidate_batch_id') is None:
+        request.pop('source_candidate_batch_id', None)
     market = {code: {
         'stock': {name: getattr(stocks[code], name) for name in STOCK_FIELDS},
         'source': 'stored_daily_prices', 'adjustment': 'unknown',
@@ -112,8 +114,13 @@ def replay_unavailable_reason(snapshot, strategies, settings) -> str | None:
         request = snapshot['request']
         required = {'portfolio_mode', 'codes', 'strategy_name', 'start_date', 'end_date', 'initial_cash',
                     'position_sizing_mode', 'lot_size', 'cash_allocation_pct', 'max_open_positions'}
-        if set(request) != required:
+        source_id = request.get('source_candidate_batch_id')
+        optional = {'source_candidate_batch_id'} if source_id is not None else set()
+        if set(request) != required | optional:
             return '實驗快照缺少原始回測條件，無法原樣重跑。'
+        if source_id is not None and (not isinstance(source_id, str) or not source_id
+                                     or snapshot.get('source_candidate', {}).get('batch_id') != source_id):
+            return '實驗快照缺少一致的候選來源，無法原樣重跑。'
         # Validate the retained format without consulting today's API defaults.
         if date.fromisoformat(request['end_date']) < date.fromisoformat(request['start_date']):
             return '實驗快照的回測區間無效，無法原樣重跑。'
