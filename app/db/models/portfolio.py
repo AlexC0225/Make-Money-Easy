@@ -13,6 +13,7 @@ class Position(Base):
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     stock_id: Mapped[int] = mapped_column(ForeignKey("stocks.id"), index=True)
+    entry_trade_id: Mapped[int | None] = mapped_column(ForeignKey("trades.id"), nullable=True)
     quantity: Mapped[int] = mapped_column(Integer, default=0)
     avg_cost: Mapped[float] = mapped_column(Float, default=0)
     market_price: Mapped[float] = mapped_column(Float, default=0)

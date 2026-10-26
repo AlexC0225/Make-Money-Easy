@@ -61,6 +61,9 @@ REVISIONS = (
     ("0023_automation_policies", "automation_configs", (
         ("execution_policy", "JSON"), ("allocation_policy", "JSON"),
     )),
+    ("0024_position_entry_source", "positions", (
+        ("entry_trade_id", "INTEGER REFERENCES trades(id)"),
+    )),
 )
 
 

@@ -458,26 +458,25 @@ class StrategyService:
         if position is None or position.quantity <= 0:
             return None
 
-        last_buy_trade = self.session.scalar(
+        entry_trade = self.session.scalar(
             select(Trade)
             .where(
+                Trade.id == position.entry_trade_id,
                 Trade.user_id == user_id,
                 Trade.stock_id == stock_id,
                 Trade.side == OrderSide.buy.value,
             )
-            .order_by(Trade.executed_at.desc(), Trade.id.desc())
-            .limit(1)
-        )
+        ) if position.entry_trade_id is not None else None
         entry_date = None
-        if last_buy_trade is not None:
-            executed_at = last_buy_trade.executed_at
+        if entry_trade is not None:
+            executed_at = entry_trade.executed_at
             if executed_at.tzinfo is None:
                 executed_at = executed_at.replace(tzinfo=timezone.utc)
             entry_date = executed_at.astimezone(ZoneInfo('Asia/Taipei')).date()
 
         return {
             "quantity": position.quantity,
-            "entry_price": last_buy_trade.fill_price if last_buy_trade is not None else position.avg_cost,
+            "entry_price": entry_trade.fill_price if entry_trade is not None else position.avg_cost,
             "entry_date": entry_date,
         }
 

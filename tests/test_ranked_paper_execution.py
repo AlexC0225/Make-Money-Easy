@@ -9,6 +9,66 @@ from tests.test_stocks import FakeTwStockClient
 
 
 @pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], indirect=True)
+def test_imported_position_does_not_inherit_an_older_buy_price_or_date(client, market_clock, quote_source):
+    request = prepare_buy(client, market_clock, quote_source)
+    assert client.post('/api/v1/strategies/run', json=request).json()['execution']['status'] == 'APPLIED'
+    original_trades = client.get('/api/v1/portfolio/trades').json()
+    imported = client.post('/api/v1/portfolio/bootstrap', json={
+        'user_id': request['user_id'], 'username': 'readiness', 'email': 'readiness@example.com',
+        'initial_cash': 350_000, 'available_cash': 200_000,
+        'positions': [{'code': '2330', 'quantity': 1000, 'avg_cost': 150, 'market_price': 100}],
+    })
+    assert imported.status_code == 200, imported.text
+    analyzed = client.post('/api/v1/strategies/run', json={**request, 'execute_trade': False})
+    assert analyzed.status_code == 200, analyzed.text
+    context = analyzed.json()['portfolio_context']['position']
+    assert context['entry_price'] == 150
+    assert context['entry_date'] is None
+    assert analyzed.json()['signal'] == 'HOLD'
+    assert client.get('/api/v1/portfolio/trades').json() == original_trades
+
+
+@pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], indirect=True)
+def test_legacy_position_upgrade_does_not_invent_a_link_to_a_retained_trade(client, market_clock, quote_source):
+    from fastapi.testclient import TestClient
+    from sqlalchemy import Column, ForeignKey, MetaData, Table, UniqueConstraint, select
+    from app.db.session import get_engine
+    from app.main import create_app
+
+    request = prepare_buy(client, market_clock, quote_source)
+    assert client.post('/api/v1/strategies/run', json=request).json()['execution']['status'] == 'APPLIED'
+    original_trades = client.get('/api/v1/portfolio/trades').json()
+    original_positions = client.get('/api/v1/portfolio/positions').json()
+    with get_engine().begin() as db:
+        if db.dialect.name == 'sqlite':
+            metadata = MetaData()
+            current = Table('positions', metadata, autoload_with=db)
+            old_columns = [column for column in current.columns if column.name != 'entry_trade_id']
+            legacy = Table('positions_legacy', metadata, *[
+                Column(column.name, column.type,
+                       *(ForeignKey(key.target_fullname) for key in column.foreign_keys),
+                       primary_key=column.primary_key, nullable=column.nullable,
+                       server_default=column.server_default) for column in old_columns
+            ], UniqueConstraint('user_id', 'stock_id', name='uq_positions_user_stock'))
+            legacy.create(db)
+            db.execute(legacy.insert().from_select([column.name for column in old_columns], select(*old_columns)))
+            current.drop(db)
+            db.exec_driver_sql('ALTER TABLE positions_legacy RENAME TO positions')
+        else:
+            db.exec_driver_sql('ALTER TABLE positions DROP COLUMN entry_trade_id')
+        db.exec_driver_sql("DELETE FROM schema_revisions WHERE revision='0024_position_entry_source'")
+    for _ in range(2):
+        with TestClient(create_app(), cookies=client.cookies, headers={'X-MME-Request': '1'}) as upgraded:
+            analyzed = upgraded.post('/api/v1/strategies/run', json={**request, 'execute_trade': False})
+            assert analyzed.status_code == 200, analyzed.text
+            context = analyzed.json()['portfolio_context']['position']
+            assert context['entry_price'] == 100.142
+            assert context['entry_date'] is None
+            assert upgraded.get('/api/v1/portfolio/trades').json() == original_trades
+            assert upgraded.get('/api/v1/portfolio/positions').json() == original_positions
+
+
+@pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], indirect=True)
 @pytest.mark.parametrize('watchlist_order', [('2317', '2330'), ('2330', '2317')])
 def test_equal_rank_entries_allocate_cash_by_declared_code_order(client, market_clock, quote_source, watchlist_order):
     prepare_buy(client, market_clock, quote_source)

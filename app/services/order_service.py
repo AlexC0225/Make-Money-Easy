@@ -126,7 +126,7 @@ class OrderService:
         self.session.refresh(account)
 
         if side is OrderSide.buy:
-            self._execute_buy(account=account, stock_id=stock_id, quantity=quantity, fill_price=fill_price, fee=fee)
+            bought_position = self._execute_buy(account=account, stock_id=stock_id, quantity=quantity, fill_price=fill_price, fee=fee)
         else:
             self._execute_sell(
                 account=account,
@@ -150,6 +150,10 @@ class OrderService:
         )
         self.session.add(trade)
         self.session.flush()
+        if side is OrderSide.buy:
+            # A single opening fill describes this position. A combined position
+            # cannot claim one fill as its entire entry-price/date evidence.
+            bought_position.entry_trade_id = trade.id if bought_position.quantity == quantity else None
         self.session.refresh(order)
 
         refreshed_account = self._refresh_account_metrics(user_id)
@@ -178,7 +182,7 @@ class OrderService:
         )
         return list(self.session.scalars(statement))
 
-    def _execute_buy(self, account: Account, stock_id: int, quantity: int, fill_price: float, fee: int) -> None:
+    def _execute_buy(self, account: Account, stock_id: int, quantity: int, fill_price: float, fee: int) -> Position:
         total_cost = fill_price * quantity + fee
         if account.available_cash < total_cost:
             raise TradingServiceError('可用資金不足。', reason_code='insufficient_cash')
@@ -193,6 +197,7 @@ class OrderService:
         position.market_price = fill_price
         position.unrealized_pnl = (position.market_price - position.avg_cost) * position.quantity
         account.available_cash -= total_cost
+        return position
 
     def _execute_sell(
         self,
@@ -218,6 +223,7 @@ class OrderService:
         position.realized_pnl += realized_delta
         position.unrealized_pnl = (position.market_price - position.avg_cost) * remaining_quantity
         if remaining_quantity == 0:
+            position.entry_trade_id = None
             position.avg_cost = 0
             position.unrealized_pnl = 0
 
