@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import type { CandidateBacktestContext } from '../types/api'
 import { StrategyParameters } from './BacktestExperimentDetails'
+import { CandidateSourceLink } from './CandidateSourceLink'
 
 export function CandidateBacktestSource({ source }: { source: CandidateBacktestContext }) {
   return <section className="info-card" aria-label="候選回測條件">
@@ -16,7 +17,7 @@ export function CandidateBacktestSource({ source }: { source: CandidateBacktestC
     <details><summary>來源識別</summary><p>批次：{source.batch_id}</p><p>資料版本：{source.data_version ?? '未知'}</p></details>
     {source.unavailable_reason ? <p role="alert">{source.unavailable_reason}</p> : null}
     <div className="inline-actions">
-      <Link to={`/signals?candidate_batch=${encodeURIComponent(source.batch_id)}`}>查看來源候選批次</Link>
+      <CandidateSourceLink source={source} />
       <Link to="/backtests">另建一般回測</Link>
     </div>
   </section>

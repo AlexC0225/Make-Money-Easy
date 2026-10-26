@@ -76,9 +76,12 @@ export function BacktestsPage() {
     queryFn: () => api.getCandidateBacktestContext(batchId!, code!), enabled: !!batchId && !!code, retry: false })
   if (batchId !== null) {
     if (!batchId || !code) return <div className="info-card"><p role="alert">候選來源缺少批次或股票代碼。</p><Link to="/signals">返回股票研究</Link></div>
-    if (!source.data) return <QueryStatus query={source} label="候選回測條件" />
-    if (source.data.unavailable_reason || !source.data.strategy) return <CandidateBacktestSource source={source.data} />
-    return <BacktestWorkspace key={`${batchId}:${code}`} candidateSource={source.data} />
+    return <div className="page-grid">
+      <QueryStatus query={source} label="候選回測條件" />
+      {source.data ? source.data.unavailable_reason || !source.data.strategy
+        ? <CandidateBacktestSource source={source.data} />
+        : <BacktestWorkspace key={`${batchId}:${code}`} candidateSource={source.data} /> : null}
+    </div>
   }
   return <BacktestWorkspace key="general" />
 }

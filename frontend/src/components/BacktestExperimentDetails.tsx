@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { formatCurrency } from '../lib/format'
 import type { BacktestResult } from '../types/api'
 import { BacktestDataPreflight } from './BacktestDataPreflight'
+import { CandidateSourceLink } from './CandidateSourceLink'
 
 const parameterLabels: Record<string, string> = {
   minimum_required_history: '最低歷史筆數', trend_period: '趨勢均線期數', rsi_period: 'RSI 期數',
@@ -25,7 +26,7 @@ export function BacktestExperimentDetails({ result, rerun, pending, error }: {
     <p>實驗 #{result.id} · <Link to={`/backtests/${result.id}`}>固定網址</Link></p>
     {result.source_result_id ? <p><Link to={`/backtests/${result.source_result_id}`}>來源回測 #{result.source_result_id}</Link></p> : null}
     {experiment ? <>
-      {experiment.source_candidate ? <p><Link to={`/signals?candidate_batch=${encodeURIComponent(experiment.source_candidate.batch_id)}`}>查看來源候選批次</Link></p> : null}
+      {experiment.source_candidate ? <p><CandidateSourceLink source={experiment.source_candidate} /></p> : null}
       <strong>{experiment.strategy.title} · 策略版本 {experiment.strategy.version}</strong>
       <p>{experiment.strategy.description}</p>
       <p>分析情境：{experiment.strategy.analysis_context === 'after_close' ? '收盤分析' : experiment.strategy.analysis_context}</p>

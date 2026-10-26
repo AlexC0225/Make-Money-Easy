@@ -42,6 +42,7 @@ class CandidateBacktestSource:
             reason = '原候選的行情快照缺少必要資料或內容不一致，請重新分析。'
         return {
             'batch_id': batch.id, 'stock_code': code,
+            'strategy_name': batch.strategy_name, 'analysis_context': batch.analysis_context,
             'stock_name': stock_data.get('stock', {}).get('name'),
             'generated_at': batch.result_json['generated_at'],
             'data_version': snapshot.get('data_version'),

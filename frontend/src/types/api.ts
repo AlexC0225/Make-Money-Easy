@@ -489,6 +489,8 @@ export type BacktestRunPayload = {
 
 export type CandidateBacktestContext = {
   batch_id: string
+  strategy_name?: string
+  analysis_context?: string
   stock_code: string
   stock_name: string | null
   generated_at: string

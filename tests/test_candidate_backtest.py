@@ -11,11 +11,11 @@ from tests.test_member_portfolio import second_member
 pytestmark = pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], indirect=True)
 
 
-def candidate_source(client, clock):
+def candidate_source(client, clock, strategy_name='connors_rsi2_long'):
     start, end = seed_rsi_entry_history()
     clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
     response = client.post('/api/v1/strategies/candidate-batches', json={
-        'strategy_name': 'connors_rsi2_long', 'codes': ['2330'],
+        'strategy_name': strategy_name, 'codes': ['2330'],
     })
     assert response.status_code == 201, response.text
     return response.json(), start, end
