@@ -51,3 +51,20 @@ def test_member_switches_from_dated_daily_research_to_quality_labelled_quote_obs
     expect(observation).to_have_count(0)
     assert client.get('/api/v1/backtests').json() == []
     assert client.get('/api/v1/backtest-jobs').json() == []
+
+
+def test_each_explicit_quote_request_refreshes_even_when_returning_to_a_cached_stock(client, browser_page, market_clock, quote_source):
+    from playwright.sync_api import expect
+
+    page, url = browser_page
+    enter_workspace(client, page, url)
+    page.goto(f'{url}/signals?candidate_context=intraday')
+    for code, price in [('2330', '100'), ('2317', '110'), ('2330', '120')]:
+        quote_source['payload']['realtime']['latest_trade_price'] = price
+        quote_source['payload']['timestamp'] = market_clock['now'].timestamp()
+        page.get_by_label('盤中觀察股票', exact=True).fill(code)
+        page.get_by_role('button', name='取得觀察報價', exact=True).click()
+        observation = page.get_by_role('region', name='盤中報價觀察', exact=True)
+        expect(observation.get_by_role('heading', name=f'{code} · 盤中觀察', exact=True)).to_be_visible()
+        expect(observation.get_by_text('觀察價格：', exact=False)).to_contain_text(price)
+        expect(page.get_by_text('觀察報價已過期，顯示上次成功資料。', exact=True)).to_have_count(0)

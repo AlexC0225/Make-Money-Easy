@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api'
 import { QueryStatus } from './QueryStatus'
 import { QuoteQuality } from './QuoteQuality'
 import { formatCurrency } from '../lib/format'
 
 export function IntradayResearch() {
+  const queryClient = useQueryClient()
   const [draft, setDraft] = useState('2330')
   const [code, setCode] = useState('')
   const capabilities = useQuery({ queryKey: ['research-capabilities'], queryFn: api.getResearchCapabilities,
@@ -22,6 +23,7 @@ export function IntradayResearch() {
     <form onSubmit={(event) => {
       event.preventDefault()
       const next = draft.trim().toUpperCase()
+      void queryClient.invalidateQueries({ queryKey: ['intraday-observation', next], exact: true, refetchType: 'none' })
       if (next === code) void quote.refetch(); else setCode(next)
     }}>
       <label>盤中觀察股票<input aria-label="盤中觀察股票" value={draft} onChange={(event) => setDraft(event.target.value)} required pattern="[0-9A-Za-z]+" /></label>
