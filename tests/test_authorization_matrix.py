@@ -17,6 +17,7 @@ MEMBER_ENDPOINTS = [
     ('GET', '/strategies/catalog'), ('GET', '/strategies/automation/{user_id}'),
     ('PUT', '/strategies/automation/{user_id}'), ('POST', '/strategies/run'),
     ('GET', '/strategies/signals'), ('GET', '/backtests'), ('GET', '/backtests/{result_id}'),
+    ('GET', '/backtests/compare'),
     ('POST', '/strategies/candidate-batches'), ('GET', '/strategies/candidate-batches'),
     ('GET', '/strategies/candidate-batches/{batch_id}'), ('GET', '/strategies/candidate-batches/{batch_id}/snapshot'),
     ('GET', '/strategies/candidate-batches/{batch_id}/backtest-context'),

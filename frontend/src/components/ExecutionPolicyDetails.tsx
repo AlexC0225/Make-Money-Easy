@@ -11,7 +11,8 @@ export function ExecutionPolicyDetails({ result }: { result: BacktestResult }) {
           <strong>{policy.label}</strong>
           <p>政策版本：{policy.id} / {policy.version}</p>
           {policy.rules?.map((rule) => <p key={rule}>{rule}</p>)}
-          <p>手續費 {(policy.fee_rate * 100).toFixed(4)}%（最低 {policy.minimum_fee} 元）；賣出稅率 {(policy.tax_rate * 100).toFixed(4)}%；滑價 {policy.slippage_bps} bps。</p>
+          {policy.fee_rate == null ? <p>手續費率未記錄，不以目前費率補算。</p> : <p>手續費率 {(policy.fee_rate * 100).toFixed(4)}%。</p>}
+          <p>最低手續費：{policy.minimum_fee == null ? '未知' : `${policy.minimum_fee} 元`}；賣出稅率：{policy.tax_rate == null ? '未知' : `${(policy.tax_rate * 100).toFixed(4)}%`}；滑價：{policy.slippage_bps == null ? '未知' : `${policy.slippage_bps} bps`}。</p>
           <p>{policy.comparison_note}</p>
           {policy.limitations?.map((limitation) => <p key={limitation}>{limitation}</p>)}
         </div>

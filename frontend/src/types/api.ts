@@ -412,6 +412,8 @@ export type BacktestResult = {
   profit_factor: number | null
   sharpe_ratio: number | null
   result: {
+    benchmark?: BacktestBenchmark
+    effective_ranges?: Array<{ code: string; effective_start: string | null; effective_end: string | null }>
     performance?: BacktestPerformance
     initial_cash: number
     final_equity: number
@@ -485,6 +487,26 @@ export type BacktestRunPayload = {
   lot_size: number
   cash_allocation_pct: number
   max_open_positions: number
+}
+
+export type BacktestBenchmark = {
+  policy: { id: string; version: number; label: string; notice: string; rules: string[]; entry_date: string; allocation_per_stock: number }
+  data_version: string
+  final_cash: number
+  final_equity: number
+  performance: BacktestPerformance
+  equity_curve: BacktestResult['result']['equity_curve']
+  trades: BacktestTrade[]
+  skipped_orders: BacktestSkippedOrder[]
+}
+
+export type BacktestComparison = {
+  results: BacktestResult[]
+  compatibility: {
+    status: 'compatible' | 'different' | 'unknown'
+    notice: string
+    differences: Array<{ field: string; label: string; reason: 'unknown' | 'different'; values: Array<{ result_id: number; value: unknown }> }>
+  }
 }
 
 export type CandidateBacktestContext = {

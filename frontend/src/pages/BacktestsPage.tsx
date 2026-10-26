@@ -1,4 +1,5 @@
 import { BacktestPerformanceReport } from '../components/BacktestPerformanceReport'
+import { BacktestBenchmark } from '../components/BacktestBenchmark'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -87,6 +88,7 @@ export function BacktestsPage() {
 }
 
 function BacktestWorkspace({ candidateSource }: { candidateSource?: CandidateBacktestContext }) {
+  const [comparisonIds, setComparisonIds] = useState<number[]>([])
   const activeUserId = getActiveUserId()
   const queryClient = useQueryClient()
   const [form, setForm] = useState<BacktestRunPayload>(() => createInitialBacktestForm(candidateSource))
@@ -422,6 +424,7 @@ function BacktestWorkspace({ candidateSource }: { candidateSource?: CandidateBac
                 rerun={() => rerunMutation.mutate(highlightedResult.id)} />
 
               <BacktestPerformanceReport result={highlightedResult} />
+              <BacktestBenchmark result={highlightedResult} />
 
 
             </div>
@@ -555,12 +558,21 @@ function BacktestWorkspace({ candidateSource }: { candidateSource?: CandidateBac
       <Panel title="回測紀錄" subtitle="Backtest Logs">
         <QueryStatus query={backtestsQuery} label="回測紀錄" />
         <div className="inline-actions">
+          <p>已選 {comparisonIds.length} 筆，選取 2 至 4 筆比較；跨頁保留選取順序。</p>
+          <button type="button" disabled={comparisonIds.length < 2} onClick={() => navigate(`/backtests/compare?ids=${comparisonIds.join(',')}`)}>比較已選回測</button>
+          <button type="button" disabled={comparisonIds.length === 0} onClick={() => setComparisonIds([])}>清除比較選取</button>
+        </div>
+        <div className="inline-actions">
           <button type="button" className="ghost-button" disabled={!beforeId || backtestsQuery.isFetching} onClick={() => setSearchParams({})}>最新紀錄</button>
           <button type="button" className="ghost-button" disabled={(backtestsQuery.data?.length ?? 0) <= pageSize || backtestsQuery.isFetching}
             onClick={() => setSearchParams({ before_id: String(pageResults[pageResults.length - 1].id) })}>較早紀錄</button>
         </div>
         <div className="signal-list signal-list--scrollable">
           {pageResults.map((item) => (
+            <div key={item.id}>
+            <label><input type="checkbox" aria-label={`加入比較：回測 #${item.id}`} checked={comparisonIds.includes(item.id)}
+              disabled={!comparisonIds.includes(item.id) && comparisonIds.length >= 4}
+              onChange={(event) => setComparisonIds((current) => event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id))} />加入比較</label>
             <button
               className={clsx('signal-item signal-item-button', item.id === highlightedResult?.id && 'signal-item-button--active')}
               key={item.id}
@@ -580,6 +592,7 @@ function BacktestWorkspace({ candidateSource }: { candidateSource?: CandidateBac
                 {formatPercent(item.total_return)}
               </span>
             </button>
+            </div>
           ))}
           {backtestsQuery.data?.length === 0 ? <div className="empty-card">{beforeId ? '沒有更早的回測紀錄。' : '目前還沒有回測紀錄。'}</div> : null}
         </div>

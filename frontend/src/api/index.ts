@@ -9,6 +9,7 @@ import type {
   AutomationRunResult,
   BacktestResult,
   BacktestJob,
+  BacktestComparison,
   BacktestRunPayload,
   BacktestSnapshot,
   BacktestDataPreflight,
@@ -48,6 +49,7 @@ export const api = {
     params: { strategy_name: strategyName, analysis_context: context, limit: 20, offset },
   }),
   getCandidateBatch: (id: string) => request<CandidateBatch>(`/strategies/candidate-batches/${encodeURIComponent(id)}`),
+  compareBacktests: (ids: number[]) => request<BacktestComparison>(`/backtests/compare?${new URLSearchParams(ids.map((id) => ['result_ids', String(id)]))}`),
   getCandidateBacktestContext: (id: string, code: string) => request<CandidateBacktestContext>(
     `/strategies/candidate-batches/${encodeURIComponent(id)}/backtest-context`, { params: { code } }),
   submitBacktestJob: (payload: BacktestRunPayload, submissionKey: string) => request<BacktestJob>('/backtest-jobs', {

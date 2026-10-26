@@ -23,6 +23,7 @@ import {
   type ActiveSyncRun,
 } from './lib/storage'
 import { BacktestsPage } from './pages/BacktestsPage'
+import { BacktestComparisonPage } from './pages/BacktestComparisonPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { LoginPage } from './pages/LoginPage'
 import { MarketPage } from './pages/MarketPage'
@@ -254,6 +255,7 @@ function AppShell() {
                 </RequireSession>
               }
             />
+            <Route path="/backtests/compare" element={<RequireSession><BacktestComparisonPage /></RequireSession>} />
             <Route
               path="/signals"
               element={

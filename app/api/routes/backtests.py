@@ -8,6 +8,7 @@ from app.api.deps import get_db_session, owned_user_id, require_member
 from app.db.models.user import User
 from app.schemas.strategy import BacktestResultRead, BacktestRunRequest
 from app.services.backtest_service import BacktestService, BacktestServiceError, BacktestReplayUnavailable, BacktestSpec
+from app.services.backtest_comparison_service import BacktestComparisonService
 
 router = APIRouter(prefix="/backtests", tags=["backtests"])
 LOCK_RETRY_ATTEMPTS = 3
@@ -75,6 +76,17 @@ def run_backtest(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         detail="Database is busy. Please retry the backtest in a few seconds.",
     )
+
+
+@router.get('/compare')
+def compare_backtests(result_ids: list[int] = Query(min_length=2, max_length=4),
+                      db: Session = Depends(get_db_session), member: User = Depends(require_member)):
+    if any(result_id <= 0 for result_id in result_ids) or len(set(result_ids)) != len(result_ids):
+        raise HTTPException(status_code=422, detail='請選擇 2 至 4 筆不同的有效回測。')
+    try:
+        return BacktestComparisonService(db).compare(result_ids, member.id)
+    except BacktestServiceError as exc:
+        raise HTTPException(status_code=404, detail='找不到可存取的回測，無法比較。') from exc
 
 
 @router.get("/{result_id}", response_model=BacktestResultRead)

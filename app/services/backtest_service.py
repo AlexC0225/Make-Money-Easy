@@ -13,6 +13,7 @@ from app.schemas.strategy import BacktestResultRead
 from app.services.market_data_service import MarketDataService
 from app.services.daily_backtest_engine import run_daily_backtest
 from app.services.backtest_performance import build_performance_report
+from app.services.backtest_benchmark import build_buy_and_hold_benchmark
 from app.services.backtest_preflight import assess_backtest_data
 from app.services.backtest_experiment import capture_experiment, experiment_summary, restore_market, replay_unavailable_reason
 from app.services.candidate_backtest_source import CandidateBacktestSource, CandidateBacktestSourceError
@@ -77,6 +78,7 @@ class BacktestService:
             snapshot['source_candidate'] = report['source_candidate']
         self._record_effective_ranges(result_payload, report)
         result_payload.update(engine_version=snapshot['engine_version'], data_version=snapshot['data_version'])
+        self._record_benchmark(result_payload, payload, snapshot)
 
         # SQLite can fail to upgrade a long-lived read transaction into a writer
         # if another connection commits in the meantime. End the read transaction
@@ -139,6 +141,13 @@ class BacktestService:
                       effective_ranges=[{key: row[key] for key in ('code', 'effective_start', 'effective_end')}
                                         for row in report['stocks']])
 
+    def _record_benchmark(self, result, spec, snapshot):
+        stocks, prices = restore_market(snapshot)
+        result['benchmark'] = build_buy_and_hold_benchmark(
+            spec, stocks, prices, snapshot['start_indices'],
+            self.settings.model_copy(update=snapshot['settings']), snapshot['data_version'],
+        )
+
     def get_experiment_snapshot(self, result_id: int, *, owner_id: int) -> dict:
         row = self.session.scalar(select(BacktestResult).where(
             BacktestResult.id == result_id, BacktestResult.owner_id == owner_id,
@@ -175,6 +184,7 @@ class BacktestService:
         result.update(engine_version=snapshot['engine_version'], data_version=snapshot['data_version'])
         if snapshot.get('data_preflight'):
             self._record_effective_ranges(result, snapshot['data_preflight'])
+        self._record_benchmark(result, spec, snapshot)
         self.session.rollback()
         stock = (self._get_or_create_portfolio_stock() if result['is_portfolio']
                  else self.stock_repository.get_by_code(spec.codes[0]))

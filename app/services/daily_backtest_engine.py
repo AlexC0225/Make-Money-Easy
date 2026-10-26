@@ -56,12 +56,15 @@ def run_daily_backtest(
     start_indices: dict[str, int],
     settings: Settings,
     evaluate: Callable[[str, list[DailyPrice], dict | None], StrategySignal],
+    *,
+    initial_orders: dict[str, StrategySignal] | None = None,
+    buy_budget_per_stock: float | None = None,
 ) -> dict:
     cash = spec.initial_cash
     positions: dict[str, BacktestPosition] = {}
     last_close: dict[str, float] = {}
     realized_pnl = 0.0
-    pending: dict[str, StrategySignal] = {}
+    pending: dict[str, StrategySignal] = dict(initial_orders or {})
     trades: list[dict] = []
     skipped_orders: list[dict] = []
     signals: list[dict] = []
@@ -89,6 +92,8 @@ def run_daily_backtest(
             rejection = None
             if bar is None:
                 rejection = PositionSizingServiceError("下一資料交易日缺少行情，原訊號不延後成交。", "missing_session")
+            elif index < start_indices[code]:
+                rejection = PositionSizingServiceError("此股票尚未進入保存的有效區間，未執行期初配置。", "outside_effective_interval")
             elif bar.trading_status not in {None, "tradable"}:
                 rejection = PositionSizingServiceError("歷史資料標示當日不可交易。", "not_tradable")
             elif price <= 0:
@@ -108,7 +113,8 @@ def run_daily_backtest(
             if signal.signal == "BUY":
                 try:
                     quantity = resolve_buy_quantity(
-                        available_cash=cash, fill_price=price,
+                        available_cash=min(cash, buy_budget_per_stock) if buy_budget_per_stock is not None else cash,
+                        fill_price=price,
                         lot_size=settings.default_lot_size, fee_rate=settings.default_fee_rate,
                         position_sizing_mode=spec.position_sizing_mode,
                         buy_quantity=spec.lot_size, cash_allocation_pct=spec.cash_allocation_pct,

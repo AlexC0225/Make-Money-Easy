@@ -18,6 +18,7 @@ PRICE_FIELDS = ('trade_date', 'open_price', 'high_price', 'low_price', 'close_pr
 STOCK_FIELDS = ('id', 'code', 'name', 'market', 'industry', 'is_active')
 ENGINE_MODULES = ('app.services.daily_backtest_engine', 'app.services.backtest_execution',
                   'app.services.backtest_performance', 'app.services.position_sizing_service',
+                  'app.services.backtest_benchmark',
                   'app.utils.fees', 'app.core.execution_policy')
 
 
