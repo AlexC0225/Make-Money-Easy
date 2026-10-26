@@ -83,6 +83,7 @@ class StrategyService:
         max_open_positions: int | None = None,
         twstock_client: TwStockClient | None = None,
         analysis_batch_id: str | None = None,
+        entry_allocation: dict | None = None,
     ) -> StrategySignalRead:
         strategy = self.get_strategy(strategy_name)
         analysis_batch_id = analysis_batch_id or str(uuid4())
@@ -178,6 +179,7 @@ class StrategyService:
 
         snapshot = {
             'execution_context': identity,
+            'entry_allocation': entry_allocation,
             'signal_time_storage': 'utc_v1',
             'data_readiness': readiness.model_dump(mode='json'),
             **signal.snapshot,
@@ -204,16 +206,24 @@ class StrategyService:
                 raise StrategyServiceError("Executing a strategy requires user_id.")
             if twstock_client is None:
                 raise StrategyServiceError("Executing a strategy requires a market data client.")
-            execution = self._apply_signal_to_portfolio(
-                user_id=user_id,
-                code=stock.code,
-                signal=signal,
-                position_sizing_mode=position_sizing_mode,
-                buy_quantity=buy_quantity,
-                cash_allocation_pct=cash_allocation_pct,
-                max_open_positions=max_open_positions,
-                twstock_client=twstock_client,
-            )
+            if signal.signal == 'BUY' and entry_allocation is not None and (
+                entry_allocation['ranking']['status'] != 'ranked'
+                or entry_allocation['signal_data_date'] != readiness.expected_data_date.isoformat()
+                or entry_allocation['strategy_version'] != strategy.version
+            ):
+                execution = StrategyExecutionRead(applied=False, action='BUY', quantity=0, status='BLOCKED',
+                    message='未取得此訊號期間可驗證的候選排序，不配置入場資金。')
+            else:
+                execution = self._apply_signal_to_portfolio(
+                    user_id=user_id,
+                    code=stock.code,
+                    signal=signal,
+                    position_sizing_mode=position_sizing_mode,
+                    buy_quantity=buy_quantity,
+                    cash_allocation_pct=cash_allocation_pct,
+                    max_open_positions=max_open_positions,
+                    twstock_client=twstock_client,
+                )
             strategy_run.snapshot_json = {
                 **strategy_run.snapshot_json,
                 "execution_status": execution.status,
@@ -458,11 +468,16 @@ class StrategyService:
             .order_by(Trade.executed_at.desc(), Trade.id.desc())
             .limit(1)
         )
-        entry_date = last_buy_trade.executed_at.date() if last_buy_trade is not None else None
+        entry_date = None
+        if last_buy_trade is not None:
+            executed_at = last_buy_trade.executed_at
+            if executed_at.tzinfo is None:
+                executed_at = executed_at.replace(tzinfo=timezone.utc)
+            entry_date = executed_at.astimezone(ZoneInfo('Asia/Taipei')).date()
 
         return {
             "quantity": position.quantity,
-            "entry_price": position.avg_cost,
+            "entry_price": last_buy_trade.fill_price if last_buy_trade is not None else position.avg_cost,
             "entry_date": entry_date,
         }
 

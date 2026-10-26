@@ -46,8 +46,8 @@ def test_member_sees_shared_market_reason_separate_from_personal_holding_action(
     expect(page.get_by_label('分析策略', exact=True)).to_be_visible()
     page.get_by_label('分析策略', exact=True).select_option('connors_rsi2_long')
     page.get_by_role('button', name='更新個人行動', exact=True).click()
-    expect(personal.get_by_text('策略理由：收盤價高於進場成本，符合出場條件。', exact=True)).to_be_visible()
-    expect(personal.get_by_text('分析時持倉：1,000 股；成本 90。', exact=True)).to_be_visible()
+    expect(personal.get_by_text('策略理由：收盤價高於策略進場參考價，符合出場條件。', exact=True)).to_be_visible()
+    expect(personal.get_by_text('分析時持倉：1,000 股；策略進場參考價 90。', exact=True)).to_be_visible()
     expect(personal.get_by_text('執行結果：尚未要求模擬交易。', exact=True)).to_be_visible()
     expect(market.get_by_text('策略理由：收盤價高於 200 日均線，且 RSI(2) 低於 5。', exact=True)).to_be_visible()
     assert page.context.request.get(f'{url}/api/v1/portfolio/trades').json() == []

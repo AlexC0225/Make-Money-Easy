@@ -4,6 +4,7 @@ import { api } from '../api'
 import { jobStatusLabel, jobTime } from '../lib/jobStatus'
 import { HoldingAssessment } from './HoldingAssessment'
 import { ExecutionIdentityDetails } from './ExecutionIdentityDetails'
+import { PaperPolicyDetails } from './PaperPolicyDetails'
 import { Panel } from './Panel'
 import { QueryStatus } from './QueryStatus'
 
@@ -53,9 +54,11 @@ export function AutomationJobHistory({ ownerId }: { ownerId: number }) {
         <div className="table-wrap"><table className="data-table">
           <thead><tr><th>代碼</th><th>檢查範圍</th><th>結果</th></tr></thead>
           <tbody>{job.execution_details.map((row, index) => <tr key={index}>
-            <td>{row.code ?? '—'}</td><td>{row.evaluation_scope === 'holding' ? '持倉監控' : '入場候選'}</td>
+            <td>{row.code ?? '—'}</td><td>{row.evaluation_scope === 'holding' ? '持倉監控' : row.evaluation_scope === 'plan' ? '計畫檢查' : '入場候選'}</td>
             <td>{row.execution_identity?.disposition === 'replayed' ? null : row.assessment ? <HoldingAssessment assessment={row.assessment} /> : <p>{row.execution?.message}</p>}
               <ExecutionIdentityDetails identity={row.execution_identity} />
+              {row.allocation?.ranking?.rank != null ? <p>入場名次 {row.allocation.ranking.rank} · 條件分數 {row.allocation.ranking.score}</p> : row.allocation?.phase === 'entry' ? <p>未取得入場名次；{row.allocation.ranking?.reason}</p> : null}
+              <PaperPolicyDetails execution={row.execution_policy} allocation={row.allocation?.policy} />
             </td>
           </tr>)}</tbody>
         </table></div>

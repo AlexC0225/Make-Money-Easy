@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 
 import { api } from '../api'
 import { fieldValidationMessage, isApiError } from '../api/client'
+import { PaperPolicyDetails } from './PaperPolicyDetails'
 import type { AutomationConfig, AutomationConfigUpdatePayload, StrategyDefinition } from '../types/api'
 
 type NumericField = 'buy_quantity' | 'cash_allocation_pct' | 'max_open_positions'
@@ -92,10 +93,15 @@ export function AutomationConfigEditor({ config, strategies, onSaved }: {
   return <form className="strategy-focus-card" noValidate onSubmit={(event) => { event.preventDefault(); submit() }}>
     <div className="info-card" aria-label="生效設定">
       <strong>生效設定 · 版本 {active.version}</strong>
+      <PaperPolicyDetails execution={active.execution_policy} allocation={active.allocation_policy} />
       <p>{active.enabled ? '自動化已啟用' : '自動化已停用'}，{strategies.find((strategy) => strategy.name === active.strategy_name)?.title ?? active.strategy_name}</p>
       <p>{active.position_sizing_mode === 'cash_percent' ? `每次投入可用現金 ${active.cash_allocation_pct}%` : `每次買進 ${active.buy_quantity.toLocaleString('zh-TW')} 股`}，最多持有 {active.max_open_positions} 檔。</p>
     </div>
     <p role="status">{draft ? '有未儲存變更' : '目前沒有未儲存變更'}</p>
+    {!active.policy_compatible ? <section aria-label="待儲存政策" className="info-card">
+      <p>生效設定未保存相容政策；請檢視下列政策，重新儲存後才會執行。</p>
+      <PaperPolicyDetails execution={active.current_policies?.execution_policy} allocation={active.current_policies?.allocation_policy} />
+    </section> : null}
     <fieldset disabled={save.isPending}>
       <label>目前策略
         <select value={values.strategy_name} onChange={(event) => change({ strategy_name: event.target.value })}
@@ -142,7 +148,7 @@ export function AutomationConfigEditor({ config, strategies, onSaved }: {
       <p>保留草稿後仍需再次按儲存；期間若又有人修改，會再次提示衝突。</p>
     </div> : null}
     <div className="inline-actions">
-      <button type="submit" className="primary-button" disabled={!draft || save.isPending || Boolean(conflict)}>{save.isPending ? '儲存中...' : '儲存策略設定'}</button>
+      <button type="submit" className="primary-button" disabled={(!draft && active.policy_compatible) || save.isPending || Boolean(conflict)}>{save.isPending ? '儲存中...' : '儲存策略設定'}</button>
       <button type="button" className="ghost-button" disabled={!draft || save.isPending} onClick={() => {
         if (conflict) onSaved(conflict)
         setDraft(null); setConflict(null); setErrors({}); save.reset()

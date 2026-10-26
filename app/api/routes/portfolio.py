@@ -97,7 +97,7 @@ def list_trades(
             fill_quantity=trade.fill_quantity,
             fee=trade.fee,
             tax=trade.tax,
-            executed_at=trade.executed_at,
+            executed_at=trade.executed_at.replace(tzinfo=timezone.utc) if trade.executed_at.tzinfo is None else trade.executed_at,
             quote_evidence=trade.order.quote_evidence,
         )
         for trade in trades[:limit]

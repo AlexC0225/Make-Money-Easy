@@ -88,6 +88,10 @@ class StrategyRunRequest(BaseModel):
 
 class AutomationConfigRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+    policy_compatible: bool = False
+    current_policies: dict | None = None
+    execution_policy: dict | None = None
+    allocation_policy: dict | None = None
     version: int
     lot_size: int = Field(default_factory=lambda: get_settings().default_lot_size)
     user_id: int

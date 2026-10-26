@@ -9,8 +9,8 @@ def test_member_sees_replayed_execution_and_original_after_reloading(client, bro
 
     prepare_mixed_execution(client, market_clock, quote_source, monkeypatch)
     first = client.post('/api/v1/jobs/run/automation').json()
-    original = next(row['execution_identity']['original_signal_id'] for row in first['execution_details'] if row['code'] == '2330')
-    for code in ['2317', '2454', '0050', '6505']:
+    original = next(row['execution_identity']['original_signal_id'] for row in first['execution_details'] if row['code'] == '2317')
+    for code in ['2330', '2454', '0050', '6505']:
         assert client.delete(f'/api/v1/watchlist/{code}').status_code == 204
     page, url = browser_page
     enter_workspace(client, page, url)

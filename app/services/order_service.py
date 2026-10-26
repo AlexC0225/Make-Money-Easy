@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import timezone
 
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
@@ -15,6 +16,7 @@ from app.schemas.stock import RealtimeQuoteRead
 from app.services.twstock_client import TwStockClient, TwStockClientError
 from app.services.quote_freshness import assess_quote
 from app.services.account_lock import lock_account
+from app.services import daily_data_readiness
 from app.services.position_sizing_service import PositionSizingServiceError, resolve_buy_quantity
 from app.utils.fees import calculate_fee, calculate_tax
 
@@ -136,6 +138,7 @@ class OrderService:
             )
 
         trade = Trade(
+            executed_at=daily_data_readiness.market_now().astimezone(timezone.utc),
             order_id=order.id,
             user_id=user_id,
             stock_id=stock_id,

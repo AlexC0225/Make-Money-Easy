@@ -7,7 +7,7 @@ from math import isfinite
 from typing import TYPE_CHECKING
 
 from app.config import Settings
-from app.core.execution_policy import COMPARISON_NOTE
+from app.core.execution_policy import COMPARISON_NOTE, execution_cost_policy
 from app.db.models.market_data import DailyPrice
 from app.db.models.stock import Stock
 from app.services.backtest_execution import build_skipped_order, build_trade_entry
@@ -41,8 +41,7 @@ def daily_execution_policy(settings: Settings) -> dict:
         "known_nontradable_session": "reject",
         "unknown_trading_status": "validate_open_and_volume_only",
         "order_priority": "sells_first_then_requested_stock_order",
-        "fee_rate": settings.default_fee_rate, "minimum_fee": 1,
-        "tax_rate": settings.default_tax_rate, "slippage_bps": 0,
+        **execution_cost_policy(settings),
         "comparison_note": COMPARISON_NOTE,
         "rules": ["先賣後買，再依輸入股票順序配置資金；缺價、零成交量或已知不可交易時跳過，不改用其他價格。"],
         "limitations": ["日線資料無法證明開盤時的成交容量，本政策未模擬排隊成交。缺少歷史交易狀態時，僅以開盤價及成交量檢查；缺少收盤價時沿用最後可得估值。"],

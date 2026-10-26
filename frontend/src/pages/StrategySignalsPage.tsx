@@ -57,7 +57,7 @@ function SignalCard({ signal }: { signal: StrategySignal }) {
       </div>
       <details><summary>分析批次</summary>{signal.analysis_batch_id}</details>
       {signal.scope === 'personal' ? <div className="info-card">
-        <p>{position ? `分析時持倉：${position.quantity.toLocaleString('zh-TW')} 股；成本 ${position.entry_price}。` : '分析時沒有此股票持倉。'}</p>
+        <p>{position ? `分析時持倉：${position.quantity.toLocaleString('zh-TW')} 股；策略進場參考價 ${position.entry_price}。` : '分析時沒有此股票持倉。'}</p>
         <p>{signal.execution ? `執行結果：${executionLabels[signal.execution.status] ?? signal.execution.status}，${signal.execution.message}` : '執行結果：尚未要求模擬交易。'}</p>
         <ExecutionIdentityDetails identity={signal.execution_identity} />
       </div> : null}

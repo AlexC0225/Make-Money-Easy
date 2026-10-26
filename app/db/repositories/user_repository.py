@@ -87,8 +87,11 @@ class UserRepository:
         cash_allocation_pct: float,
         max_open_positions: int,
         enabled: bool = True,
+        execution_policy: dict | None = None,
+        allocation_policy: dict | None = None,
     ) -> AutomationConfig:
         config = AutomationConfig(
+            execution_policy=execution_policy, allocation_policy=allocation_policy,
             user_id=user_id,
             enabled=enabled,
             strategy_name=strategy_name,

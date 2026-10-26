@@ -9,12 +9,14 @@ from app.db.models.stock import Stock
 
 from app.db.repositories.user_repository import UserRepository
 from app.config import get_settings
+from app.core.execution_policy import paper_execution_policy
 from app.schemas.strategy import AutomationConfigRead, AutomationConfigUpdateRequest
 from app.schemas.portfolio import PositionAssessmentRead
 from app.services import daily_data_readiness
 from app.services.execution_summary import execution_counts
 from app.services.market_data_service import MarketDataService
 from app.services.position_sizing_service import POSITION_SIZING_FIXED_SHARES
+from app.services.paper_allocation import paper_allocation_policy, rank_paper_entries
 from app.services.strategy_service import StrategyService, StrategyServiceError
 from app.services.twstock_client import TwStockClient
 
@@ -49,6 +51,21 @@ class AutomationService:
         self.twstock_client = twstock_client
         self.user_repository = UserRepository(session)
 
+    def _policies(self, strategy_name):
+        strategy = StrategyService(self.session).get_strategy(strategy_name)
+        return {'execution_policy': paper_execution_policy(get_settings()),
+                'allocation_policy': paper_allocation_policy(strategy)}
+
+    def _read_config(self, config):
+        try:
+            current = self._policies(config.strategy_name)
+        except StrategyServiceError:
+            current = None
+        return AutomationConfigRead.model_validate(config).model_copy(update={
+            'current_policies': current,
+            'policy_compatible': current is not None and all(getattr(config, key) == value for key, value in current.items()),
+        })
+
     def get_or_create_config(self, user_id: int) -> AutomationConfigRead:
         user = self.user_repository.get_user(user_id)
         if user is None:
@@ -58,6 +75,7 @@ class AutomationService:
         if config is None:
             settings = get_settings()
             config = self.user_repository.create_automation_config(
+                **self._policies('connors_rsi2_long'),
                 user_id=user_id,
                 strategy_name="connors_rsi2_long",
                 position_sizing_mode=POSITION_SIZING_FIXED_SHARES,
@@ -67,7 +85,7 @@ class AutomationService:
                 enabled=True,
             )
 
-        return AutomationConfigRead.model_validate(config)
+        return self._read_config(config)
 
     def update_config(self, user_id: int, payload: AutomationConfigUpdateRequest) -> AutomationConfigRead:
         self.get_or_create_config(user_id)
@@ -76,11 +94,11 @@ class AutomationService:
         config = self.user_repository.update_automation_config(
             user_id=user_id,
             expected_version=payload.expected_version,
-            values=payload.model_dump(exclude={'expected_version'}),
+            values={**payload.model_dump(exclude={'expected_version'}), **self._policies(payload.strategy_name)},
         )
         if config is None:
             raise AutomationConfigConflict(self.get_or_create_config(user_id))
-        return AutomationConfigRead.model_validate(config)
+        return self._read_config(config)
 
     def resolve_daily_sync_codes(self) -> list[str]:
         market_data_service = MarketDataService(self.session, self.twstock_client)
@@ -106,15 +124,34 @@ class AutomationService:
         execution_details: list[dict[str, object]] = []
 
         for config in self.user_repository.list_enabled_automation_configs(user_id=user_id):
+            # A later rollback must not reload different settings mid-attempt.
+            config = AutomationConfigRead.model_validate(config).model_copy(deep=True)
             analysis_batch_id = str(uuid4())
             processed_users += 1
             try:
+                policy_error = None
+                try:
+                    policies = self._policies(config.strategy_name)
+                    if any(getattr(config, key) != value for key, value in policies.items()):
+                        policy_error = '計畫未保存相容的成交或排序政策，請檢視並重新儲存設定後執行。'
+                except StrategyServiceError as exc:
+                    policy_error = str(exc)
                 holding_codes = market_data_service.list_holding_codes(config.user_id)
                 entry_codes = market_data_service.resolve_trading_target_codes(user_id=config.user_id)
-                target_codes = market_data_service._normalize_codes([*holding_codes, *entry_codes])
+                entry_codes = [code for code in entry_codes if code not in holding_codes]
+                if policy_error:
+                    ranking_policy = (config.allocation_policy or {}).get('entry_ranking')
+                    ranked_entries = [{'stock_code': code} for code in sorted(set(entry_codes))]
+                else:
+                    ranking_policy, ranked_entries = rank_paper_entries(self.session, config.strategy_name, entry_codes)
+                entry_by_code = {item['stock_code']: item for item in ranked_entries}
+                target_codes = [*sorted(holding_codes), *entry_by_code]
                 for code in target_codes:
                     scope = 'holding' if code in holding_codes else 'entry'
                     detail = {
+                        'execution_policy': config.execution_policy,
+                        'allocation': {'phase': scope, 'policy': config.allocation_policy, 'ranking_policy': ranking_policy,
+                                       **entry_by_code.get(code, {})},
                         'evaluation_scope': scope,
                         'user_id': config.user_id,
                         'code': code,
@@ -124,7 +161,10 @@ class AutomationService:
                         'max_open_positions': config.max_open_positions,
                     }
                     try:
+                        if policy_error:
+                            raise AutomationServiceError(policy_error)
                         result = strategy_service.run_strategy(
+                            entry_allocation=detail['allocation'] if scope == 'entry' else None,
                             analysis_batch_id=analysis_batch_id,
                             code=code,
                             strategy_name=config.strategy_name,
@@ -137,6 +177,7 @@ class AutomationService:
                             twstock_client=self.twstock_client,
                         )
                         detail.update({
+                            'execution_policy': result.snapshot.get('execution_policy', config.execution_policy),
                             'execution_identity': result.execution_identity.model_dump(mode='json') if result.execution_identity else None,
                             'signal': result.signal,
                             'signal_reason': result.signal_reason,
@@ -148,6 +189,8 @@ class AutomationService:
                                 'message': result.execution.message if result.execution else 'Execution result unavailable.',
                             },
                         })
+                        if result.execution_identity and result.execution_identity.disposition == 'replayed':
+                            detail['allocation'] = result.snapshot.get('entry_allocation') or {'phase': scope, 'policy': None}
                     except Exception as exc:
                         self.session.rollback()
                         detail.update({
@@ -166,6 +209,9 @@ class AutomationService:
                 self.session.rollback()
                 detail = (
                     {
+                        'evaluation_scope': 'plan',
+                        'execution_policy': config.execution_policy,
+                        'allocation': {'phase': 'plan', 'policy': config.allocation_policy},
                         "user_id": config.user_id,
                         "code": None,
                         "strategy_name": config.strategy_name,

@@ -35,7 +35,7 @@ class Calendar:
     def raise_for_status(self): pass
     def json(self): return {'stat': 'ok', 'data': [['2025-01-01', '\\u4f11\\u5e02', 'test']]}
 def quote(code):
-    if code == '2317': sleep(60)
+    if code == '2330': sleep(60)
     return {'success': True, 'timestamp': now.timestamp(), 'info': {'name': code}, 'realtime': {'latest_trade_price': '100'}}
 with patch('app.services.daily_data_readiness.market_now', lambda: now), \
      patch('app.services.trading_calendar_service.requests.get', lambda *args, **kwargs: Calendar()), \

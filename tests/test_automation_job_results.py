@@ -45,20 +45,20 @@ def test_automation_counts_actual_results_instead_of_normal_function_returns(cli
     assert result['applied_users'] == 1
     assert result['failed_users'] == [1]
     assert {row['code']: row['execution']['status'] for row in result['execution_details']} == {
-        '2330': 'APPLIED', '2317': 'REJECTED', '2454': 'SKIPPED', '0050': 'REJECTED', '6505': 'BLOCKED',
+        '2330': 'REJECTED', '2317': 'APPLIED', '2454': 'SKIPPED', '0050': 'REJECTED', '6505': 'BLOCKED',
     }
     assert next(row for row in result['execution_details'] if row['code'] == '0050')['execution']['message'] == '無法取得可用報價，未執行成交。'
     assert len(client.get('/api/v1/portfolio/trades').json()) == 1
     assert client.get('/api/v1/portfolio').json()['available_cash'] == 99_858
 
     # Repeated daily execution retrieves the original fill rather than trading again.
-    for code in ['2317', '2454', '0050', '6505']:
+    for code in ['2330', '2454', '0050', '6505']:
         assert client.delete(f'/api/v1/watchlist/{code}').status_code == 204
     repeated = client.post('/api/v1/jobs/run/automation').json()
     assert repeated['applied_users'] == 0
     assert repeated['counts']['applied'] == 0
     assert repeated['counts']['skipped'] == 1
-    original_detail = next(row for row in result['execution_details'] if row['code'] == '2330')
+    original_detail = next(row for row in result['execution_details'] if row['code'] == '2317')
     replay = repeated['execution_details'][0]['execution_identity']
     assert replay['disposition'] == 'replayed'
     assert replay['original_signal_id'] == original_detail['execution_identity']['original_signal_id']

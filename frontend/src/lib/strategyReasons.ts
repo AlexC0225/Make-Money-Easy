@@ -1,7 +1,7 @@
 const reasons: Record<string, string> = {
   trend_above_sma200_and_rsi2_below_5: '收盤價高於 200 日均線，且 RSI(2) 低於 5。',
   rsi2_above_70: 'RSI(2) 高於 70，符合出場條件。',
-  close_above_entry_price: '收盤價高於進場成本，符合出場條件。',
+  close_above_entry_price: '收盤價高於策略進場參考價，符合出場條件。',
   max_hold_2_days: '已達兩個交易日的持有期限。',
   holding_wait_exit: '持有中，尚未符合出場條件。',
   entry_condition_not_met: '尚未符合進場條件。',

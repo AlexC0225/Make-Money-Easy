@@ -262,7 +262,30 @@ export type StrategyRunPayload = {
   cash_allocation_pct?: number
 }
 
+export type PaperExecutionPolicy = {
+  id: string
+  version: number
+  label: string
+  fee_rate?: number
+  minimum_fee?: number
+  tax_rate?: number
+  slippage_bps?: number
+  comparison_note: string
+}
+
+export type PaperAllocationPolicy = {
+  id: string
+  version: number
+  strategy_version: string
+  notice: string
+  entry_ranking: { version: string; notice: string }
+}
+
 export type AutomationConfig = {
+  policy_compatible: boolean
+  current_policies?: { execution_policy: PaperExecutionPolicy; allocation_policy: PaperAllocationPolicy } | null
+  execution_policy?: PaperExecutionPolicy | null
+  allocation_policy?: PaperAllocationPolicy | null
   version: number
   lot_size: number
   user_id: number
@@ -297,8 +320,14 @@ export type AutomationRunResult = {
   applied_users: number
   failed_users: number[]
   execution_details: Array<{
+    execution_policy?: PaperExecutionPolicy | null
+    allocation?: {
+      phase: 'holding' | 'entry' | 'plan'
+      policy?: PaperAllocationPolicy | null
+      ranking?: { rank: number | null; score: number | null; reason: string | null }
+    }
     execution_identity?: ExecutionIdentity | null
-    evaluation_scope?: 'holding' | 'entry'
+    evaluation_scope?: 'holding' | 'entry' | 'plan'
     assessment?: PositionAssessment
     user_id?: number
     code?: string | null

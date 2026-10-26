@@ -58,6 +58,9 @@ REVISIONS = (
         ("retry_of_id", "INTEGER REFERENCES strategy_runs(id)"),
         ("replay_count", "INTEGER NOT NULL DEFAULT 0"),
     )),
+    ("0023_automation_policies", "automation_configs", (
+        ("execution_policy", "JSON"), ("allocation_policy", "JSON"),
+    )),
 )
 
 
