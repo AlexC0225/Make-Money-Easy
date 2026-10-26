@@ -1,6 +1,8 @@
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from uuid import uuid4
+from hashlib import sha256
+import json
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session, selectinload
@@ -16,6 +18,7 @@ from app.db.models.user import Account
 from app.db.repositories.stock_repository import StockRepository
 from app.schemas.strategy import StrategyDefinitionRead, StrategyExecutionRead, StrategySignalRead
 from app.services.order_service import OrderService, TradingServiceError
+from app.services.account_lock import lock_account
 from app.services.daily_data_readiness import DailyDataReadiness
 from app.services import daily_data_readiness
 from app.services.position_sizing_service import (
@@ -84,6 +87,36 @@ class StrategyService:
         strategy = self.get_strategy(strategy_name)
         analysis_batch_id = analysis_batch_id or str(uuid4())
 
+        execution_key = None
+        execution_attempt = None
+        retry_of_id = None
+        if execute_trade and user_id is not None:
+            if lock_account(self.session, user_id) is None:
+                raise StrategyServiceError('找不到交易帳戶。')
+            identity = {
+                'policy': 'daily_paper_execution_v1', 'owner_id': user_id, 'code': code,
+                'strategy': strategy_name, 'version': strategy.version,
+                'analysis_context': strategy.analysis_context,
+                'session_date': daily_data_readiness.market_now().astimezone(ZoneInfo('Asia/Taipei')).date().isoformat(),
+                'position_sizing_mode': position_sizing_mode, 'buy_quantity': buy_quantity,
+                'cash_allocation_pct': float(cash_allocation_pct),
+                'max_open_positions': max_open_positions or self.settings.max_open_positions,
+            }
+            execution_key = sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+            execution_attempt = 1
+            previous = self.session.scalar(select(StrategyRun).where(
+                StrategyRun.owner_id == user_id, StrategyRun.execution_key == execution_key,
+            ).order_by(StrategyRun.execution_attempt.desc()).limit(1))
+            if previous is not None and (previous.snapshot_json.get('execution_result') or {}).get('status') in ('APPLIED', 'SKIPPED'):
+                previous.replay_count += 1
+                self.session.flush()
+                result = self._serialize_signal_run(previous)
+                result.execution_identity.disposition = 'replayed'
+                return result
+            if previous is not None:
+                execution_attempt = previous.execution_attempt + 1
+                retry_of_id = previous.id
+
         stock = self.stock_repository.get_by_code(code)
         if stock is None:
             raise StrategyServiceError("Stock not found. Please sync the stock first.")
@@ -119,6 +152,7 @@ class StrategyService:
                 applied=False, action='NONE', quantity=0, status='BLOCKED', message=readiness.reason,
             ) if execute_trade else None
             row = StrategyRun(
+                execution_key=execution_key, execution_attempt=execution_attempt, retry_of_id=retry_of_id,
                 strategy_version=strategy.version, analysis_context=strategy.analysis_context, analysis_batch_id=analysis_batch_id,
                 scope=scope, owner_id=user_id, portfolio_context=portfolio_context,
                 strategy_name=strategy_name, stock_id=stock.id, signal='BLOCKED', signal_reason=readiness.reason,
@@ -148,6 +182,7 @@ class StrategyService:
             "execution_timing": strategy.execution_timing,
         }
         strategy_run = StrategyRun(
+            execution_key=execution_key, execution_attempt=execution_attempt, retry_of_id=retry_of_id,
             strategy_version=strategy.version, analysis_context=strategy.analysis_context, analysis_batch_id=analysis_batch_id,
             scope=scope, owner_id=user_id, portfolio_context=portfolio_context,
             strategy_name=strategy_name,
@@ -448,6 +483,12 @@ class StrategyService:
         if execution is None and (row.snapshot_json or {}).get('execution_result'):
             execution = StrategyExecutionRead.model_validate(row.snapshot_json['execution_result'])
         return StrategySignalRead(
+            execution_identity={
+                'key': row.execution_key, 'attempt': row.execution_attempt,
+                'disposition': 'retry' if row.retry_of_id else 'new',
+                'original_signal_id': row.id, 'retry_of_id': row.retry_of_id,
+                'replay_count': row.replay_count,
+            } if row.execution_key else None,
             strategy_version=row.strategy_version,
             analysis_context=row.analysis_context,
             analysis_batch_id=row.analysis_batch_id,

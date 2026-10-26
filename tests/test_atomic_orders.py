@@ -77,6 +77,17 @@ def test_storage_failure_rolls_back_whole_fill_and_later_retry_succeeds(client, 
     retry = client.post('/api/v1/strategies/run', json=request)
     assert retry.status_code == 200
     assert retry.json()['execution']['status'] == 'APPLIED'
+    assert retry.json()['id'] != response.json()['id']
+    assert retry.json()['execution_identity']['key'] == response.json()['execution_identity']['key']
+    assert retry.json()['execution_identity']['disposition'] == 'retry'
+    assert retry.json()['execution_identity']['retry_of_id'] == response.json()['id']
+    assert retry.json()['execution_identity']['attempt'] == 2
+    repeated = client.post('/api/v1/strategies/run', json=request).json()
+    assert repeated['id'] == retry.json()['id']
+    assert repeated['execution_identity']['disposition'] == 'replayed'
+    history = client.get('/api/v1/strategies/signals?scope=personal').json()
+    assert len(history) == 2
+    assert history[1]['execution']['status'] == 'REJECTED'
     trades = client.get(f'/api/v1/portfolio/trades?user_id={user_id}').json()
     assert len(trades) == 1
     assert trades[0]['fill_quantity'] == 1000

@@ -14,6 +14,7 @@ from app.db.repositories.user_repository import UserRepository
 from app.schemas.stock import RealtimeQuoteRead
 from app.services.twstock_client import TwStockClient, TwStockClientError
 from app.services.quote_freshness import assess_quote
+from app.services.account_lock import lock_account
 from app.services.position_sizing_service import PositionSizingServiceError, resolve_buy_quantity
 from app.utils.fees import calculate_fee, calculate_tax
 
@@ -53,8 +54,8 @@ class OrderService:
     ) -> OrderExecutionResult:
         evidence = None
         try:
+            account = lock_account(self.session, user_id)
             with self.session.begin_nested():
-                account = self.user_repository.get_account_by_user_id(user_id)
                 if account is None:
                     raise TradingServiceError('找不到交易帳戶。', reason_code='account_missing')
                 if quantity <= 0:

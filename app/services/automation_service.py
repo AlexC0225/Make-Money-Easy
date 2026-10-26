@@ -137,6 +137,7 @@ class AutomationService:
                             twstock_client=self.twstock_client,
                         )
                         detail.update({
+                            'execution_identity': result.execution_identity.model_dump(mode='json') if result.execution_identity else None,
                             'signal': result.signal,
                             'signal_reason': result.signal_reason,
                             'execution': {
@@ -156,7 +157,7 @@ class AutomationService:
                                 'status': 'FAILED', 'message': str(exc),
                             },
                         })
-                    if scope == 'holding':
+                    if scope == 'holding' and (detail.get('execution_identity') or {}).get('disposition') != 'replayed':
                         self._record_holding_assessment(detail)
                     if on_result:
                         on_result(detail)

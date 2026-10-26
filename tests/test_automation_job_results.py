@@ -51,13 +51,19 @@ def test_automation_counts_actual_results_instead_of_normal_function_returns(cli
     assert len(client.get('/api/v1/portfolio/trades').json()) == 1
     assert client.get('/api/v1/portfolio').json()['available_cash'] == 99_858
 
-    # A second check only skips the existing holding; normal returns are not fills.
+    # Repeated daily execution retrieves the original fill rather than trading again.
     for code in ['2317', '2454', '0050', '6505']:
         assert client.delete(f'/api/v1/watchlist/{code}').status_code == 204
     repeated = client.post('/api/v1/jobs/run/automation').json()
     assert repeated['applied_users'] == 0
     assert repeated['counts']['applied'] == 0
     assert repeated['counts']['skipped'] == 1
+    original_detail = next(row for row in result['execution_details'] if row['code'] == '2330')
+    replay = repeated['execution_details'][0]['execution_identity']
+    assert replay['disposition'] == 'replayed'
+    assert replay['original_signal_id'] == original_detail['execution_identity']['original_signal_id']
+    assert client.get(f"/api/v1/jobs/automation/{repeated['run_id']}").json()['execution_details'][0]['execution_identity'] == replay
+    assert len(client.get('/api/v1/portfolio/trades').json()) == 1
 
 
 def test_execution_results_are_discoverable_and_private_including_failed_attempts(client, market_clock, quote_source, monkeypatch):

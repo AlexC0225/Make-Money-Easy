@@ -13,6 +13,7 @@ from app.schemas.portfolio import (
 )
 from app.services.twstock_client import TwStockClient
 from app.services.auth_service import lock_credential_change
+from app.services.account_lock import lock_account
 
 
 class PortfolioService:
@@ -91,7 +92,7 @@ class PortfolioService:
         user.username = payload.username
         user.email = payload.email
 
-        account = self.user_repository.get_account_by_user_id(user.id)
+        account = lock_account(self.session, user.id)
         if account is None:
             account = self.user_repository.create_account(user.id, payload.initial_cash)
 

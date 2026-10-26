@@ -35,7 +35,17 @@ class StrategyExecutionRead(BaseModel):
     total_equity: float | None = None
 
 
+class ExecutionIdentityRead(BaseModel):
+    key: str
+    attempt: int
+    disposition: Literal['new', 'replayed', 'retry']
+    original_signal_id: int
+    retry_of_id: int | None = None
+    replay_count: int
+
+
 class StrategySignalRead(BaseModel):
+    execution_identity: ExecutionIdentityRead | None = None
     strategy_version: str
     analysis_context: str
     analysis_batch_id: str

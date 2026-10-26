@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Date, DateTime, Float, ForeignKey, String, func
+from sqlalchemy import JSON, Date, DateTime, Float, ForeignKey, Index, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -8,8 +8,13 @@ from app.db.base import Base
 
 class StrategyRun(Base):
     __tablename__ = "strategy_runs"
+    __table_args__ = (Index('uq_strategy_execution_attempt', 'owner_id', 'execution_key', 'execution_attempt', unique=True),)
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    execution_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    execution_attempt: Mapped[int | None] = mapped_column(nullable=True)
+    retry_of_id: Mapped[int | None] = mapped_column(ForeignKey('strategy_runs.id'), nullable=True)
+    replay_count: Mapped[int] = mapped_column(default=0, server_default='0')
     scope: Mapped[str | None] = mapped_column(String(16), nullable=True)
     strategy_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
     analysis_context: Mapped[str | None] = mapped_column(String(32), nullable=True)

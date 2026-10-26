@@ -53,6 +53,11 @@ REVISIONS = (
     ("0019_sync_jobs", "sync_jobs", ()),
     ("0020_automation_jobs", "automation_jobs", ()),
     ("0021_candidate_batches", "candidate_batches", ()),
+    ("0022_execution_identity", "strategy_runs", (
+        ("execution_key", "VARCHAR(64)"), ("execution_attempt", "INTEGER"),
+        ("retry_of_id", "INTEGER REFERENCES strategy_runs(id)"),
+        ("replay_count", "INTEGER NOT NULL DEFAULT 0"),
+    )),
 )
 
 
@@ -113,4 +118,6 @@ def upgrade_schema(engine, metadata) -> None:
                 connection.exec_driver_sql('CREATE INDEX IF NOT EXISTS ix_strategy_runs_owner_id ON strategy_runs (owner_id)')
             if revision == '0018_backtest_job_idempotency':
                 connection.exec_driver_sql('CREATE UNIQUE INDEX IF NOT EXISTS uq_backtest_jobs_owner_submission ON backtest_jobs (owner_id, submission_key)')
+            if revision == '0022_execution_identity':
+                connection.exec_driver_sql('CREATE UNIQUE INDEX IF NOT EXISTS uq_strategy_execution_attempt ON strategy_runs (owner_id, execution_key, execution_attempt)')
             connection.execute(revision_table.insert().values(revision=revision))

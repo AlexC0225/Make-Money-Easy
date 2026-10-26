@@ -1,6 +1,9 @@
 def execution_counts(details: list[dict]) -> dict[str, int]:
     counts = dict(evaluated=0, eligible=0, applied=0, skipped=0, failed=0)
     for detail in details:
+        if (detail.get('execution_identity') or {}).get('disposition') == 'replayed':
+            counts['skipped'] += 1
+            continue
         signal = detail.get('signal')
         execution = detail.get('execution') or {}
         counts['evaluated'] += signal in ('BUY', 'SELL', 'HOLD')

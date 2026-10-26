@@ -199,7 +199,17 @@ export type DailyDataReadiness = {
   policy_version: string
 }
 
+export type ExecutionIdentity = {
+  key: string
+  attempt: number
+  disposition: 'new' | 'replayed' | 'retry'
+  original_signal_id: number
+  retry_of_id: number | null
+  replay_count: number
+}
+
 export type StrategySignal = {
+  execution_identity?: ExecutionIdentity | null
   scope: 'market' | 'personal'
   strategy_version: string
   analysis_context: string
@@ -287,6 +297,7 @@ export type AutomationRunResult = {
   applied_users: number
   failed_users: number[]
   execution_details: Array<{
+    execution_identity?: ExecutionIdentity | null
     evaluation_scope?: 'holding' | 'entry'
     assessment?: PositionAssessment
     user_id?: number

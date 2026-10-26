@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ExecutionIdentityDetails } from '../components/ExecutionIdentityDetails'
 
 import { api } from '../api'
 import { fieldValidationMessage, isApiError } from '../api/client'
@@ -58,6 +59,7 @@ function SignalCard({ signal }: { signal: StrategySignal }) {
       {signal.scope === 'personal' ? <div className="info-card">
         <p>{position ? `分析時持倉：${position.quantity.toLocaleString('zh-TW')} 股；成本 ${position.entry_price}。` : '分析時沒有此股票持倉。'}</p>
         <p>{signal.execution ? `執行結果：${executionLabels[signal.execution.status] ?? signal.execution.status}，${signal.execution.message}` : '執行結果：尚未要求模擬交易。'}</p>
+        <ExecutionIdentityDetails identity={signal.execution_identity} />
       </div> : null}
     </div>
     <span className={signalBadge(normalizeSignalTab(signal))}>{signalTabLabels[normalizeSignalTab(signal)]}</span>
