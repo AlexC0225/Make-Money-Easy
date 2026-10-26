@@ -56,7 +56,8 @@ def test_member_can_page_to_older_results_and_legacy_results_explain_missing_sna
     expect(page.get_by_text('回測 #13', exact=True)).to_be_visible()
 
 
-def test_switching_history_keeps_pending_rerun_visible_and_does_not_redirect_later(client, browser_page):
+@pytest.mark.parametrize('browser_cpu_rate', [1, 6], ids=['normal_browser', 'busy_browser'])
+def test_switching_history_keeps_pending_rerun_visible_and_does_not_redirect_later(client, browser_page, browser_cpu_rate):
     from playwright.sync_api import expect
 
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
@@ -64,6 +65,7 @@ def test_switching_history_keeps_pending_rerun_visible_and_does_not_redirect_lat
     original = run_rsi_backtest(client, start, end, initial_cash=100_142)
     other = run_rsi_backtest(client, start, end, initial_cash=10_000)
     page, url = browser_page
+    page.context.new_cdp_session(page).send('Emulation.setCPUThrottlingRate', {'rate': browser_cpu_rate})
     enter_workspace(client, page, url)
     page.goto(f"{url}/backtests/{original['id']}")
     pending = []

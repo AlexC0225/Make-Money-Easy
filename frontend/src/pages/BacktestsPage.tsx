@@ -181,8 +181,10 @@ function BacktestWorkspace({ candidateSource }: { candidateSource?: CandidateBac
   const highlightedResult = selectedResultQuery.data ?? null
   const rerunMutation = useMutation({
     mutationFn: api.rerunBacktest,
-    onSuccess: async (result, sourceId) => {
-      if (selectedBacktestId === sourceId) navigate(`/backtests/${result.id}`)
+    onMutate: () => window.location.href,
+    onSuccess: async (result, _sourceId, originUrl) => {
+      // The URL can change before React commits the newly selected result.
+      if (window.location.href === originUrl) navigate(`/backtests/${result.id}`)
       await queryClient.invalidateQueries({ queryKey: ['backtests', activeUserId] })
     },
   })
