@@ -87,16 +87,33 @@ class StrategyService:
         strategy = self.get_strategy(strategy_name)
         analysis_batch_id = analysis_batch_id or str(uuid4())
 
+        stock = self.stock_repository.get_by_code(code)
+        if stock is None:
+            raise StrategyServiceError("Stock not found. Please sync the stock first.")
+        if user_id is None:
+            if execute_trade:
+                raise StrategyServiceError('Executing a strategy requires user_id.')
+            from app.services.candidate_research_service import CandidateResearchService
+            batch = CandidateResearchService(self.session).generate(strategy_name, [code])
+            result = batch['results'][0]
+            if result['signal_id'] is None:
+                raise StrategyServiceError(result['reason'])
+            return self._serialize_signal_run(self.session.get(StrategyRun, result['signal_id']))
+        if execute_trade and lock_account(self.session, user_id) is None:
+            raise StrategyServiceError('找不到交易帳戶。')
+        prices = self.stock_repository.get_daily_prices(stock.id)
+        readiness = DailyDataReadiness().assess(prices, minimum_history=strategy.minimum_required_history, for_execution=True)
+
+        identity = None
         execution_key = None
         execution_attempt = None
         retry_of_id = None
         if execute_trade and user_id is not None:
-            if lock_account(self.session, user_id) is None:
-                raise StrategyServiceError('找不到交易帳戶。')
             identity = {
                 'policy': 'daily_paper_execution_v1', 'owner_id': user_id, 'code': code,
                 'strategy': strategy_name, 'version': strategy.version,
                 'analysis_context': strategy.analysis_context,
+                'signal_data_date': readiness.expected_data_date.isoformat() if readiness.expected_data_date else None,
                 'session_date': daily_data_readiness.market_now().astimezone(ZoneInfo('Asia/Taipei')).date().isoformat(),
                 'position_sizing_mode': position_sizing_mode, 'buy_quantity': buy_quantity,
                 'cash_allocation_pct': float(cash_allocation_pct),
@@ -117,20 +134,6 @@ class StrategyService:
                 execution_attempt = previous.execution_attempt + 1
                 retry_of_id = previous.id
 
-        stock = self.stock_repository.get_by_code(code)
-        if stock is None:
-            raise StrategyServiceError("Stock not found. Please sync the stock first.")
-
-        if user_id is None:
-            if execute_trade:
-                raise StrategyServiceError('Executing a strategy requires user_id.')
-            from app.services.candidate_research_service import CandidateResearchService
-            batch = CandidateResearchService(self.session).generate(strategy_name, [code])
-            result = batch['results'][0]
-            if result['signal_id'] is None:
-                raise StrategyServiceError(result['reason'])
-            return self._serialize_signal_run(self.session.get(StrategyRun, result['signal_id']))
-
         scope = 'personal' if user_id is not None else 'market'
         position_context = self._build_position_context(user_id=user_id, stock_id=stock.id) if user_id is not None else None
         portfolio_context = None
@@ -145,8 +148,6 @@ class StrategyService:
                 'cash_allocation_pct': cash_allocation_pct,
                 'max_open_positions': max_open_positions or self.settings.max_open_positions,
             }
-        prices = self.stock_repository.get_daily_prices(stock.id)
-        readiness = DailyDataReadiness().assess(prices, minimum_history=strategy.minimum_required_history, for_execution=True)
         if not readiness.ready:
             blocked_execution = StrategyExecutionRead(
                 applied=False, action='NONE', quantity=0, status='BLOCKED', message=readiness.reason,
@@ -158,6 +159,7 @@ class StrategyService:
                 strategy_name=strategy_name, stock_id=stock.id, signal='BLOCKED', signal_reason=readiness.reason,
                 signal_time=daily_data_readiness.market_now().astimezone(timezone.utc),
                 snapshot_json={
+                    'execution_context': identity,
                     'data_readiness': readiness.model_dump(mode='json'), 'signal_time_storage': 'utc_v1',
                     'execution_result': blocked_execution.model_dump(mode='json') if blocked_execution else None,
                 },
@@ -175,6 +177,7 @@ class StrategyService:
         )
 
         snapshot = {
+            'execution_context': identity,
             'signal_time_storage': 'utc_v1',
             'data_readiness': readiness.model_dump(mode='json'),
             **signal.snapshot,

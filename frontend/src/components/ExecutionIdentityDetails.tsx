@@ -11,7 +11,7 @@ export function ExecutionIdentityDetails({ identity }: { identity?: ExecutionIde
     <p>第 {identity.attempt} 次嘗試</p>
     {identity.replay_count > 0 ? <p>已處理重送：{identity.replay_count} 次</p> : null}
     <details><summary>重送與重試規則</summary>
-      <p>同成員、股票、策略版本、分析情境、台灣日期與下單設定共用執行識別。已成交或已跳過者讀回原結果；拒單、資料阻擋或失敗者可重新嘗試，保留前次紀錄。</p>
+      <p>同成員、股票、策略版本、分析情境、行情截止日期、台灣執行日期與下單設定共用執行識別。已成交或已跳過者讀回原結果；拒單、資料阻擋或失敗者可重新嘗試，保留前次紀錄。</p>
       <p>執行識別：{identity.key}</p>
     </details>
   </div>
