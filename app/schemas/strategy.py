@@ -167,10 +167,15 @@ class BacktestRunRequest(BaseModel):
     cash_allocation_pct: float = Field(default=10.0, gt=0, le=100)
     max_open_positions: int = Field(default_factory=lambda: get_settings().max_open_positions, gt=0)
 
+    @field_validator('analysis_context')
+    @classmethod
+    def validate_analysis_context(cls, value):
+        if value == 'intraday':
+            raise ValueError(INTRADAY_UNAVAILABLE_REASON)
+        return value
+
     @model_validator(mode="after")
     def validate_dates(self):
-        if self.analysis_context == 'intraday':
-            raise ValueError(INTRADAY_UNAVAILABLE_REASON)
         if self.end_date < self.start_date:
             raise ValueError("end_date must be on or after start_date.")
         lot_size = get_settings().default_lot_size

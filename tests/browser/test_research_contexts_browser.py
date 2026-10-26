@@ -44,6 +44,7 @@ def test_member_switches_from_dated_daily_research_to_quality_labelled_quote_obs
               '價格已過期，不能用於成交。' if price_age else
               '價格在成交時效門檻內；實際成交仍需通過資金與持倉檢查。')
     expect(observation.get_by_text(reason, exact=True)).to_be_visible()
+    expect(page.get_by_text('觀察報價已過期，顯示上次成功資料。', exact=True)).to_have_count(0)
     expect(observation.get_by_text('此報價僅供觀察，未執行分鐘線策略或歷史驗證。', exact=True)).to_be_visible()
     page.get_by_label('分析情境', exact=True).select_option('after_close')
     expect(stock.get_by_role('link', name='以此條件回測', exact=True)).to_be_visible()

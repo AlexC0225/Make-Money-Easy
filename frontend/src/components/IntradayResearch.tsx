@@ -12,7 +12,9 @@ export function IntradayResearch() {
     staleTime: 30_000, retry: false })
   const quote = useQuery({ queryKey: ['intraday-observation', code],
     queryFn: () => api.getQuote(code, { forceRefresh: true }), enabled: Boolean(code), retry: false,
-    staleTime: 0, refetchOnWindowFocus: false })
+    // QuoteQuality continuously assesses the price age. Query cache age is not
+    // evidence that a source price is stale; updates here are requested by the member.
+    staleTime: Infinity, refetchOnWindowFocus: false })
   return <section aria-label="盤中研究能力">
     <QueryStatus query={capabilities} label="研究能力" />
     <p>{capabilities.data?.intraday.reason ?? '尚未取得研究能力，暫不開放盤中回測。'}</p>
