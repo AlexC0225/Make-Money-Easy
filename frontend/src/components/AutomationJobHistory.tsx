@@ -54,7 +54,7 @@ export function AutomationJobHistory({ ownerId }: { ownerId: number }) {
           <thead><tr><th>代碼</th><th>檢查範圍</th><th>結果</th></tr></thead>
           <tbody>{job.execution_details.map((row, index) => <tr key={index}>
             <td>{row.code ?? '—'}</td><td>{row.evaluation_scope === 'holding' ? '持倉監控' : '入場候選'}</td>
-            <td>{row.execution_identity?.disposition === 'replayed' ? null : row.assessment ? <HoldingAssessment assessment={row.assessment} /> : row.execution?.message}
+            <td>{row.execution_identity?.disposition === 'replayed' ? null : row.assessment ? <HoldingAssessment assessment={row.assessment} /> : <p>{row.execution?.message}</p>}
               <ExecutionIdentityDetails identity={row.execution_identity} />
             </td>
           </tr>)}</tbody>
