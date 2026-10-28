@@ -14,6 +14,7 @@ import { BacktestEquityChart } from '../components/BacktestEquityChart'
 import { BacktestPriceChart } from '../components/BacktestPriceChart'
 import { ExecutionPolicyDetails } from '../components/ExecutionPolicyDetails'
 import { executionTimingLabel } from '../lib/backtest'
+import { lookbackStartDate, taipeiDateInput } from '../lib/backtestPlanning'
 import { backtestSubmissionIntent, startNewBacktestSubmission, submitWithIdentity } from '../lib/backtestSubmission'
 import { Panel } from '../components/Panel'
 import { QueryStatus } from '../components/QueryStatus'
@@ -34,24 +35,18 @@ function describeStrategy(strategyName?: string) {
   }
 }
 
-function toDateInputValue(input: Date) {
-  const year = input.getFullYear()
-  const month = String(input.getMonth() + 1).padStart(2, '0')
-  const day = String(input.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
+type BacktestForm = Omit<BacktestRunPayload, 'initial_cash'> & { initial_cash: string }
 
-function createInitialBacktestForm(source?: CandidateBacktestContext): BacktestRunPayload {
-  const today = new Date()
-  const start = new Date(today.getFullYear() - 1, today.getMonth(), today.getDate())
+function createInitialBacktestForm(source?: CandidateBacktestContext): BacktestForm {
+  const today = taipeiDateInput()
 
   return {
     ...(source ? { source_candidate_batch_id: source.batch_id } : {}),
     code: source?.stock_code ?? '',
     strategy_name: source?.strategy?.name ?? getBacktestStrategy() ?? 'hybrid_tw_strategy',
-    start_date: source?.available_start ?? toDateInputValue(start),
-    end_date: source?.available_end ?? toDateInputValue(today),
-    initial_cash: 1_000_000,
+    start_date: source?.available_start ?? lookbackStartDate(today, 12)!,
+    end_date: source?.available_end ?? today,
+    initial_cash: '1000000',
     position_sizing_mode: 'fixed_shares',
     lot_size: 1000,
     cash_allocation_pct: 10,
@@ -91,7 +86,8 @@ function BacktestWorkspace({ candidateSource }: { candidateSource?: CandidateBac
   const [comparisonIds, setComparisonIds] = useState<number[]>([])
   const activeUserId = getActiveUserId()
   const queryClient = useQueryClient()
-  const [form, setForm] = useState<BacktestRunPayload>(() => createInitialBacktestForm(candidateSource))
+  const [form, setForm] = useState<BacktestForm>(() => createInitialBacktestForm(candidateSource))
+  const [lookback, setLookback] = useState(candidateSource ? 'custom' : '12')
   const navigate = useNavigate()
   const { resultId } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -131,9 +127,16 @@ function BacktestWorkspace({ candidateSource }: { candidateSource?: CandidateBac
     ? form.strategy_name
     : strategyCatalogQuery.data?.[0]?.name ?? form.strategy_name)
 
-  const preflightPayload = { ...form, strategy_name: selectedStrategyName, user_id: activeUserId ?? undefined }
+  const initialCash = Number(form.initial_cash)
+  const cashError = !form.initial_cash.trim() ? '請輸入預計投入的本金。'
+    : !Number.isFinite(initialCash) || initialCash <= 0 ? '預計投入本金必須是大於 0 的有效金額。' : undefined
+  const datesError = !lookbackStartDate(form.start_date, 0) || !lookbackStartDate(form.end_date, 0)
+    ? '請填寫有效的開始日期與結束日期。'
+    : form.end_date < form.start_date ? '結束日期不可早於開始日期。' : undefined
+  const validPlan = !cashError && !datesError
+  const preflightPayload = { ...form, initial_cash: initialCash, strategy_name: selectedStrategyName, user_id: activeUserId ?? undefined }
   const preflightMutation = useMutation({ mutationFn: api.preflightBacktest })
-  const preflightMatchesForm = JSON.stringify(preflightMutation.variables) === JSON.stringify(preflightPayload)
+  const preflightMatchesForm = validPlan && JSON.stringify(preflightMutation.variables) === JSON.stringify(preflightPayload)
   const preflightReport = preflightMatchesForm ? preflightMutation.data : undefined
   const preflightError = isApiError(preflightMutation.error) && typeof preflightMutation.error.detail === 'string'
     ? preflightMutation.error.detail : preflightMutation.error?.message
@@ -229,12 +232,12 @@ function BacktestWorkspace({ candidateSource }: { candidateSource?: CandidateBac
         <div>
           <p className="hero-kicker">Backtest Lab</p>
           <h2>回測分析</h2>
-          <p>這一頁只專注在回測設定、績效摘要、圖表與回測紀錄，避免和即時策略訊號混在一起。</p>
+          <p>設定預計投入本金與回溯區間，使用本地已保存的歷史行情試算，再查看績效、風險與交易紀錄。</p>
         </div>
       </section>
 
       <div className="backtest-layout">
-        <Panel title="回測設定" subtitle="Manual Backtest">
+        <Panel title="回測設定" subtitle="本金與回溯區間">
           <div className="stack-form">
             {candidateSource ? <CandidateBacktestSource source={candidateSource} /> : null}
             <div className="backtest-form-grid">
@@ -269,12 +272,29 @@ function BacktestWorkspace({ candidateSource }: { candidateSource?: CandidateBac
                 </select>
               </label>
 
+              <label>回溯期間
+                <select aria-label="回溯期間" value={lookback} onChange={(event) => {
+                  const next = event.target.value
+                  const start = next === 'custom' ? undefined : lookbackStartDate(form.end_date, Number(next))
+                  setLookback(start ? next : 'custom')
+                  if (start) setForm((current) => ({ ...current, start_date: start }))
+                }}>
+                  <option value="custom">自訂日期</option>
+                  <option value="1">近 1 個月</option>
+                  <option value="3">近 3 個月</option>
+                  <option value="6">近 6 個月</option>
+                  <option value="12">近 1 年</option>
+                  <option value="36">近 3 年</option>
+                </select>
+              </label>
+
               <label>
                 開始日期
                 <input
                   type="date"
                   value={form.start_date}
-                  onChange={(event) => setForm((current) => ({ ...current, start_date: event.target.value }))}
+                  aria-invalid={Boolean(datesError)} aria-describedby={datesError ? 'backtest-dates-error' : undefined}
+                  onChange={(event) => { setLookback('custom'); setForm((current) => ({ ...current, start_date: event.target.value })) }}
                 />
               </label>
 
@@ -283,20 +303,30 @@ function BacktestWorkspace({ candidateSource }: { candidateSource?: CandidateBac
                 <input
                   type="date"
                   value={form.end_date}
-                  onChange={(event) => setForm((current) => ({ ...current, end_date: event.target.value }))}
+                  aria-invalid={Boolean(datesError)} aria-describedby={datesError ? 'backtest-dates-error' : undefined}
+                  onChange={(event) => {
+                    const end = event.target.value
+                    setForm((current) => ({ ...current, end_date: end,
+                      start_date: lookback === 'custom' ? current.start_date : lookbackStartDate(end, Number(lookback)) ?? current.start_date }))
+                  }}
                 />
               </label>
+              {datesError ? <p id="backtest-dates-error" role="alert">{datesError}</p> : null}
 
               <label>
                 初始資金
                 <input
                   type="number"
-                  min={1}
+                  min={0.01}
+                  step="any"
                   value={form.initial_cash}
+                  aria-invalid={Boolean(cashError)} aria-describedby={cashError ? 'backtest-cash-error' : 'backtest-cash-hint'}
                   onWheel={(event) => event.currentTarget.blur()}
-                  onChange={(event) => setForm((current) => ({ ...current, initial_cash: Number(event.target.value) }))}
+                  onChange={(event) => setForm((current) => ({ ...current, initial_cash: event.target.value }))}
                 />
               </label>
+              <p id="backtest-cash-hint">初始資金是預計投入的本金（新台幣），只用於本次回測；不會變更帳戶可用資金。</p>
+              {cashError ? <p id="backtest-cash-error" role="alert">{cashError}</p> : null}
 
               <label>
                 部位 sizing
@@ -356,6 +386,14 @@ function BacktestWorkspace({ candidateSource }: { candidateSource?: CandidateBac
               </label>
             </div>
 
+            <section className="info-card" aria-label="本次試算條件">
+              <h3>本次試算條件</h3>
+              <p>預計投入本金：{cashError ? '尚未設定' : formatCurrency(initialCash)}</p>
+              <p>回溯區間：{form.start_date || '未設定'} ～ {form.end_date || '未設定'}</p>
+              <p>快捷期間以結束日期往前計算；實際可回測期間仍需通過資料檢查。</p>
+              <p>資料使用本地已保存日線；不需要綁定分鐘資料來源。若行情不足，預檢會列出可用區間、缺少日期及暖機需求。</p>
+            </section>
+
             <div className="info-card">
               <strong>{selectedStrategyMeta?.title ?? '策略說明'}</strong>
               <p>{describeStrategy(selectedStrategyName)}</p>
@@ -378,13 +416,13 @@ function BacktestWorkspace({ candidateSource }: { candidateSource?: CandidateBac
               </label>
               <button className="secondary-button" type="button"
                 onClick={() => preflightMutation.mutate(preflightPayload)}
-                disabled={preflightMutation.isPending || runBacktestMutation.isPending}>
+                disabled={!validPlan || preflightMutation.isPending || runBacktestMutation.isPending}>
                 {preflightMutation.isPending ? '檢查資料中…' : '檢查回測資料'}
               </button>
               <button
                 className="primary-button"
                 type="button"
-                onClick={() => runBacktestMutation.mutate({ ...form, strategy_name: selectedStrategyName })}
+                onClick={() => runBacktestMutation.mutate(preflightPayload)}
                 disabled={runBacktestMutation.isPending || preflightMutation.isPending || !preflightReport?.can_run}
               >
                 {runBacktestMutation.isPending ? '提交中…' : '開始回測'}
@@ -393,7 +431,7 @@ function BacktestWorkspace({ candidateSource }: { candidateSource?: CandidateBac
                 disabled={runBacktestMutation.isPending || preflightMutation.isPending || !preflightReport?.can_run}
                 onClick={() => {
                   startNewBacktestSubmission(activeUserId, backtestSubmissionIntent(preflightPayload))
-                  runBacktestMutation.mutate({ ...form, strategy_name: selectedStrategyName })
+                  runBacktestMutation.mutate(preflightPayload)
                 }}>另建相同條件回測</button> : null}
             </div>
 
