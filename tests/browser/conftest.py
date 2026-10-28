@@ -7,10 +7,18 @@ import socket
 import subprocess
 from threading import Thread
 from time import monotonic, sleep
+from urllib.parse import urlsplit
 
 import httpx
 import pytest
 import uvicorn
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    outcome = yield
+    if call.when == 'call':
+        item.browser_call_report = outcome.get_result()
 
 
 def stop_process(process):
@@ -36,7 +44,7 @@ def browser_backtest_worker(client):
 
 
 @pytest.fixture
-def browser_page(client, tmp_path, monkeypatch, browser_backtest_worker):
+def browser_page(client, tmp_path, monkeypatch, browser_backtest_worker, request):
     if os.environ.get("MME_RUN_BROWSER_TESTS") != "1":
         pytest.skip("Set MME_RUN_BROWSER_TESTS=1 to run the real browser/API flow.")
     from playwright.sync_api import sync_playwright
@@ -87,4 +95,26 @@ def browser_page(client, tmp_path, monkeypatch, browser_backtest_worker):
         context = browser.new_context(viewport={"width": 1440, "height": 1100})
         resources.callback(context.close)
         page = context.new_page()
-        yield page, url
+        diagnostics = {'page_errors': [], 'failed_requests': [], 'http_errors': []}
+        page.on('pageerror', lambda error: diagnostics['page_errors'].append(str(error)))
+        page.on('requestfailed', lambda event: diagnostics['failed_requests'].append({
+            'path': urlsplit(event.url).path, 'failure': event.failure,
+        }))
+        page.on('response', lambda response: diagnostics['http_errors'].append({
+            'path': urlsplit(response.url).path, 'status': response.status,
+        }) if response.status >= 400 else None)
+        try:
+            yield page, url
+        finally:
+            report = getattr(request.node, 'browser_call_report', None)
+            if report is not None and report.failed:
+                # Synthetic fixture state only. Never capture cookies, headers,
+                # request bodies or query strings in diagnostic artifacts.
+                diagnostics['path'] = urlsplit(page.url).path
+                try:
+                    diagnostics['body'] = page.locator('body').inner_text(timeout=2000)[:3000]
+                except Exception:
+                    diagnostics['body'] = 'Page body unavailable during teardown.'
+                artifact = tmp_path / 'browser-failure.json'
+                artifact.write_text(json.dumps(diagnostics, ensure_ascii=False, indent=2), encoding='utf-8')
+                print(f'Browser failure diagnostics: {artifact}')

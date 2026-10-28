@@ -583,4 +583,24 @@
 
 初審 1 項工程缺陷：不可表示來源數值導致沒有失敗終態。修正後兩輪複查均無新增工程問題；未解決工程 finding 0 項。但票內真實來源及合法小樣本驗收明確未完成，保持 OPEN。
 
-下一步需要來源／方案、可保存與固定成員共用的依據、成本及憑證，再以合法小樣本驗證原始時間、調整與來源特有缺口。現有測試中的來源行情全部是合成 HTTP 回應，不能取代此驗收。#30 仍受 #29 阻擋，尚未實作盤中策略／回測。全 30 張議題的目標尚未達成；所有提交均僅在本地 main，未推送。
+原定下一步需要來源／方案、可保存與固定成員共用的依據、成本及憑證，再以合法小樣本驗證原始時間、調整與來源特有缺口。2026-10-29 使用者已決定暫緩此步驟，先完成下列本地日線本金／期間設定。現有測試中的來源行情全部是合成 HTTP 回應，不能取代此驗收。#30 仍受 #29 阻擋，尚未實作盤中策略／回測。全 30 張議題的目標尚未達成；所有提交均僅在本地 main，未推送。
+
+## 優先調整：以本地行情設定回測本金與期間
+
+2026-10-29。使用者明確選擇回測投資本金、既有本地歷史行情及資料不足時的缺口提示，暫不綁定新來源。實作 `c9cbe1b`，摘要精度修正 `7ec1ede`。新增曆月快捷期間、可清空的本金欄位、日期／金額驗證與提交摘要；沿用真實本地行情預檢及背景回測，不改帳戶持倉。詳見 [本金與期間設定](backtest-planning.md)。
+
+驗證：
+
+- 初版新瀏覽器 3 passed；相關研究／預檢／資金／實驗回歸 22 passed（119.68 秒），`.scratch/verification/backtest-planning-regression.xml`。
+- 審查先以 0.1 與 150000.5 元重現摘要四捨五入，再修正為保留提交數值精度；最後新瀏覽器 5 passed（20.78 秒），`.scratch/verification/backtest-planning-fixed.xml`。前端 lint、TypeScript 與 production build 通過，約 841 KB bundle 提示保留。
+- 固定 `7ec1ede` 全專案 **580 passed、1 failed、0 skipped**（1019.57 秒），`.scratch/verification/backtest-planning-full-7ec1ede.xml`。唯一失敗是 `test_insufficient_local_history_is_explained_and_new_capital_requires_a_new_check` 初次載入頁面後，股票欄位等待 30 秒逾時，尚未開始填寫本金或日期；原 fixture 未保存失敗 DOM／網路訊息。
+- 未改產品程式，單獨重跑 1 passed（3.39 秒），同流程重複 30 passed（103.86 秒），原順序瀏覽器前綴 31 passed（140.94 秒），分別見 `.scratch/verification/backtest-planning-insufficient-recheck.xml`、`backtest-loading-repro.log`、`backtest-loading-prefix.xml`。未重現、根因未確認；不以重跑成功宣稱全套通過或逾時已修復。
+- 瀏覽器 fixture 加入失敗時頁面錯誤、失敗請求路徑、HTTP 錯誤狀態及限長頁面文字，不收集 cookies、headers 或 request bodies。忽略目錄中的故意失敗探針確認 artifact 實際產生，紀錄 `.scratch/verification/browser-diagnostics-probe.log`；此探針不屬產品回歸案例。
+
+### Standards
+
+本金摘要精度初審 1 項，修正後複查解決，無新增功能 finding。
+
+### Spec
+
+初審及修正複查均 0 項。#29 真實來源驗收、#30 分鐘回測依使用者優先順序暫緩，保持未完成；不要求使用者現在提供來源或預算。提交仍只在本地 main，未推送。
