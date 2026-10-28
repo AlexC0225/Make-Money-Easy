@@ -65,6 +65,8 @@ REVISIONS = (
         ("entry_trade_id", "INTEGER REFERENCES trades(id)"),
     )),
     ("0025_minute_preflights", "minute_preflights", ()),
+    ("0026_minute_sync_jobs", "minute_sync_jobs", ()),
+    ("0027_minute_snapshots", "minute_snapshots", ()),
 )
 
 

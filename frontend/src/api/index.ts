@@ -2,6 +2,8 @@ import { request } from './client'
 import type {
   MinuteSourceCapabilities,
   MinutePreflightReport,
+  MinuteSyncJob,
+  MinuteSnapshot,
   ResearchCapabilities,
   AutomationConfig,
   CandidateBatch,
@@ -45,6 +47,12 @@ import type {
 } from '../types/api'
 
 export const api = {
+  listMinuteSyncs: () => request<MinuteSyncJob[]>('/minute-data/syncs'),
+  syncMinuteHistory: (preflightId: string) => request<MinuteSyncJob>('/minute-data/syncs', {
+    method: 'POST', body: JSON.stringify({ preflight_id: preflightId }),
+  }),
+  retryMinuteSync: (id: string) => request<MinuteSyncJob>(`/minute-data/syncs/${encodeURIComponent(id)}/retry`, { method: 'POST' }),
+  getMinuteSnapshot: (id: string) => request<MinuteSnapshot>(`/minute-data/snapshots/${encodeURIComponent(id)}`),
   getMinuteSourceCapabilities: () => request<MinuteSourceCapabilities>('/minute-data/capabilities'),
   listMinutePreflights: () => request<MinutePreflightReport[]>('/minute-data/preflights'),
   runMinutePreflight: (payload: { codes: string[]; dates: string[] }) => request<MinutePreflightReport>('/minute-data/preflights', {

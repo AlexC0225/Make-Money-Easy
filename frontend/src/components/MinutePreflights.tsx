@@ -7,6 +7,7 @@ import { jobTime } from '../lib/jobStatus'
 import { minuteStatusLabels } from '../lib/minuteData'
 import { QueryStatus } from './QueryStatus'
 import { MinuteSampleQuality } from './MinuteSampleQuality'
+import { MinuteHistory } from './MinuteHistory'
 
 export function MinutePreflights() {
   const { user } = useSession()
@@ -58,6 +59,7 @@ export function MinutePreflights() {
     </form> : <p>請管理者發起來源與樣本檢查；成員可查看共用市場報告。</p>}
     <QueryStatus query={list} label="分鐘預檢報告" />
     {list.data?.length === 0 ? <p>尚無分鐘預檢報告。</p> : null}
+    <MinuteHistory preflights={list.data ?? []} />
     {list.data?.map((report) => <article key={report.id} aria-label="分鐘預檢報告" className="info-card">
       <h4>{jobTime(report.created_at)}</h4>
       <strong>{minuteStatusLabels[report.status]}</strong>

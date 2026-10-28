@@ -737,6 +737,21 @@ export type MinuteSampleQuality = {
   gaps: { after: string; before: string; missing_labels: number; cause: string }[]
 }
 
+export type MinuteSyncJob = {
+  id: string; preflight_id: string; status: 'running' | 'succeeded' | 'partial' | 'failed'
+  created_at: string; finished_at: string | null; snapshot_id: string | null
+  request: MinutePreflightReport['request']; observations: { code: string; date: string; quality: MinuteSampleQuality }[]
+  error_code: string | null; reason: string; retry_of: string | null
+  failed_sample: { code: string; date: string; retryable: boolean } | null
+}
+
+export type MinuteSnapshot = {
+  id: string; schema_version: number; source: string; granularity: string; created_at: string; sync_id: string
+  request: MinutePreflightReport['request']; permission_declaration: MinutePreflightReport['permission_declaration']
+  contract: NonNullable<MinutePreflightReport['contract']>; content_hash: string
+  samples: { code: string; date: string; received_at: string; payload: unknown; quality: MinuteSampleQuality }[]
+}
+
 export type CandidateBatch = CandidateBatchSummary & {
   results: CandidateResult[]
   current_validity?: Record<string, { usable: boolean; reason: string }>

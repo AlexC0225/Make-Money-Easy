@@ -12,6 +12,7 @@ from app.jobs.scheduler import build_scheduler
 from app.jobs.backtests import running_worker
 from app.services.sync_progress_service import SyncProgressService
 from app.services.automation_job_service import recover_automation_interrupted
+from app.services.minute_history_service import recover_minute_syncs
 
 
 @asynccontextmanager
@@ -29,6 +30,7 @@ async def lifespan(_: FastAPI):
     create_db_and_tables()
     SyncProgressService('api').recover_interrupted()
     recover_automation_interrupted('api')
+    recover_minute_syncs()
     scheduler = None
     if settings.scheduler_enabled:
         SyncProgressService('scheduler').recover_interrupted()

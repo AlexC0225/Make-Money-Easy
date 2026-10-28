@@ -17,3 +17,9 @@ class MinutePreflightRequest(BaseModel):
         if len(values) != len(set(values)):
             raise PydanticCustomError('duplicate_sample', '小範圍預檢不能包含重複股票或日期。')
         return values
+
+
+class MinuteSyncRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+    preflight_id: str = Field(min_length=36, max_length=36)
