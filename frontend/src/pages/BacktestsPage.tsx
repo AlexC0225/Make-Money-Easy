@@ -317,7 +317,7 @@ function BacktestWorkspace({ candidateSource }: { candidateSource?: CandidateBac
                 初始資金
                 <input
                   type="number"
-                  min={0.01}
+                  min={0}
                   step="any"
                   value={form.initial_cash}
                   aria-invalid={Boolean(cashError)} aria-describedby={cashError ? 'backtest-cash-error' : 'backtest-cash-hint'}
@@ -388,7 +388,9 @@ function BacktestWorkspace({ candidateSource }: { candidateSource?: CandidateBac
 
             <section className="info-card" aria-label="本次試算條件">
               <h3>本次試算條件</h3>
-              <p>預計投入本金：{cashError ? '尚未設定' : formatCurrency(initialCash)}</p>
+              <p>預計投入本金：{cashError ? '尚未設定' : initialCash.toLocaleString('zh-TW', {
+                style: 'currency', currency: 'TWD', maximumSignificantDigits: 21,
+              })}</p>
               <p>回溯區間：{form.start_date || '未設定'} ～ {form.end_date || '未設定'}</p>
               <p>快捷期間以結束日期往前計算；實際可回測期間仍需通過資料檢查。</p>
               <p>資料使用本地已保存日線；不需要綁定分鐘資料來源。若行情不足，預檢會列出可用區間、缺少日期及暖機需求。</p>

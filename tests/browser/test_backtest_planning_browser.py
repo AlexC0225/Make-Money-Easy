@@ -1,8 +1,13 @@
+import pytest
+
 from tests.browser.test_backtest_funds_browser import enter_workspace
 from tests.test_backtest_funds import seed_rsi_entry_history
 
 
-def test_member_plans_capital_and_lookback_without_binding_a_minute_source(client, browser_page):
+@pytest.mark.parametrize('capital,display,expected', [
+    ('150000', '$150,000', 150000), ('0.1', '$0.1', 0.1), ('150000.5', '$150,000.5', 150000.5),
+])
+def test_member_plans_capital_and_lookback_without_binding_a_minute_source(client, browser_page, capital, display, expected):
     from playwright.sync_api import expect
 
     seed_rsi_entry_history()
@@ -20,16 +25,16 @@ def test_member_plans_capital_and_lookback_without_binding_a_minute_source(clien
     expect(cash).to_have_value('')
     expect(page.get_by_text('請輸入預計投入的本金。', exact=True)).to_be_visible()
     expect(page.get_by_role('button', name='檢查回測資料', exact=True)).to_be_disabled()
-    cash.fill('150000')
+    cash.fill(capital)
     plan = page.get_by_role('region', name='本次試算條件', exact=True)
-    expect(plan.get_by_text('預計投入本金：$150,000', exact=True)).to_be_visible()
+    expect(plan.get_by_text(f'預計投入本金：{display}', exact=True)).to_be_visible()
     expect(plan.get_by_text('回溯區間：2025-07-09 ～ 2025-10-09', exact=True)).to_be_visible()
     page.get_by_role('button', name='檢查回測資料', exact=True).click()
     page.get_by_role('button', name='開始回測', exact=True).click()
     job = page.get_by_role('region', name='回測任務詳情', exact=True)
     expect(job.get_by_text('已完成', exact=True)).to_be_visible(timeout=15000)
     result = client.get('/api/v1/backtests').json()[0]
-    assert result['experiment']['request']['initial_cash'] == 150000
+    assert result['experiment']['request']['initial_cash'] == expected
     assert result['experiment']['request']['start_date'] == '2025-07-09'
     assert result['experiment']['request']['end_date'] == '2025-10-09'
     assert client.get('/api/v1/portfolio').json() == account_before
