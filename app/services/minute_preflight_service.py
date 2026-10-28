@@ -37,7 +37,7 @@ def minute_capabilities():
         reason = '尚未在伺服器設定來源存取憑證；不會發送未授權的樣本請求。'
     else:
         status = 'insufficient_data'
-        reason = '來源存取條件已設定；尚未建立正式分鐘資料，樣本可用範圍依各次預檢報告判定。'
+        reason = '來源存取條件已設定；樣本與保存範圍依各次預檢報告及分鐘同步紀錄判定。'
     return {'status': status, 'selected_source': source, 'ready_for_retention': False,
             'reason': reason, 'permission_declaration': permission,
             'sources': minute_source_catalog()}

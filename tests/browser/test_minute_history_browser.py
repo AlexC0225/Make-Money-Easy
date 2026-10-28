@@ -32,3 +32,31 @@ def test_admin_can_save_and_reopen_minute_coverage_without_hiding_a_gap(client, 
     page.reload()
     history.get_by_role('button', name='查看分鐘快照', exact=True).click()
     expect(coverage.get_by_text('原始樣本筆數：269；零成交量：0 筆。', exact=True)).to_be_visible()
+
+
+def test_preflight_loading_and_failure_do_not_claim_no_ready_storage_scope(client, browser_page, monkeypatch):
+    from playwright.sync_api import expect
+
+    configured_sample(monkeypatch)
+    ready_preflight(client)
+    page, url = browser_page
+    enter_workspace(client, page, url)
+    pending = []
+    page.route('**/api/v1/minute-data/preflights', lambda route: pending.append(route))
+    page.goto(f'{url}/signals?candidate_context=intraday')
+    try:
+        expect(page.get_by_text('正在讀取分鐘預檢報告…', exact=True)).to_be_visible()
+        expect(page.get_by_role('option', name='尚無通過預檢的範圍', exact=True)).to_have_count(0)
+        expect(page.get_by_text('請先完成來源、保存／共用權限與兩檔各兩日預檢。', exact=True)).to_have_count(0)
+        expect(page.get_by_role('button', name='保存此範圍分鐘快照', exact=True)).to_be_disabled()
+        while pending:
+            pending.pop().fulfill(status=503, json={'detail': 'temporary read failure'})
+        expect(page.get_by_text('分鐘預檢報告讀取失敗。服務暫時無法使用，請稍後重試。', exact=True)).to_be_visible()
+        expect(page.get_by_text('請先完成來源、保存／共用權限與兩檔各兩日預檢。', exact=True)).to_have_count(0)
+        page.unroute('**/api/v1/minute-data/preflights')
+        page.get_by_role('button', name='重試分鐘預檢報告', exact=True).click()
+        expect(page.get_by_role('button', name='保存此範圍分鐘快照', exact=True)).to_be_enabled()
+        expect(page.get_by_text('請先完成來源、保存／共用權限與兩檔各兩日預檢。', exact=True)).to_have_count(0)
+    finally:
+        for route in pending:
+            route.abort()

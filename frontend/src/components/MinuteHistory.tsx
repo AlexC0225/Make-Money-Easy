@@ -12,12 +12,12 @@ const statusLabels: Record<MinuteSyncJob['status'], string> = {
   running: '正在同步', succeeded: '已完成此範圍保存', partial: '部分完成，請檢查缺口或來源錯誤', failed: '同步失敗',
 }
 
-export function MinuteHistory({ preflights }: { preflights: MinutePreflightReport[] }) {
+export function MinuteHistory({ preflights }: { preflights: MinutePreflightReport[] | undefined }) {
   const { user } = useSession()
   const queryClient = useQueryClient()
   const [selected, setSelected] = useState('')
   const [snapshotId, setSnapshotId] = useState<string | null>(null)
-  const ready = preflights.filter((report) => report.ready_for_retention)
+  const ready = preflights?.filter((report) => report.ready_for_retention) ?? []
   const preflightId = selected || ready[0]?.id || ''
   const list = useQuery({ queryKey: ['minute-syncs'], queryFn: api.listMinuteSyncs, staleTime: 30_000, retry: false,
     refetchInterval: (query) => query.state.data?.some((job) => job.status === 'running') ? 1000 : false })
@@ -34,14 +34,14 @@ export function MinuteHistory({ preflights }: { preflights: MinutePreflightRepor
     {user?.is_admin ? <>
       <label>保存範圍<select aria-label="保存範圍" value={preflightId} disabled={pending || !ready.length}
         onChange={(event) => { setSelected(event.target.value); sync.reset(); retry.reset() }}>
-        {!ready.length ? <option value="">尚無通過預檢的範圍</option> : null}
+        {!ready.length ? <option value="">{preflights ? '尚無通過預檢的範圍' : '保存範圍尚未確認'}</option> : null}
         {ready.map((report) => <option key={report.id} value={report.id}>
           {report.request.codes.join('、')} · {report.request.dates.join('、')} · {jobTime(report.created_at)}
         </option>)}
       </select></label>
       <button type="button" disabled={pending || !ready.some((report) => report.id === preflightId)}
         onClick={() => { retry.reset(); sync.mutate(preflightId) }}>{sync.isPending ? '正在保存…' : '保存此範圍分鐘快照'}</button>
-      {!ready.length ? <p>請先完成來源、保存／共用權限與兩檔各兩日預檢。</p> : null}
+      {preflights && !ready.length ? <p>請先完成來源、保存／共用權限與兩檔各兩日預檢。</p> : null}
     </> : <p>只有管理者可同步；成員可查看共用市場快照。</p>}
     {error ? <p role="alert">{isApiError(error) && typeof error.detail === 'string' ? error.detail : error.message}</p> : null}
     <QueryStatus query={list} label="分鐘同步紀錄" />
