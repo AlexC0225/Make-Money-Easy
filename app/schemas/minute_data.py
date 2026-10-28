@@ -2,6 +2,7 @@ from datetime import date
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic_core import PydanticCustomError
 
 
 class MinutePreflightRequest(BaseModel):
@@ -14,5 +15,5 @@ class MinutePreflightRequest(BaseModel):
     @classmethod
     def distinct_values(cls, values):
         if len(values) != len(set(values)):
-            raise ValueError('小範圍預檢不能包含重複股票或日期。')
+            raise PydanticCustomError('duplicate_sample', '小範圍預檢不能包含重複股票或日期。')
         return values

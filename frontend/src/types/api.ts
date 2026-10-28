@@ -716,7 +716,10 @@ export type MinutePreflightReport = {
   status: MinuteSourceCapabilities['status']; selected_source: string | null
   ready_for_retention: boolean; reason: string; external_check_performed: boolean
   request: { codes: string[]; dates: string[] }
-  permission_declaration: Record<string, boolean>
+  permission_declaration: {
+    reference?: string | null; reference_recorded: boolean
+    retention_confirmed: boolean; member_sharing_confirmed: boolean; cost_confirmed: boolean
+  }
   contract?: { basis: string; reference: string | null; timestamp_label: string; adjustment: string }
   availability_scope?: string
   source_documentation?: MinuteSourceCapabilities['sources'][number] | null

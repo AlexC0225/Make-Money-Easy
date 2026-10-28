@@ -234,3 +234,23 @@ def test_unrepresentable_provider_price_is_reported_without_losing_the_preflight
     assert report['status'] == 'insufficient_data'
     assert 'invalid_ohlc' in report['observations'][0]['quality']['issues']
     assert client.get(f"/api/v1/minute-data/preflights/{report['id']}").json() == report
+
+
+def test_preflight_retains_its_nonsecret_permission_reference_after_deployment_changes(client, monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setenv('MME_MINUTE_DATA_SOURCE', 'fugle')
+    monkeypatch.setenv('MME_MINUTE_PERMISSION_REFERENCE', 'workspace-license-v1')
+    monkeypatch.setenv('MME_MINUTE_RETENTION_ALLOWED', 'true')
+    get_settings.cache_clear()
+    response = client.post('/api/v1/minute-data/preflights', json={'codes': ['2330'], 'dates': ['2025-10-09']})
+    assert response.status_code == 201, response.text
+    report = response.json()
+    assert report['permission_declaration']['reference'] == 'workspace-license-v1'
+    assert report['permission_declaration']['retention_confirmed'] is True
+    assert report['permission_declaration']['member_sharing_confirmed'] is False
+    monkeypatch.setenv('MME_MINUTE_PERMISSION_REFERENCE', 'workspace-license-v2')
+    monkeypatch.setenv('MME_MINUTE_RETENTION_ALLOWED', 'false')
+    get_settings.cache_clear()
+    assert client.get('/api/v1/minute-data/capabilities').json()['permission_declaration']['reference'] == 'workspace-license-v2'
+    assert client.get(f"/api/v1/minute-data/preflights/{report['id']}").json() == report

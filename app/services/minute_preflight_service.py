@@ -16,6 +16,7 @@ def minute_capabilities():
     settings = get_settings()
     source = settings.minute_data_source
     permission = {
+        'reference': (settings.minute_permission_reference or '').strip() or None,
         'reference_recorded': bool((settings.minute_permission_reference or '').strip()),
         'retention_confirmed': settings.minute_retention_allowed,
         'member_sharing_confirmed': settings.minute_member_sharing_allowed,
@@ -24,7 +25,8 @@ def minute_capabilities():
     if source is None:
         status = 'not_configured'
         reason = '尚未選定分鐘資料來源，帳戶存取、保存／成員共用權限、成本與實際樣本均待確認。'
-    elif not all(permission.values()):
+    elif not all(permission[key] for key in ('reference_recorded', 'retention_confirmed',
+                                            'member_sharing_confirmed', 'cost_confirmed')):
         status = 'permission_missing'
         reason = '已選來源，但保存／成員共用權限、成本確認或授權依據仍缺少部署確認。'
     elif source != 'fugle':
