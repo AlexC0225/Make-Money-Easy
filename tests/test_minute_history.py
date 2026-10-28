@@ -202,3 +202,29 @@ with TestClient(create_app(), headers={'X-MME-Request': '1'}, cookies={'mme_sess
         assert failed['error_code'] == 'sync_interrupted'
         assert failed['finished_at'] is not None
         assert failed['snapshot_id'] is None
+
+
+def test_nonfinite_source_number_finishes_partial_and_keeps_preceding_sample(client, monkeypatch):
+    import json
+
+    sample = configured_sample(monkeypatch)
+    preflight = ready_preflight(client)
+
+    def invalid_number(code, day):
+        payload = sample(code, day)
+        if day == '2025-10-09':
+            payload['data'][0]['open'] = json.loads('1e400')
+        return payload
+
+    serve_synthetic_minutes(monkeypatch, invalid_number)
+    response = client.post('/api/v1/minute-data/syncs', json={'preflight_id': preflight['id']})
+    assert response.status_code == 201, response.text
+    job = response.json()
+    assert job['status'] == 'partial'
+    assert job['error_code'] == 'source_invalid_response'
+    assert job['finished_at'] is not None
+    assert job['failed_sample'] == {'code': '2330', 'date': '2025-10-09', 'retryable': False}
+    snapshot = client.get(f"/api/v1/minute-data/snapshots/{job['snapshot_id']}").json()
+    assert len(snapshot['samples']) == 1
+    assert snapshot['samples'][0]['payload'] == sample('2330', '2025-10-08')
+    assert client.get(f"/api/v1/minute-data/syncs/{job['id']}").json() == job

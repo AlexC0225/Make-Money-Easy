@@ -1,5 +1,7 @@
 """Bounded read-only historical minute requests; no daily fallback or retries."""
 
+import json
+
 import requests
 
 
@@ -30,12 +32,16 @@ class FugleMinuteSource:
         if response.status_code in (401, 403):
             raise MinuteSourceError('source_access_denied', '來源拒絕存取，請確認帳戶行情權限。', permission_missing=True)
         if response.status_code == 429:
-            raise MinuteSourceError('source_rate_limited', '來源限流，停止本次預檢；稍後可重新檢查。', retryable=True)
+            raise MinuteSourceError('source_rate_limited', '來源限流，停止本次請求；稍後可重試。', retryable=True)
         if response.status_code == 404:
             raise MinuteSourceError('source_data_missing', '此股票日期沒有可取得的分鐘樣本。')
         if response.status_code != 200:
-            raise MinuteSourceError('source_unavailable', '來源未提供成功回應，停止本次預檢。', retryable=True)
+            raise MinuteSourceError('source_unavailable', '來源未提供成功回應，停止本次請求。', retryable=True)
         try:
-            return response.json()
-        except ValueError as exc:
+            payload = response.json()
+            # JSON decoders can turn finite-looking literals such as 1e400 into
+            # infinity. Reject rather than rewrite source values for storage.
+            json.dumps(payload, allow_nan=False)
+            return payload
+        except (TypeError, ValueError) as exc:
             raise MinuteSourceError('source_invalid_response', '來源回應不是有效行情格式。') from exc
