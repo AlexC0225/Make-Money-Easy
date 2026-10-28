@@ -4,6 +4,7 @@ import { api } from '../api'
 import { QueryStatus } from './QueryStatus'
 import { QuoteQuality } from './QuoteQuality'
 import { formatCurrency } from '../lib/format'
+import { MinuteDataCapabilities } from './MinuteDataCapabilities'
 
 export function IntradayResearch() {
   const queryClient = useQueryClient()
@@ -20,6 +21,7 @@ export function IntradayResearch() {
     <QueryStatus query={capabilities} label="研究能力" />
     <p>{capabilities.data?.intraday.reason ?? '尚未取得研究能力，暫不開放盤中回測。'}</p>
     <button type="button" disabled>盤中回測</button>
+    <MinuteDataCapabilities />
     <form onSubmit={(event) => {
       event.preventDefault()
       const next = draft.trim().toUpperCase()

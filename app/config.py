@@ -1,6 +1,7 @@
 from functools import lru_cache
+from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,6 +19,15 @@ class Settings(BaseSettings):
     default_fee_rate: float = Field(default=0.001425, ge=0)
     default_tax_rate: float = Field(default=0.003, ge=0)
     quote_max_age_seconds: int = Field(default=120, gt=0, le=3600)
+    minute_data_source: Literal['fugle', 'shioaji', 'twse_trade_file'] | None = None
+    minute_permission_reference: str | None = None
+    minute_retention_allowed: bool = False
+    minute_member_sharing_allowed: bool = False
+    minute_cost_confirmed: bool = False
+    minute_fugle_api_key: SecretStr | None = None
+    minute_timestamp_label: Literal['unknown', 'start', 'end'] = 'unknown'
+    minute_price_adjustment: Literal['unknown', 'unadjusted', 'adjusted'] = 'unknown'
+    minute_contract_reference: str | None = None
     scheduler_timezone: str = "Asia/Taipei"
     scheduler_enabled: bool = True
     backtest_worker_enabled: bool = True

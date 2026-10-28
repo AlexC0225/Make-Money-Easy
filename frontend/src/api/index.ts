@@ -1,5 +1,7 @@
 import { request } from './client'
 import type {
+  MinuteSourceCapabilities,
+  MinutePreflightReport,
   ResearchCapabilities,
   AutomationConfig,
   CandidateBatch,
@@ -43,6 +45,11 @@ import type {
 } from '../types/api'
 
 export const api = {
+  getMinuteSourceCapabilities: () => request<MinuteSourceCapabilities>('/minute-data/capabilities'),
+  listMinutePreflights: () => request<MinutePreflightReport[]>('/minute-data/preflights'),
+  runMinutePreflight: (payload: { codes: string[]; dates: string[] }) => request<MinutePreflightReport>('/minute-data/preflights', {
+    method: 'POST', body: JSON.stringify(payload),
+  }),
   getResearchCapabilities: () => request<ResearchCapabilities>('/strategies/research-capabilities'),
   createCandidateBatch: (strategyName: string, codes: string[]) => request<CandidateBatch>('/strategies/candidate-batches', {
     method: 'POST', body: JSON.stringify({ strategy_name: strategyName, analysis_context: 'after_close', codes }),

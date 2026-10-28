@@ -16,6 +16,8 @@ MEMBER_ENDPOINTS = [
     ('GET', '/watchlist'), ('POST', '/watchlist'), ('DELETE', '/watchlist/{code}'),
     ('GET', '/strategies/catalog'), ('GET', '/strategies/automation/{user_id}'),
     ('GET', '/strategies/research-capabilities'),
+    ('GET', '/minute-data/capabilities'),
+    ('GET', '/minute-data/preflights'), ('GET', '/minute-data/preflights/{report_id}'),
     ('PUT', '/strategies/automation/{user_id}'), ('POST', '/strategies/run'),
     ('GET', '/strategies/signals'), ('GET', '/backtests'), ('GET', '/backtests/{result_id}'),
     ('GET', '/backtests/compare'),
@@ -33,6 +35,7 @@ MEMBER_ENDPOINTS = [
     ('GET', '/stocks/{code}/quote'), ('GET', '/market/overview'),
 ]
 ADMIN_ENDPOINTS = [
+    ('POST', '/minute-data/preflights'),
     ('GET', '/members'), ('POST', '/members'), ('PATCH', '/members/{member_id}'),
     ('POST', '/jobs/sync/stocks'), ('POST', '/jobs/sync/history'),
     ('POST', '/jobs/sync/history-range'), ('GET', '/jobs/sync/progress/{run_id}'),
@@ -42,7 +45,7 @@ ADMIN_ENDPOINTS = [
 
 
 def concrete_path(path):
-    return '/api/v1' + path.format(user_id=1, code='2330', result_id=1, member_id=1, run_id='private-run', job_id='private-job', batch_id='market-batch')
+    return '/api/v1' + path.format(user_id=1, code='2330', result_id=1, member_id=1, run_id='private-run', job_id='private-job', batch_id='market-batch', report_id='market-report')
 
 
 def test_every_business_endpoint_rejects_anonymous_logged_out_and_disabled_members(client):

@@ -2,6 +2,7 @@ from app.db.models.automation import AutomationConfig
 from app.db.models.auth import AuthSession
 from app.db.models.backtest_job import BacktestJob
 from app.db.models.candidate_batch import CandidateBatch
+from app.db.models.minute_preflight import MinutePreflight
 from app.db.models.sync_job import SyncJob
 from app.db.models.automation_job import AutomationJob
 from app.db.models.market_data import DailyPrice, RealtimeQuote
@@ -19,6 +20,7 @@ __all__ = [
     "BacktestResult",
     "BacktestJob",
     "CandidateBatch",
+    "MinutePreflight",
     "SyncJob",
     "AutomationJob",
     "DailyPrice",

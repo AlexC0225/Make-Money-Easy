@@ -702,6 +702,38 @@ export type ResearchCapabilities = Record<'after_close' | 'intraday', {
   quote_observation_available: boolean; reason_code: string | null; reason: string
 }>
 
+export type MinuteSourceCapabilities = {
+  status: 'not_configured' | 'permission_missing' | 'insufficient_data' | 'available'
+  selected_source: string | null; ready_for_retention: boolean; reason: string
+  sources: {
+    id: string; name: string; verification: 'documentation_only'; checked_on: string
+    fields: Record<string, { value: string; source_url: string }>
+  }[]
+}
+
+export type MinutePreflightReport = {
+  id: string; report_version: number; created_at: string
+  status: MinuteSourceCapabilities['status']; selected_source: string | null
+  ready_for_retention: boolean; reason: string; external_check_performed: boolean
+  request: { codes: string[]; dates: string[] }
+  permission_declaration: Record<string, boolean>
+  contract?: { basis: string; reference: string | null; timestamp_label: string; adjustment: string }
+  availability_scope?: string
+  source_documentation?: MinuteSourceCapabilities['sources'][number] | null
+  observations: {
+    code: string; date: string; status: MinuteSourceCapabilities['status']; error_code: string | null
+    reason: string; retryable: boolean
+    quality?: MinuteSampleQuality
+  }[]
+}
+
+export type MinuteSampleQuality = {
+  granularity: string | null; bar_count: number; first_price_time: string | null; last_price_time: string | null
+  timezone: string; timestamp_label: string; adjustment: string; volume_unit: string; zero_volume_bars: number
+  session_boundaries_covered: boolean; content_hash: string; issues: string[]
+  gaps: { after: string; before: string; missing_labels: number; cause: string }[]
+}
+
 export type CandidateBatch = CandidateBatchSummary & {
   results: CandidateResult[]
   current_validity?: Record<string, { usable: boolean; reason: string }>

@@ -1,10 +1,12 @@
 # 台股歷史分鐘資料來源預研
 
-查核日期：2026-10-24（Asia/Taipei）。範圍：#28–30 的來源選擇、授權前置與小樣本計畫。
+初次查核：2026-10-24；公開文件複核：2026-10-26（Asia/Taipei）。範圍：#28–30 的來源選擇、授權前置與小樣本計畫。
 
 本次只閱讀公開官方文件；未登入服務、讀取秘密、呼叫帶憑證行情 API、註冊、採購、聯絡供應商或下載行情樣本。這份筆記不代表 #28 的持久化、API、畫面與預檢已實作，也不代表 #29 已獲資料保存授權或 #30 已能回測。專案要求少數固定成員共用市場分析，資料來源及成本仍未選定，見 [spec](specs/stock-research-platform.md) 與 [#28 草稿](ticket-drafts/stock-research-platform/issues/28-minute-data-capability-preflight.md)。
 
 **建議先詢問 Fugle 免費個人方案與 Shioaji 既有帳戶的保存及成員共用條件，再決定來源。現在沒有任何候選可標為「已授權且可用」。** 免費 API 額度、技術快取建議與多人資料授權是三件不同的事。以下「確認」只指官方文件明載；實際帳戶權限與小樣本品質尚未驗證。
+
+2026-10-26 複核：Fugle 歷史範圍、個人方案及使用規範，Shioaji 歷史查詢／限額，以及 TWSE 成交檔價格／使用限制仍支持以下記錄；沒有取得新的帳戶、保存或固定成員共用授權證據。本輪新增確認技術指標端點與原始分鐘 K 線的覆蓋限制須分開，詳見下文。複核僅讀公開文件，未做行情連線驗證。
 
 ## 1. 技術能力比較
 
@@ -21,6 +23,8 @@
 
 **官方頁面有覆蓋描述不一致：**歷史端點文件列 2023-05-23 起，但官方首頁 FAQ 的搜尋索引仍描述近三十日分 K。這可能是頁面更新不同步，本次未證明原因；需以供應商確認及所選帳戶的一個較舊交易日小查詢解決，不能自行選較有利的敘述當保證。[歷史端點](https://developer.fugle.tw/docs/data/http-api/historical/candles/)、[官方首頁 FAQ](https://developer.fugle.tw/)
 
+2026-10-26 仍可在官方首頁的搜尋索引重現上述 FAQ 描述，直接讀首頁未取得可解析內文，故未將衝突標為已解決。另確認 `technical/rsi` 的分鐘指標只回傳近 30 日且不接受指定起訖；這是技術指標端點的限制，不能套用為 `historical/candles` 的歷史上限，也不能用它解釋首頁衝突已解決。[RSI 端點](https://developer.fugle.tw/docs/data/http-api/technical/rsi/)
+
 Fugle 總體聲明另寫成交量值不含零股及鉅額，但日內端點明確有 `oddlot` 選項；因此應逐端點保存交易類別，不將一般行情聲明直接套到零股端點，也不將不同口徑的日量與分鐘量強制對平。[聲明](https://developer.fugle.tw/docs/data/intro/)、[日內 API](https://developer.fugle.tw/docs/data/http-api/intraday/candles/)
 
 ### Shioaji：historical `api.kbars()`
@@ -35,7 +39,7 @@ Fugle 總體聲明另寫成交量值不含零股及鉅額，但日內端點明�
 
 歷史與即時 K 棒不可共用未區分的時間解碼：官方即時證券 KBar 說明為分鐘結束後推送，`time` 標示該棒起始時間；它不是上述歷史右標語意。[即時 KBar](https://sinotrade.github.io/zh/tutor/market_data/streaming/stocks/)
 
-查核的官方 `MARKET_DATA.md` 檔案 blob SHA 為 `b78a9132f4d709d6544390c02eb55969bdf35676`（透過 GitHub 唯讀工具取得）；`master` URL 會改動，後續能力報告需記錄 SDK 版本、來源文件版本及實際回應觀察，不能將今日文件保證回推到過去 SDK／後端版本。
+2026-10-24 查核的官方 `MARKET_DATA.md` 檔案 blob SHA 為 `b78a9132f4d709d6544390c02eb55969bdf35676`（透過 GitHub 唯讀工具取得）；2026-10-26 重讀仍明示台灣牆鐘、右標分鐘及收盤邊界規則，本輪工具未回傳 blob SHA，不冒稱版本未變。`master` URL 會改動，後續能力報告需記錄 SDK 版本、來源文件版本及實際回應觀察，不能將今日文件保證回推到過去 SDK／後端版本。
 
 ### TWSE：資訊服務與 Data E-Shop 成交檔
 
