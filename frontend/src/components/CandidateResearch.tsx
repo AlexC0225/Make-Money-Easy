@@ -108,6 +108,7 @@ export function CandidateResearch({ integrated = false, focusedCode }: { integra
   }
   const batch = detail.data
   const candidateCount = batch?.results.filter((row) => row.status === 'candidate' && row.signal === 'BUY').length ?? 0
+  const shortlistCount = batch?.shortlist ? `${batch.shortlist.codes.length} 檔` : '未知（舊批次未保存）'
   const matches = batch?.strategy_name === strategyName && batch.analysis_context === context
   const industries = [...new Set(batch?.results.map((row) => row.industry?.trim() || '未分類') ?? [])].sort()
   const rows = batch?.results.filter((row) => (!industry || (row.industry?.trim() || '未分類') === industry)
@@ -154,18 +155,19 @@ export function CandidateResearch({ integrated = false, focusedCode }: { integra
       <h3>{batch.strategy_title} · 版本 {batch.strategy_version} · {context === 'after_close' ? '收盤分析' : '盤中訊號'}</h3>
       <p>產生時間：{jobTime(batch.generated_at)}</p>
       {integrated ? <details><summary>評估範圍與未入選原因</summary>
-        <p>評估 {batch.universe.codes.length} 檔；保存的精選 {batch.shortlist?.codes.length ?? 0} 檔。個人排除不回填名額。</p>
+        <p>評估 {batch.universe.codes.length} 檔；保存的精選 {shortlistCount}。個人排除不回填名額。</p>
         <button type="button" onClick={() => setShowAll((current) => !current)}>{showAll ? '只看精選' : '檢視全部評估結果'}</button>
       </details> : <p>評估範圍：{batch.universe.codes.join('、')}</p>}
       <p>{batch.universe.notice}</p>
-      <p>本批次共 {batch.results.length} 檔；成功評估 {batch.results.filter((row) => ['BUY', 'SELL', 'HOLD'].includes(row.signal ?? '')).length} 檔；{integrated ? `策略條件符合 ${candidateCount} 檔；原始精選 ${batch.shortlist?.codes.length ?? 0} 檔。` : `入選 ${candidateCount} 檔。`}</p>
+      <p>本批次共 {batch.results.length} 檔；成功評估 {batch.results.filter((row) => ['BUY', 'SELL', 'HOLD'].includes(row.signal ?? '')).length} 檔；{integrated ? `策略條件符合 ${candidateCount} 檔；原始精選 ${shortlistCount}。` : `入選 ${candidateCount} 檔。`}</p>
       {batch.ranking_policy ? <>
         <p>{batch.ranking_policy.notice}</p>
         <p>已評分候選依保存分數遞減，同分依股票代碼遞增；其餘結果按代碼顯示。篩選保留原批次名次。</p>
       </> : <p>此舊批次未保存排序規則，保留原始順序。</p>}
       <details><summary>批次與資料版本</summary><p>批次：{batch.id}</p><p>資料版本：{batch.data_version}</p></details>
       {rows.length === 0 ? <p>此批次沒有符合產業篩選的股票。</p> : null}
-      {integrated && rows.length === 0 && exclusions.isSuccess ? <p>目前沒有候選；可能未符合資格、資料尚未就緒，或已被你排除。可檢視未入選原因或到設定補齊資料。</p> : null}
+      {integrated && !batch.shortlist ? <p>舊批次未保存精選規則與數量，請更新精選；原研究仍可展開評估範圍查看。</p> : null}
+      {integrated && batch.shortlist && rows.length === 0 && exclusions.isSuccess ? <p>目前沒有候選；可能未符合資格、資料尚未就緒，或已被你排除。可檢視未入選原因或到設定補齊資料。</p> : null}
       {rows.map((row) => <article key={row.stock_code} aria-label={`股票 ${row.stock_code} 研究詳情`} className="signal-item signal-item--stacked">
         <h3>{row.stock_code} {row.stock_name ?? '未同步股票'} · {integrated && row.qualification?.eligible === false ? '未通過精選資格' : knownSignal(row.signal) ? resultLabels[row.status] ?? '未知結果' : '未知結果'}</h3>
         {!knownSignal(row.signal) ? <p role="alert">未知訊號（{row.signal}），不可作為交易建議。</p> : null}
