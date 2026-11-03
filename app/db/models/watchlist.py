@@ -18,3 +18,9 @@ class WatchlistItem(Base):
 
     user = relationship("User")
     stock = relationship("Stock")
+
+
+class ResearchExclusion(Base):
+    __tablename__ = 'research_exclusions'
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id'), primary_key=True)
+    stock_id: Mapped[int] = mapped_column(ForeignKey('stocks.id'), primary_key=True)

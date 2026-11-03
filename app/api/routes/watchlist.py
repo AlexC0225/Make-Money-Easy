@@ -9,6 +9,31 @@ from app.services.watchlist_service import WatchlistService, WatchlistServiceErr
 router = APIRouter(prefix="/watchlist", tags=["watchlist"])
 
 
+@router.get('/exclusions')
+def list_exclusions(db: Session = Depends(get_db_session), member=Depends(require_member)):
+    return WatchlistService(db, TwStockClient()).exclusions(member.id)
+
+
+@router.put('/exclusions/{code}', status_code=204)
+def exclude_stock(code: str, db: Session = Depends(get_db_session), member=Depends(require_member)):
+    try:
+        WatchlistService(db, TwStockClient()).exclude(member.id, code, True)
+        db.commit()
+    except WatchlistServiceError as exc:
+        db.rollback()
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.delete('/exclusions/{code}', status_code=204)
+def restore_stock(code: str, db: Session = Depends(get_db_session), member=Depends(require_member)):
+    try:
+        WatchlistService(db, TwStockClient()).exclude(member.id, code, False)
+        db.commit()
+    except WatchlistServiceError as exc:
+        db.rollback()
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 @router.get("", response_model=list[WatchlistItemRead])
 def list_watchlist(
     user_id: int | None = Query(default=None, ge=1),

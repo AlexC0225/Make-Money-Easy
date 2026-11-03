@@ -14,6 +14,7 @@ from app.services.backtest_experiment import STOCK_FIELDS, capture_price, conten
 from app.services.candidate_ranking import rank_candidates
 from app.services.daily_data_readiness import DailyDataReadiness
 from app.services.strategy_service import StrategyService, StrategyServiceError
+from app.services.research_qualification import qualification, shortlist
 
 
 class CandidateResearchService:
@@ -46,7 +47,8 @@ class CandidateResearchService:
             raise StrategyServiceError('此策略尚無可用的盤中分析；日線結果不能作為盤中訊號。')
         codes = sorted({code.strip() for code in codes if code.strip()})
         if not codes:
-            raise StrategyServiceError('請指定至少一檔要評估的股票。')
+            codes = list(self.session.scalars(select(Stock.code).where(Stock.is_active.is_(True)).order_by(Stock.code)))
+            selection = 'screened'
         now = daily_data_readiness.market_now()
         batch_id = str(uuid4())
         # Future sessions are never inputs to this batch.
@@ -68,9 +70,10 @@ class CandidateResearchService:
                 item['reason'] = '此股票不在目前啟用的股票池，未納入評估。'
                 results.append(item)
                 continue
-            readiness = DailyDataReadiness().assess(prices[code], minimum_history=strategy.minimum_required_history,
+            readiness = DailyDataReadiness().assess(prices[code], minimum_history=max(20, strategy.minimum_required_history),
                                                    for_execution=True, now=now)
             item['data_readiness'] = readiness.model_dump(mode='json')
+            item['qualification'] = qualification(stock, prices[code], readiness)
             snapshot = {'data_readiness': item['data_readiness'], 'signal_time_storage': 'utc_v1',
                         'trade_frequency': strategy.trade_frequency, 'execution_timing': strategy.execution_timing}
             signal_time = now.astimezone(timezone.utc)
@@ -99,6 +102,7 @@ class CandidateResearchService:
             item['signal_id'] = row.id
             results.append(item)
         ranking_policy, results = rank_candidates(strategy_name, results)
+        selected = shortlist(results)
         data_timing = {}
         for item in results:
             readiness = item['data_readiness'] or {}
@@ -113,11 +117,11 @@ class CandidateResearchService:
                   'generated_at': now.astimezone(timezone.utc).isoformat(), 'data_version': data_version,
                   'universe': {'selection': selection, 'codes': codes,
                                'notice': '僅評估本批次列出的股票；不代表掃描全市場，也不含歷史時點股票池。'},
-                  'results': results, 'ranking_policy': ranking_policy}
+                  'results': results, 'ranking_policy': ranking_policy, 'shortlist': selected}
         row = CandidateBatch(id=batch_id, strategy_name=strategy_name, strategy_version=strategy.version,
                              analysis_context=analysis_context, generated_at=now.astimezone(timezone.utc),
                              result_json=result, snapshot_json={'strategy': manifest, 'market': market, 'data_version': data_version,
-                                                               'ranking_policy': ranking_policy})
+                                                               'ranking_policy': ranking_policy, 'shortlist': selected})
         self.session.add(row)
         self.session.flush()
         return result

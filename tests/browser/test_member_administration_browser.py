@@ -13,6 +13,7 @@ def test_admin_can_create_disable_and_reenable_a_member_in_the_workspace(client,
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
     page, url = browser_page
     enter_workspace(client, page, url)
+    page.get_by_role('link', name='設定', exact=True).click()
     page.get_by_role('link', name='成員管理', exact=True).click()
     page.get_by_label('成員帳號', exact=True).fill('colleague')
     page.get_by_label('電子郵件', exact=True).fill('colleague@example.com')
@@ -29,6 +30,7 @@ def test_admin_can_create_disable_and_reenable_a_member_in_the_workspace(client,
     page.get_by_label('帳號', exact=True).fill('colleague')
     page.get_by_label('密碼', exact=True).fill(TEST_PASSWORD)
     page.get_by_role('button', name='登入', exact=True).click()
+    page.get_by_role('link', name='我的投資', exact=True).click()
     expect(page.get_by_text('$1,000,000', exact=True).first).to_be_visible()
     expect(page.get_by_role('link', name='成員管理', exact=True)).to_have_count(0)
     page.goto(f'{url}/members')
@@ -44,6 +46,7 @@ def test_member_form_identifies_invalid_field_and_duplicate_login(client, browse
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
     page, url = browser_page
     enter_workspace(client, page, url)
+    page.get_by_role('link', name='設定', exact=True).click()
     page.get_by_role('link', name='成員管理', exact=True).click()
     page.get_by_label('成員帳號', exact=True).fill(' colleague ')
     page.get_by_label('電子郵件', exact=True).fill('colleague@example.com')
@@ -64,6 +67,7 @@ def test_pending_member_creation_keeps_the_submitted_form_locked(client, browser
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
     page, url = browser_page
     enter_workspace(client, page, url)
+    page.get_by_role('link', name='設定', exact=True).click()
     page.get_by_role('link', name='成員管理', exact=True).click()
     page.get_by_label('成員帳號', exact=True).fill('colleague')
     page.get_by_label('電子郵件', exact=True).fill('colleague@example.com')

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
 import { jobTime } from '../lib/jobStatus'
@@ -61,10 +62,11 @@ function Ranking({ result, policy }: { result: CandidateResult; policy: Candidat
   </>
 }
 
-export function CandidateResearch() {
+export function CandidateResearch({ integrated = false }: { integrated?: boolean }) {
   const { user } = useSession()
   const queryClient = useQueryClient()
   const [params, setParams] = useSearchParams()
+  const [showAll, setShowAll] = useState(false)
   const strategyName = params.get('candidate_strategy') ?? 'connors_rsi2_long'
   const context = params.get('candidate_context') === 'intraday' ? 'intraday' : 'after_close'
   const industry = params.get('candidate_industry') ?? ''
@@ -76,6 +78,16 @@ export function CandidateResearch() {
   const detail = useQuery({ queryKey: ['candidate-batch', batchId], queryFn: () => api.getCandidateBatch(batchId!),
     enabled: Boolean(batchId), staleTime: 30_000, refetchInterval: 30_000, retry: false })
   const watchlist = useQuery({ queryKey: ['watchlist', user?.id], queryFn: () => api.getWatchlist(user!.id), enabled: Boolean(user) })
+  const exclusions = useQuery({ queryKey: ['research-exclusions', user?.id], queryFn: api.getResearchExclusions, enabled: integrated && Boolean(user), retry: false })
+  const exclude = useMutation({ mutationFn: api.excludeResearchStock, onSuccess: async () => {
+    await queryClient.invalidateQueries({ queryKey: ['research-exclusions', user?.id] })
+    await queryClient.invalidateQueries({ queryKey: ['sync-targets'] })
+  } })
+  const generate = useMutation({ mutationFn: () => api.createCandidateBatch(strategyName), onSuccess: async (result) => {
+    setParams((current) => { const next = new URLSearchParams(current); next.set('candidate_batch', result.id); next.delete('candidate_offset'); return next })
+    await queryClient.invalidateQueries({ queryKey: ['candidate-batches'] })
+    await queryClient.invalidateQueries({ queryKey: ['sync-targets'] })
+  } })
   const add = useMutation({ mutationFn: (code: string) => api.addWatchlist(user!.id, code),
     onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['watchlist', user?.id] }) } })
   function select(key: string, value: string, clearBatch = false) {
@@ -96,8 +108,19 @@ export function CandidateResearch() {
   const batch = detail.data
   const matches = batch?.strategy_name === strategyName && batch.analysis_context === context
   const industries = [...new Set(batch?.results.map((row) => row.industry?.trim() || '未分類') ?? [])].sort()
-  const rows = batch?.results.filter((row) => !industry || (row.industry?.trim() || '未分類') === industry) ?? []
-  return <Panel title="市場股票候選" subtitle="共同研究">
+  const rows = batch?.results.filter((row) => (!industry || (row.industry?.trim() || '未分類') === industry)
+    && (!integrated || (exclusions.isSuccess && !exclusions.data.includes(row.stock_code)
+      && (showAll || batch.shortlist?.codes.includes(row.stock_code))))) ?? []
+  return <Panel title={integrated ? '精選股票' : '市場股票候選'} subtitle="共同研究">
+    {integrated ? <>
+      <p>上市股票、不限產業；最近 20 個交易日每日成交額至少 1 億元，資料完整且符合策略條件，每策略最多 20 檔。</p>
+      <p>自選不免除資格；資料不足時不補價、不補足名額。資料過期時可查看歷史研究，不能當作今日候選。</p>
+      <QueryStatus query={exclusions} label="個人排除" />
+      <button type="button" className="primary-button" disabled={generate.isPending || context !== 'after_close' || !catalog.data}
+        onClick={() => generate.mutate()}>{generate.isPending ? '正在篩選…' : '更新精選清單'}</button>
+      {generate.error ? <p role="alert">{generate.error.message}</p> : null}
+      {exclude.error ? <p role="alert">{exclude.error.message}</p> : null}
+    </> : null}
     <div className="form-grid">
       <label>候選策略<select aria-label="候選策略" value={strategyName} onChange={(event) => select('candidate_strategy', event.target.value, true)}>
         {catalog.data?.map((strategy) => <option key={strategy.name} value={strategy.name}>{strategy.title}</option>)}
@@ -127,7 +150,10 @@ export function CandidateResearch() {
     {batch && matches ? <section aria-label="候選批次詳情">
       <h3>{batch.strategy_title} · 版本 {batch.strategy_version} · {context === 'after_close' ? '收盤分析' : '盤中訊號'}</h3>
       <p>產生時間：{jobTime(batch.generated_at)}</p>
-      <p>評估範圍：{batch.universe.codes.join('、')}</p>
+      {integrated ? <details><summary>評估範圍與未入選原因</summary>
+        <p>評估 {batch.universe.codes.length} 檔；保存的精選 {batch.shortlist?.codes.length ?? 0} 檔。個人排除不回填名額。</p>
+        <button type="button" onClick={() => setShowAll((current) => !current)}>{showAll ? '只看精選' : '檢視全部評估結果'}</button>
+      </details> : <p>評估範圍：{batch.universe.codes.join('、')}</p>}
       <p>{batch.universe.notice}</p>
       <p>本批次共 {batch.results.length} 檔；成功評估 {batch.results.filter((row) => ['BUY', 'SELL', 'HOLD'].includes(row.signal ?? '')).length} 檔；入選 {batch.results.filter((row) => row.status === 'candidate' && row.signal === 'BUY').length} 檔。</p>
       {batch.ranking_policy ? <>
@@ -136,11 +162,13 @@ export function CandidateResearch() {
       </> : <p>此舊批次未保存排序規則，保留原始順序。</p>}
       <details><summary>批次與資料版本</summary><p>批次：{batch.id}</p><p>資料版本：{batch.data_version}</p></details>
       {rows.length === 0 ? <p>此批次沒有符合產業篩選的股票。</p> : null}
+      {integrated && rows.length === 0 && exclusions.isSuccess ? <p>目前沒有候選；可能未符合資格、資料尚未就緒，或已被你排除。可檢視未入選原因或到設定補齊資料。</p> : null}
       {rows.map((row) => <article key={row.stock_code} aria-label={`股票 ${row.stock_code} 研究詳情`} className="signal-item signal-item--stacked">
         <h3>{row.stock_code} {row.stock_name ?? '未同步股票'} · {knownSignal(row.signal) ? resultLabels[row.status] ?? '未知結果' : '未知結果'}</h3>
         {!knownSignal(row.signal) ? <p role="alert">未知訊號（{row.signal}），不可作為交易建議。</p> : null}
         <p>{row.industry || '未分類'}</p>
         <p>策略理由：{strategyReason(row.reason)}</p>
+        {integrated && row.qualification ? <p>精選資格：{row.qualification.reason}</p> : null}
         <ResearchDataTiming timing={batch.data_timing?.[row.stock_code]} />
         <Ranking result={row} policy={batch.ranking_policy} />
         {row.data_readiness ? <>
@@ -160,8 +188,9 @@ export function CandidateResearch() {
           <button type="button" disabled={!user || add.isPending || watchlist.data?.some((item) => item.code === row.stock_code)} onClick={() => add.mutate(row.stock_code)}>
             {watchlist.data?.some((item) => item.code === row.stock_code) ? '已在我的自選股' : '加入我的自選股'}
           </button>
-          <Link to={`/dashboard?symbol=${encodeURIComponent(row.stock_code)}`}>查看行情</Link>
-          <Link to={`/backtests?candidate_batch=${encodeURIComponent(batch.id)}&candidate_code=${encodeURIComponent(row.stock_code)}`}>以此條件回測</Link>
+          <Link to={integrated ? `/research?view=chart&symbol=${encodeURIComponent(row.stock_code)}&candidate_batch=${encodeURIComponent(batch.id)}&candidate_code=${encodeURIComponent(row.stock_code)}&candidate_strategy=${encodeURIComponent(batch.strategy_name)}` : `/dashboard?symbol=${encodeURIComponent(row.stock_code)}`}>查看行情</Link>
+          <Link to={`${integrated ? '/research?view=backtest&' : '/backtests?'}candidate_batch=${encodeURIComponent(batch.id)}&candidate_code=${encodeURIComponent(row.stock_code)}&candidate_strategy=${encodeURIComponent(batch.strategy_name)}`}>以此條件回測</Link>
+          {integrated ? <button type="button" disabled={exclude.isPending} onClick={() => exclude.mutate(row.stock_code)}>不再參考此股</button> : null}
         </div> : null}
         {add.error && add.variables === row.stock_code ? <p role="alert">{add.error.message}</p> : null}
       </article>)}

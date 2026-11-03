@@ -206,7 +206,22 @@ class StrategyService:
                 raise StrategyServiceError("Executing a strategy requires user_id.")
             if twstock_client is None:
                 raise StrategyServiceError("Executing a strategy requires a market data client.")
-            if signal.signal == 'BUY' and entry_allocation is not None and (
+            entry_blocked = False
+            if signal.signal == 'BUY' and position_context is None:
+                from app.services.market_data_service import MarketDataService
+                from app.services.research_qualification import qualification
+                from app.services.watchlist_service import WatchlistService
+                eligible = qualification(stock, prices, readiness)['eligible']
+                excluded = code in WatchlistService(self.session, twstock_client).exclusions(user_id)
+                if entry_allocation is None:
+                    selected = MarketDataService(self.session, twstock_client).resolve_trading_target_codes(user_id, strategy_name)
+                    entry_blocked = code not in selected
+                else:
+                    entry_blocked = not eligible or excluded or not 1 <= entry_allocation.get('shortlist_rank', 0) <= 20
+            if entry_blocked:
+                execution = StrategyExecutionRead(applied=False, action='BUY', quantity=0, status='BLOCKED',
+                    message='此股票未通過目前精選資格、已被本人排除，或不在本策略前 20 檔，不建立新部位。')
+            elif signal.signal == 'BUY' and entry_allocation is not None and (
                 entry_allocation['ranking']['status'] != 'ranked'
                 or entry_allocation['signal_data_date'] != readiness.expected_data_date.isoformat()
                 or entry_allocation['strategy_version'] != strategy.version

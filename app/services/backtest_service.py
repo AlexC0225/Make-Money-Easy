@@ -112,7 +112,7 @@ class BacktestService:
     def _prepare_backtest(self, payload):
         if payload.source_candidate_batch_id and (len(payload.codes) != 1 or payload.portfolio_mode):
             raise BacktestServiceError('候選來源回測須明確指定一檔股票，不能套用預設股票池或投組模式。')
-        payload.codes = self._resolve_backtest_codes(payload.codes, user_id=payload.user_id)
+        payload.codes = self._resolve_backtest_codes(payload.codes, user_id=payload.user_id, strategy_name=payload.strategy_name)
         try:
             strategy = self.strategy_service.get_strategy(payload.strategy_name)
         except StrategyServiceError as exc:
@@ -292,13 +292,13 @@ class BacktestService:
             created_at=row.created_at,
         )
 
-    def _resolve_backtest_codes(self, codes: list[str], user_id: int | None = None) -> list[str]:
+    def _resolve_backtest_codes(self, codes: list[str], user_id: int | None = None, strategy_name: str | None = None) -> list[str]:
         normalized = [code.strip().upper() for code in codes if code.strip()]
         if normalized:
             return normalized
 
         market_data_service = MarketDataService(self.session, TwStockClient())
-        default_codes = market_data_service.resolve_trading_target_codes(user_id=user_id)
+        default_codes = market_data_service.resolve_trading_target_codes(user_id=user_id, strategy_name=strategy_name)
         resolved_codes: list[str] = []
         seen: set[str] = set()
         for code in default_codes:
@@ -309,7 +309,7 @@ class BacktestService:
             resolved_codes.append(normalized_code)
 
         if not resolved_codes:
-            raise BacktestServiceError("No stock codes were provided and the default backtest list is empty.")
+            raise BacktestServiceError('目前沒有可用精選；可明確指定股票與歷史區間進行研究，不會自動放寬資格或改用其他股票。')
         return resolved_codes
 
     def _get_or_create_portfolio_stock(self) -> Stock:

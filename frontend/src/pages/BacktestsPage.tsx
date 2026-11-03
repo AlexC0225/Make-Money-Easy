@@ -79,14 +79,14 @@ export function BacktestsPage() {
         : <BacktestWorkspace key={`${batchId}:${code}`} candidateSource={source.data} /> : null}
     </div>
   }
-  return <BacktestWorkspace key="general" />
+  return <BacktestWorkspace key={`general:${search.get('symbol') ?? ''}`} initialCode={search.get('symbol') ?? ''} />
 }
 
-function BacktestWorkspace({ candidateSource }: { candidateSource?: CandidateBacktestContext }) {
+function BacktestWorkspace({ candidateSource, initialCode = '' }: { candidateSource?: CandidateBacktestContext; initialCode?: string }) {
   const [comparisonIds, setComparisonIds] = useState<number[]>([])
   const activeUserId = getActiveUserId()
   const queryClient = useQueryClient()
-  const [form, setForm] = useState<BacktestForm>(() => createInitialBacktestForm(candidateSource))
+  const [form, setForm] = useState<BacktestForm>(() => ({ ...createInitialBacktestForm(candidateSource), code: candidateSource?.stock_code ?? initialCode }))
   const [lookback, setLookback] = useState(candidateSource ? 'custom' : '12')
   const navigate = useNavigate()
   const { resultId } = useParams()
@@ -116,16 +116,17 @@ function BacktestWorkspace({ candidateSource }: { candidateSource?: CandidateBac
     queryFn: api.listStrategies,
   })
 
-  const defaultTargetsQuery = useQuery({
-    queryKey: ['backtest-default-targets', activeUserId],
-    queryFn: () => api.getSyncTargets(activeUserId ?? undefined),
-    staleTime: 60_000,
-    retry: false,
-  })
-
   const selectedStrategyName = candidateSource?.strategy?.name ?? (strategyCatalogQuery.data?.some((strategy) => strategy.name === form.strategy_name)
     ? form.strategy_name
     : strategyCatalogQuery.data?.[0]?.name ?? form.strategy_name)
+
+  const defaultTargetsQuery = useQuery({
+    queryKey: ['backtest-default-targets', activeUserId, selectedStrategyName],
+    queryFn: () => api.getSyncTargets(activeUserId ?? undefined, selectedStrategyName),
+    staleTime: 60_000,
+    retry: false,
+    enabled: !form.code.trim(),
+  })
 
   const initialCash = Number(form.initial_cash)
   const cashError = !form.initial_cash.trim() ? '請輸入預計投入的本金。'
@@ -220,8 +221,7 @@ function BacktestWorkspace({ candidateSource }: { candidateSource?: CandidateBac
   const targetSummary = highlightedResult ? summarizeTarget(highlightedResult) : ''
   const defaultPoolCodes = Array.from(
     new Set([
-      ...(defaultTargetsQuery.data?.watchlist_codes ?? []),
-      ...(defaultTargetsQuery.data?.tradable_pool_codes ?? defaultTargetsQuery.data?.default_pool_codes ?? []),
+      ...(defaultTargetsQuery.data?.entry_candidate_codes ?? []),
     ]),
   )
   const defaultPoolPreview = defaultPoolCodes.slice(0, 8).join(', ')
@@ -244,6 +244,7 @@ function BacktestWorkspace({ candidateSource }: { candidateSource?: CandidateBac
               <label>
                 股票代碼 / 投資清單
                 <textarea
+                  aria-label="股票代碼 / 投資清單"
                   disabled={!!candidateSource}
                   rows={3}
                   value={form.code}
@@ -404,8 +405,8 @@ function BacktestWorkspace({ candidateSource }: { candidateSource?: CandidateBac
                 {form.code.trim()
                   ? '本次回測會使用你手動輸入的股票清單。'
                   : defaultPoolPreview
-                    ? `本次若留空，會使用系統預設清單：${defaultPoolPreview}${defaultPoolCodes.length > 8 ? ' ...' : ''}`
-                    : '本次若留空，會使用系統預設清單。'}
+                    ? `留空時使用本策略目前精選：${defaultPoolPreview}${defaultPoolCodes.length > 8 ? ' ...' : ''}`
+                    : '目前沒有可用精選；可明確指定股票進行歷史研究，不會改用其他股票補足名額。'}
               </p>
               <p>最多同時持有 {form.max_open_positions} 檔標的。</p>
             </div>

@@ -66,7 +66,7 @@ function SignalCard({ signal }: { signal: StrategySignal }) {
   </article>
 }
 
-export function StrategySignalsPage() {
+export function StrategySignalsPage({ section = 'all' }: { section?: 'all' | 'personal' }) {
   const [, setParams] = useSearchParams()
   const activeUserId = getActiveUserId()
   const queryClient = useQueryClient()
@@ -132,6 +132,7 @@ export function StrategySignalsPage() {
 
   return (
     <div className="page-grid">
+      {section === 'all' ? <>
       <section className="hero-strip">
         <div>
           <p className="hero-kicker">策略觀察</p>
@@ -170,6 +171,16 @@ export function StrategySignalsPage() {
       </Panel>
 
       <CandidateResearch />
+      </> : null}
+      {section === 'personal' ? <details className="workspace-details"><summary>手動檢查個人持倉行動</summary>
+        <div className="form-grid"><label>分析股票<input value={code} onChange={(event) => setCode(event.target.value)} /></label>
+          <label>分析策略<select value={strategyName} onChange={(event) => setStrategyName(event.target.value)}>
+            {catalogQuery.data?.map((strategy) => <option key={strategy.name} value={strategy.name}>{strategy.title}</option>)}
+          </select></label></div>
+        <button type="button" disabled={analyze.isPending || !code.trim() || /[\s,，、]/.test(code.trim())}
+          onClick={() => analyze.mutate('personal')}>更新個人行動</button>
+        {analyze.error ? <p role="alert">{analyze.error.message}</p> : null}
+      </details> : null}
       <div className="dashboard-columns dashboard-columns--wide">
         <Panel title="個人持倉行動" subtitle="只有你可見">
           <QueryStatus query={personalQuery} label="個人持倉行動" />

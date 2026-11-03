@@ -1561,3 +1561,48 @@ select {
     align-items: stretch;
   }
 }
+.workspace-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border-bottom: 1px solid var(--border-color, #d8dfd9);
+}
+
+.workspace-tab {
+  padding: 0.7rem 1rem;
+  border-radius: 0.65rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.workspace-tab.active,
+.workspace-tab:hover {
+  background: #e4eee7;
+  color: #184b38;
+}
+
+.secondary-nav {
+  margin-top: 1.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #ffffff25;
+}
+
+.research-watch-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid #d8dfd9;
+}
+
+.workspace-details > summary {
+  cursor: pointer;
+  padding: 1rem;
+  font-weight: 600;
+}
+
+.research-workspace .dashboard-focus-grid {
+  grid-template-columns: minmax(0, 1fr);
+}

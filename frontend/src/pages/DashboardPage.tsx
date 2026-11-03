@@ -34,7 +34,7 @@ function toDateInputValue(input: Date) {
   return `${year}-${month}-${day}`
 }
 
-export function DashboardPage() {
+export function DashboardPage({ section = 'all' }: { section?: 'all' | 'market' | 'portfolio' }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const linkedSymbol = searchParams.get('symbol')?.trim().toUpperCase() || null
   const queryClient = useQueryClient()
@@ -108,13 +108,13 @@ export function DashboardPage() {
   const userQuery = useQuery({
     queryKey: ['user', activeUserId],
     queryFn: () => api.getUser(activeUserId!),
-    enabled: activeUserId !== null,
+    enabled: activeUserId !== null && section !== 'market',
   })
 
   const summaryQuery = useQuery({
     queryKey: ['portfolio-summary', activeUserId],
     queryFn: () => api.getPortfolioSummary(activeUserId!),
-    enabled: activeUserId !== null,
+    enabled: activeUserId !== null && section !== 'market',
     staleTime: 60_000,
     retry: false,
   })
@@ -122,7 +122,7 @@ export function DashboardPage() {
   const positionsQuery = useQuery({
     queryKey: ['positions', activeUserId],
     queryFn: () => api.getPositions(activeUserId!),
-    enabled: activeUserId !== null,
+    enabled: activeUserId !== null && section !== 'market',
     staleTime: 60_000,
     retry: false,
   })
@@ -130,18 +130,19 @@ export function DashboardPage() {
   const watchlistQuery = useQuery({
     queryKey: ['watchlist', activeUserId],
     queryFn: () => api.getWatchlist(activeUserId!),
-    enabled: activeUserId !== null,
+    enabled: activeUserId !== null && section !== 'portfolio',
   })
 
   const strategyCatalogQuery = useQuery({
     queryKey: ['strategy-catalog'],
     queryFn: api.listStrategies,
+    enabled: section !== 'market',
   })
 
   const automationConfigQuery = useQuery({
     queryKey: ['automation-config', activeUserId],
     queryFn: () => api.getAutomationConfig(activeUserId!),
-    enabled: activeUserId !== null,
+    enabled: activeUserId !== null && section !== 'market',
   })
 
   const runAutomationNowMutation = useMutation({
@@ -157,7 +158,7 @@ export function DashboardPage() {
   const quoteQuery = useQuery({
     queryKey: ['quote', activeSymbol],
     queryFn: () => api.getQuote(activeSymbol!, { forceRefresh: true }),
-    enabled: activeSymbol !== null,
+    enabled: activeSymbol !== null && section !== 'portfolio',
     refetchInterval: autoRefreshQuote && activeSymbol ? 15_000 : false,
     staleTime: 0,
     refetchOnWindowFocus: false,
@@ -167,7 +168,7 @@ export function DashboardPage() {
   const historyQuery = useQuery({
     queryKey: ['history-range', activeSymbol, chartStart, chartEnd],
     queryFn: () => api.getHistoryRange(activeSymbol!, chartStart, chartEnd),
-    enabled: activeSymbol !== null,
+    enabled: activeSymbol !== null && section !== 'portfolio',
     staleTime: 60_000,
     refetchOnWindowFocus: false,
     retry: false,
@@ -249,14 +250,15 @@ export function DashboardPage() {
 
   return (
     <div className="page-grid">
-      <section className="hero-strip">
+      {section === 'all' ? <section className="hero-strip">
         <div>
           <p className="hero-kicker">Workspace</p>
           <h2>{userQuery.data ? `${userQuery.data.username} 的工作臺` : '載入工作區中...'}</h2>
           <p>把即時報價、工作區部位與自動化策略設定集中在同一個視角裡，方便你快速檢查今天的市場與策略節奏。</p>
         </div>
-      </section>
+      </section> : null}
 
+      {section !== 'market' ? <>
       <QueryStatus query={summaryQuery} label="資產資料" />
       <div className="stats-grid">
         <StatCard label="可用現金" value={summaryQuery.data ? formatCurrency(summaryQuery.data.available_cash) : summaryQuery.isPending ? '讀取中…' : '未知'} icon={<Wallet size={18} />} />
@@ -268,8 +270,10 @@ export function DashboardPage() {
           accent={summaryQuery.data ? summaryQuery.data.unrealized_pnl >= 0 ? 'positive' : 'negative' : 'default'}
         />
       </div>
+      </> : null}
 
       <div className="dashboard-focus-grid">
+        {section !== 'portfolio' ?
         <Panel title="市場觀察" subtitle="Market View">
           <div className="stack-form">
             <div className="form-grid form-grid--three">
@@ -345,8 +349,9 @@ export function DashboardPage() {
             {quoteQuery.error ? <p className="error-text">{quoteQuery.error.message}</p> : null}
             {historyQuery.error ? <p className="error-text">{historyQuery.error.message}</p> : null}
           </div>
-        </Panel>
+        </Panel> : null}
 
+        {section !== 'market' ?
         <Panel title="工作臺執行策略" subtitle="Auto Execution">
           {automationConfigQuery.data ? <AutomationConfigEditor
             key={activeUserId}
@@ -365,7 +370,7 @@ export function DashboardPage() {
                 {runAutomationNowMutation.isPending ? '手動執行中...' : '手動執行計畫'}
               </button>
               <Link to="/backtests" className="ghost-button">
-                前往策略計畫
+                驗證策略回測
               </Link>
             </div>
 
@@ -373,15 +378,17 @@ export function DashboardPage() {
             {runAutomationNowMutation.error ? <p className="error-text">{runAutomationNowMutation.error.message}</p> : null}
             {manualExecutionSummary ? <p className={manualExecutionFailed ? 'error-text' : 'muted-text'}>{manualExecutionSummary}</p> : null}
           </div>
-        </Panel>
+        </Panel> : null}
       </div>
 
+      {section !== 'market' ? <>
       <AutomationJobHistory ownerId={activeUserId} />
 
       <Panel title="目前持倉" subtitle="Portfolio">
         <QueryStatus query={positionsQuery} label="持倉" />
         {positionsQuery.data !== undefined ? <PositionTable positions={positionsQuery.data} /> : null}
       </Panel>
+      </> : null}
     </div>
   )
 }

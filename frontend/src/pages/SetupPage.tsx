@@ -115,7 +115,7 @@ function isSyncLookupGracePeriod(activeSyncRun: ActiveSyncRun | null) {
   return Date.now() - new Date(activeSyncRun.started_at).getTime() < 15_000
 }
 
-export function SetupPage() {
+export function SetupPage({ section = 'all' }: { section?: 'all' | 'portfolio' | 'data' }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [activeUserId, setActiveUserIdState] = useState<number | null>(() => getActiveUserId())
@@ -167,6 +167,7 @@ export function SetupPage() {
     queryFn: () => api.getSyncTargets(activeUserId ?? undefined),
     retry: false,
     staleTime: 60_000,
+    enabled: section !== 'portfolio',
   })
 
   if (userQuery.data && positionsQuery.data && !hydrated) {
@@ -224,7 +225,7 @@ export function SetupPage() {
   const syncProgressQuery = useQuery({
     queryKey: ['sync-progress', activeSyncRun?.run_id],
     queryFn: () => api.getSyncProgress(activeSyncRun!.run_id),
-    enabled: activeSyncRun !== null,
+    enabled: activeSyncRun !== null && section !== 'portfolio',
     retry: false,
     staleTime: 0,
     refetchOnWindowFocus: true,
@@ -376,7 +377,7 @@ export function SetupPage() {
 
   return (
     <div className="page-grid page-grid--setup">
-      <section className="hero-strip setup-hero">
+      {section === 'all' ? <section className="hero-strip setup-hero">
         <div className="setup-hero-layout">
           <div className="setup-hero-copy">
             <p className="hero-kicker">Workspace Setup</p>
@@ -402,8 +403,9 @@ export function SetupPage() {
             </article>
           </div>
         </div>
-      </section>
+      </section> : null}
 
+      {section !== 'data' ?
       <Panel
         title="工作區"
         subtitle="基礎設定"
@@ -504,8 +506,9 @@ export function SetupPage() {
             </button>
           </div>
         </form>
-      </Panel>
+      </Panel> : null}
 
+      {section !== 'portfolio' ? <>
       <SyncJobHistory />
       <Panel title="資料同步" subtitle="Market Data">
         <div className="stack-form">
@@ -553,10 +556,11 @@ export function SetupPage() {
             </div>
           ) : null}
 
-          <div className="setup-sync-card setup-sync-card--feature">
+          <details className="setup-sync-card setup-sync-card--feature" open={section === 'all'}>
+            <summary>同步範圍（資料維護用途）</summary>
             <div className="setup-sync-header">
               <div>
-                <h3>同步池總覽</h3>
+                <h3>{section === 'all' ? '同步池總覽' : '資料維護範圍'}</h3>
                 <p className="muted-text">先確認觀察清單、預設同步池與本次實際會跑的標的範圍。</p>
               </div>
               <span className={`setup-mode-pill ${syncSelectionMode === 'custom' ? 'setup-mode-pill--custom' : ''}`}>
@@ -618,7 +622,7 @@ export function SetupPage() {
                 </p>
               </div>
             </div>
-          </div>
+          </details>
 
           <div className="setup-sync-grid">
             <div className="setup-sync-card">
@@ -692,6 +696,7 @@ export function SetupPage() {
           {syncHistoryRangeMutation.error ? <p className="error-text">{syncHistoryRangeMutation.error.message}</p> : null}
         </div>
       </Panel>
+      </> : null}
     </div>
   )
 }

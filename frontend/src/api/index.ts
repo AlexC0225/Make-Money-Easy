@@ -59,13 +59,16 @@ export const api = {
     method: 'POST', body: JSON.stringify(payload),
   }),
   getResearchCapabilities: () => request<ResearchCapabilities>('/strategies/research-capabilities'),
-  createCandidateBatch: (strategyName: string, codes: string[]) => request<CandidateBatch>('/strategies/candidate-batches', {
+  createCandidateBatch: (strategyName: string, codes?: string[]) => request<CandidateBatch>('/strategies/candidate-batches', {
     method: 'POST', body: JSON.stringify({ strategy_name: strategyName, analysis_context: 'after_close', codes }),
   }),
   listCandidateBatches: (strategyName: string, context: string, offset = 0) => request<CandidateBatchSummary[]>('/strategies/candidate-batches', {
     params: { strategy_name: strategyName, analysis_context: context, limit: 20, offset },
   }),
   getCandidateBatch: (id: string) => request<CandidateBatch>(`/strategies/candidate-batches/${encodeURIComponent(id)}`),
+  getResearchExclusions: () => request<string[]>('/watchlist/exclusions'),
+  excludeResearchStock: (code: string) => request<void>(`/watchlist/exclusions/${encodeURIComponent(code)}`, { method: 'PUT' }),
+  restoreResearchStock: (code: string) => request<void>(`/watchlist/exclusions/${encodeURIComponent(code)}`, { method: 'DELETE' }),
   compareBacktests: (ids: number[]) => request<BacktestComparison>(`/backtests/compare?${new URLSearchParams(ids.map((id) => ['result_ids', String(id)]))}`),
   getCandidateBacktestContext: (id: string, code: string) => request<CandidateBacktestContext>(
     `/strategies/candidate-batches/${encodeURIComponent(id)}/backtest-context`, { params: { code } }),
@@ -168,9 +171,9 @@ export const api = {
       method: 'POST',
       params: { run_id: runId },
     }),
-  getSyncTargets: (userId?: number) =>
+  getSyncTargets: (userId?: number, strategyName?: string) =>
     request<SyncTargetPreview>('/jobs/sync/targets', {
-      params: { user_id: userId },
+      params: { user_id: userId, strategy_name: strategyName },
     }),
   getSyncProgress: (runId: string) =>
     request<SyncProgress>(`/jobs/sync/progress/${runId}`),

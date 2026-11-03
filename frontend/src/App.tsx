@@ -1,7 +1,6 @@
 ﻿import { useEffect, useState, type ReactElement } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import {
-  Activity,
   BriefcaseBusiness,
   LineChart,
   ListChecks,
@@ -22,22 +21,20 @@ import {
   subscribeStorageUpdated,
   type ActiveSyncRun,
 } from './lib/storage'
-import { BacktestsPage } from './pages/BacktestsPage'
-import { BacktestComparisonPage } from './pages/BacktestComparisonPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { LoginPage } from './pages/LoginPage'
 import { MarketPage } from './pages/MarketPage'
 import { MembersPage } from './pages/MembersPage'
 import { SetupPage } from './pages/SetupPage'
 import { StrategySignalsPage } from './pages/StrategySignalsPage'
+import { ResearchPage } from './pages/ResearchPage'
+import { InvestmentsPage } from './pages/InvestmentsPage'
+import { SettingsPage } from './pages/SettingsPage'
 import './App.css'
 
 const navigation = [
-  { to: '/dashboard', label: '工作臺', icon: BriefcaseBusiness },
-  { to: '/market', label: '市場總覽', icon: Activity },
-  { to: '/backtests', label: '回測實驗室', icon: LineChart },
-  { to: '/signals', label: '策略訊號', icon: ListChecks },
-  { to: '/setup', label: '工作區設定', icon: ListChecks },
+  { to: '/research', label: '股票研究', icon: LineChart },
+  { to: '/investments', label: '我的投資', icon: BriefcaseBusiness },
 ]
 
 function formatElapsedTime(startedAt: string, finishedAt?: string | null) {
@@ -164,15 +161,15 @@ function AppShell() {
             </p>
           </div>
 
-          <nav className="main-nav">
+          <nav className="main-nav" aria-label="主要功能">
             {navigation.map(({ to, label, icon: Icon }) => (
               <NavLink key={to} to={to} className="nav-link">
                 <Icon size={18} />
                 {label}
               </NavLink>
             ))}
-            {session.user?.is_admin ? <NavLink to="/members" className="nav-link"><ListChecks size={18} />成員管理</NavLink> : null}
           </nav>
+          <nav className="secondary-nav" aria-label="設定"><NavLink to="/settings" className="nav-link"><ListChecks size={18} />設定</NavLink></nav>
 
           {activeUserId !== null ? (
             <button
@@ -216,7 +213,7 @@ function AppShell() {
                   同步中
                 </span>
               ) : null}
-              <Link className="ghost-button" to="/setup">
+              <Link className="ghost-button" to="/settings">
                 前往同步頁
               </Link>
               {syncStatus === 'completed' || syncStatus === 'failed' ? (
@@ -230,7 +227,10 @@ function AppShell() {
 
         <div className="app-main-content">
           <Routes>
-            <Route path="/" element={<Navigate to={activeUserId ? '/dashboard' : '/login'} replace />} />
+            <Route path="/" element={<Navigate to={activeUserId ? '/research' : '/login'} replace />} />
+            <Route path="/research" element={<RequireSession><ResearchPage /></RequireSession>} />
+            <Route path="/investments" element={<RequireSession><InvestmentsPage /></RequireSession>} />
+            <Route path="/settings" element={<RequireSession><SettingsPage /></RequireSession>} />
             <Route
               path="/dashboard"
               element={
@@ -251,11 +251,11 @@ function AppShell() {
               path="/backtests/:resultId?"
               element={
                 <RequireSession>
-                  <BacktestsPage />
+                  <ResearchPage />
                 </RequireSession>
               }
             />
-            <Route path="/backtests/compare" element={<RequireSession><BacktestComparisonPage /></RequireSession>} />
+            <Route path="/backtests/compare" element={<RequireSession><ResearchPage /></RequireSession>} />
             <Route
               path="/signals"
               element={
@@ -267,7 +267,7 @@ function AppShell() {
             <Route path="/logs" element={<Navigate to="/backtests" replace />} />
             <Route path="/setup" element={<SetupPage />} />
             <Route path="/members" element={session.user?.is_admin ? <MembersPage /> : <p role="alert">此頁面需要管理權限。</p>} />
-            <Route path="*" element={<Navigate to={activeUserId ? '/dashboard' : '/login'} replace />} />
+            <Route path="*" element={<Navigate to={activeUserId ? '/research' : '/login'} replace />} />
           </Routes>
         </div>
       </main>
@@ -281,7 +281,7 @@ function SessionRoutes() {
   if (session.status === 'error') return <main><p role="alert">無法確認登入狀態，請重試。</p><button onClick={session.retry}>重試</button></main>
   return (
     <Routes>
-      <Route path="/login" element={session.user ? <Navigate to="/dashboard" replace /> : <LoginPage />} />
+      <Route path="/login" element={session.user ? <Navigate to="/research" replace /> : <LoginPage />} />
       <Route path="/*" element={session.user ? <AppShell /> : <Navigate to="/login" replace />} />
     </Routes>
   )

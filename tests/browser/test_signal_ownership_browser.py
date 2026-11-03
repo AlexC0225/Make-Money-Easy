@@ -40,7 +40,7 @@ def test_member_sees_shared_market_reason_separate_from_personal_holding_action(
     page.get_by_label('帳號', exact=True).fill('second')
     page.get_by_label('密碼', exact=True).fill(TEST_PASSWORD)
     page.get_by_role('button', name='登入', exact=True).click()
-    page.get_by_role('link', name='策略訊號', exact=True).click()
+    page.goto(f'{url}/signals')
     expect(personal.get_by_text('尚無你的個人持倉行動，請更新分析或執行已啟用計畫。', exact=True)).to_be_visible()
     page.get_by_label('分析股票', exact=True).fill('2330')
     expect(page.get_by_label('分析策略', exact=True)).to_be_visible()

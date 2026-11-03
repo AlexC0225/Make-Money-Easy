@@ -137,7 +137,7 @@ class AutomationService:
                 except StrategyServiceError as exc:
                     policy_error = str(exc)
                 holding_codes = market_data_service.list_holding_codes(config.user_id)
-                entry_codes = market_data_service.resolve_trading_target_codes(user_id=config.user_id)
+                entry_codes = market_data_service.resolve_trading_target_codes(user_id=config.user_id, strategy_name=config.strategy_name)
                 entry_codes = [code for code in entry_codes if code not in holding_codes]
                 if policy_error:
                     ranking_policy = (config.allocation_policy or {}).get('entry_ranking')
@@ -146,6 +146,8 @@ class AutomationService:
                     ranking_policy, ranked_entries = rank_paper_entries(self.session, config.strategy_name, entry_codes)
                 entry_by_code = {item['stock_code']: item for item in ranked_entries}
                 target_codes = [*sorted(holding_codes), *entry_by_code]
+                if policy_error and not target_codes:
+                    raise AutomationServiceError(policy_error)
                 for code in target_codes:
                     scope = 'holding' if code in holding_codes else 'entry'
                     detail = {

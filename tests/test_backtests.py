@@ -1,4 +1,7 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+from tests.test_backtest_funds import seed_rsi_entry_history
+from tests.test_daily_data_readiness import market_clock
 
 from app.db.models.market_data import DailyPrice
 from app.db.models.stock import Stock
@@ -12,7 +15,7 @@ def _seed_backtest_stocks(codes: list[str]) -> None:
     session = get_session_factory()()
     try:
         start_date = date(2025, 1, 1)
-        default_industry = MarketDataService.DEFAULT_SYNC_POOL_INDUSTRIES[0]
+        default_industry = '半導體業'
 
         for stock_index, code in enumerate(codes):
             stock = Stock(
@@ -133,16 +136,17 @@ def test_run_backtest_creates_portfolio_result(client):
     assert payload["result"]["open_positions"] == []
 
 
-def test_run_backtest_uses_default_list_when_code_is_blank(client):
-    _seed_backtest_stocks(["2330", "2317"])
+def test_run_backtest_uses_default_list_when_code_is_blank(client, market_clock):
+    start, end = seed_rsi_entry_history(('2330', '2317'))
+    market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
 
     response = client.post(
         "/api/v1/backtests/run",
         json={
             "code": "",
             "strategy_name": "connors_rsi2_long",
-            "start_date": "2025-01-01",
-            "end_date": "2025-08-28",
+            "start_date": start.isoformat(),
+            "end_date": end.isoformat(),
             "initial_cash": 1_000_000,
             "position_sizing_mode": "cash_percent",
             "lot_size": 1000,
@@ -156,8 +160,9 @@ def test_run_backtest_uses_default_list_when_code_is_blank(client):
     assert sorted(payload["portfolio_codes"]) == ["2317", "2330"]
 
 
-def test_run_backtest_uses_daily_strategy_pool_when_user_id_is_provided(client):
-    _seed_backtest_stocks(["2330"])
+def test_default_backtest_does_not_union_an_etf_watchlist(client, market_clock):
+    start, end = seed_rsi_entry_history(('2330',))
+    market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
 
     bootstrap_response = client.post(
         "/api/v1/portfolio/bootstrap",
@@ -219,8 +224,8 @@ def test_run_backtest_uses_daily_strategy_pool_when_user_id_is_provided(client):
             "user_id": user_id,
             "code": "",
             "strategy_name": "connors_rsi2_long",
-            "start_date": "2025-01-01",
-            "end_date": "2025-08-28",
+            "start_date": start.isoformat(),
+            "end_date": end.isoformat(),
             "initial_cash": 1_000_000,
             "position_sizing_mode": "cash_percent",
             "lot_size": 1000,
@@ -230,8 +235,9 @@ def test_run_backtest_uses_daily_strategy_pool_when_user_id_is_provided(client):
 
     assert response.status_code == 201
     payload = response.json()
-    assert payload["is_portfolio"] is True
-    assert sorted(payload["portfolio_codes"]) == ["0050", "2330"]
+    assert payload["is_portfolio"] is False
+    assert payload['stock_code'] == '2330'
+    assert payload["portfolio_codes"] == []
 
 
 def test_run_backtest_respects_custom_max_open_positions(client, monkeypatch):

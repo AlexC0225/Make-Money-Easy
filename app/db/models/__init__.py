@@ -11,7 +11,7 @@ from app.db.models.order import Order, Trade
 from app.db.models.portfolio import Position
 from app.db.models.stock import Stock
 from app.db.models.strategy import BacktestResult, StrategyRun
-from app.db.models.watchlist import WatchlistItem
+from app.db.models.watchlist import ResearchExclusion, WatchlistItem
 from app.db.models.user import Account, User
 
 __all__ = [
@@ -35,4 +35,5 @@ __all__ = [
     "Trade",
     "User",
     "WatchlistItem",
+    "ResearchExclusion",
 ]

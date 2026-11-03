@@ -10,6 +10,15 @@ from tests.test_backtest_funds import seed_rsi_entry_history
 
 def prepare_holdings(client, market_clock, quote_source, *, entry_candidate=True):
     _, end = seed_rsi_entry_history(('2330', '2317'))
+    from sqlalchemy import select
+    from app.db.models.stock import Stock
+    from app.db.models.market_data import DailyPrice
+    from app.db.session import get_session_factory
+    with get_session_factory()() as db:
+        low_liquidity_codes = ['2330'] if entry_candidate else ['2330', '2317']
+        ids = select(Stock.id).where(Stock.code.in_(low_liquidity_codes))
+        db.query(DailyPrice).filter(DailyPrice.stock_id.in_(ids)).update({'turnover': 1_000_000}, synchronize_session=False)
+        db.commit()
     market_clock['now'] = datetime.combine(end + timedelta(days=1), datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=10)
     quote_source['payload']['timestamp'] = market_clock['now'].timestamp()
     boot = client.post('/api/v1/portfolio/bootstrap', json={

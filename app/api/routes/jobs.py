@@ -101,13 +101,14 @@ def sync_stock_universe(
 @router.get("/sync/targets", response_model=SyncTargetPreviewResponse)
 def get_sync_targets(
     user_id: int | None = Query(default=None, ge=1),
+    strategy_name: str | None = None,
     db: Session = Depends(get_db_session),
     client: TwStockClient = Depends(get_twstock_client),
     member=Depends(require_member),
 ) -> SyncTargetPreviewResponse:
     service = MarketDataService(db, client)
     try:
-        selection = service.resolve_sync_targets(codes=None, user_id=owned_user_id(member, user_id))
+        selection = service.resolve_sync_targets(codes=None, user_id=owned_user_id(member, user_id), strategy_name=strategy_name)
     except MarketDataServiceError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 

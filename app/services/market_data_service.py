@@ -15,6 +15,7 @@ from app.services.sync_progress_service import SyncProgressService
 from app.services.twstock_client import TwStockClient
 from app.services.daily_data_readiness import DailyDataReadiness
 from app.services import daily_data_readiness
+from app.services.research_qualification import listed_stock
 
 
 class MarketDataServiceError(Exception):
@@ -49,20 +50,6 @@ class HistorySyncResult:
 
 
 class MarketDataService:
-    DEFAULT_SYNC_POOL_INDUSTRIES = (
-        "\u534a\u5c0e\u9ad4\u696d",
-        "\u96fb\u8166\u53ca\u9031\u908a\u8a2d\u5099\u696d",
-        "\u96fb\u5b50\u96f6\u7d44\u4ef6\u696d",
-        "\u901a\u4fe1\u7db2\u8def\u696d",
-        "\u5176\u4ed6\u96fb\u5b50\u696d",
-        "\u91d1\u878d\u4fdd\u96aa\u696d",
-        "\u8cc7\u8a0a\u670d\u52d9\u696d",
-        "\u6578\u4f4d\u96f2\u7aef",
-    )
-    DEFAULT_SYNC_POOL_MARKET = "TSEC"
-    DEFAULT_MINIMUM_RECENT_DAILY_TURNOVER = 100_000_000.0
-    DEFAULT_RECENT_TURNOVER_LOOKBACK_DAYS = 20
-
     def __init__(
         self,
         session,
@@ -205,6 +192,7 @@ class MarketDataService:
         self,
         codes: list[str] | None,
         user_id: int | None = None,
+        strategy_name: str | None = None,
     ) -> SyncTargetSelection:
         holding_codes = self.list_holding_codes(user_id)
         manual_codes = self._normalize_codes(codes)
@@ -224,8 +212,9 @@ class MarketDataService:
         watchlist_codes = self._list_watchlist_codes(user_id)
         default_pool_items = self.list_default_sync_pool_items()
         default_pool_codes = self.list_default_sync_pool_codes()
-        tradable_pool_items = self.list_default_tradable_pool_items()
-        tradable_pool_codes = [item.code for item in tradable_pool_items]
+        entry_codes = self.resolve_trading_target_codes(user_id, strategy_name)
+        tradable_pool_items = [item for item in default_pool_items if item.code in entry_codes]
+        tradable_pool_codes = entry_codes
         target_codes = self._normalize_codes([*holding_codes, *watchlist_codes, *default_pool_codes])
         if not target_codes:
             raise MarketDataServiceError("No symbols available for synchronization.")
@@ -240,48 +229,49 @@ class MarketDataService:
             tradable_pool_items=tradable_pool_items,
             selection_mode="default",
             holding_codes=holding_codes,
-            entry_candidate_codes=self._normalize_codes([*watchlist_codes, *tradable_pool_codes]),
+            entry_candidate_codes=entry_codes,
         )
 
     def list_default_sync_pool_codes(self) -> list[str]:
         return [item.code for item in self.list_default_sync_pool_items()]
 
     def list_default_sync_pool_industries(self) -> list[str]:
-        return self.stock_repository.list_active_industries(self.DEFAULT_SYNC_POOL_INDUSTRIES)
+        return sorted({item.industry for item in self.list_default_sync_pool_items() if item.industry})
 
     def list_default_sync_pool_items(self) -> list[SyncTargetStockItem]:
-        stocks = self.stock_repository.list_active_stocks_by_industries_and_market(
-            self.DEFAULT_SYNC_POOL_INDUSTRIES,
-            self.DEFAULT_SYNC_POOL_MARKET,
-        )
+        stocks = self.stock_repository.list_active_stocks()
         return [
             SyncTargetStockItem(code=stock.code, name=stock.name, industry=stock.industry)
             for stock in stocks
-            if isinstance(stock.code, str) and isinstance(stock.name, str)
+            if isinstance(stock.code, str) and isinstance(stock.name, str) and listed_stock(stock)
         ]
 
     def list_default_tradable_pool_codes(self) -> list[str]:
         return [item.code for item in self.list_default_tradable_pool_items()]
 
     def list_default_tradable_pool_items(self) -> list[SyncTargetStockItem]:
-        stocks = self.stock_repository.list_active_stocks_by_industries_and_market(
-            self.DEFAULT_SYNC_POOL_INDUSTRIES,
-            self.DEFAULT_SYNC_POOL_MARKET,
-        )
+        selected = set(self.resolve_trading_target_codes())
+        stocks = self.stock_repository.list_active_stocks()
         return [
             SyncTargetStockItem(code=stock.code, name=stock.name, industry=stock.industry)
             for stock in stocks
             if (
                 isinstance(stock.code, str)
                 and isinstance(stock.name, str)
-                and self._passes_recent_turnover_filter(stock.id)
+                and stock.code in selected
             )
         ]
 
-    def resolve_trading_target_codes(self, user_id: int | None = None) -> list[str]:
-        watchlist_codes = self._list_watchlist_codes(user_id)
-        tradable_codes = self.list_default_tradable_pool_codes()
-        return self._normalize_codes([*watchlist_codes, *tradable_codes])
+    def resolve_trading_target_codes(self, user_id: int | None = None, strategy_name: str | None = None) -> list[str]:
+        from app.db.models.automation import AutomationConfig
+        from app.services.paper_allocation import rank_paper_entries
+        from app.services.watchlist_service import WatchlistService
+        if strategy_name is None:
+            config = self.session.scalar(select(AutomationConfig).where(AutomationConfig.user_id == user_id))
+            strategy_name = config.strategy_name if config else 'connors_rsi2_long'
+        _, entries = rank_paper_entries(self.session, strategy_name, self.list_default_sync_pool_codes())
+        excluded = set(WatchlistService(self.session, self.twstock_client).exclusions(user_id)) if user_id else set()
+        return [row['stock_code'] for row in entries if row['stock_code'] not in excluded]
 
     def list_holding_codes(self, user_id: int | None) -> list[str]:
         if user_id is None:
@@ -318,19 +308,6 @@ class MarketDataService:
             normalized.append(value)
 
         return normalized
-
-    def _passes_recent_turnover_filter(self, stock_id: int) -> bool:
-        recent_prices = self.stock_repository.get_recent_daily_prices(
-            stock_id,
-            self.DEFAULT_RECENT_TURNOVER_LOOKBACK_DAYS,
-        )
-        if len(recent_prices) < self.DEFAULT_RECENT_TURNOVER_LOOKBACK_DAYS:
-            return False
-
-        return all(
-            float(item.turnover or 0) >= self.DEFAULT_MINIMUM_RECENT_DAILY_TURNOVER
-            for item in recent_prices
-        )
 
     def _sync_history_window(
         self,

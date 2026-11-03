@@ -20,11 +20,23 @@ def prepare_mixed_execution(client, market_clock, quote_source, monkeypatch):
     prepare_buy(client, market_clock, quote_source)
     seed_rsi_entry_history(('2317', '2454', '0050'))
     with get_session_factory()() as db:
-        db.execute(update(DailyPrice).where(DailyPrice.stock_id == select(Stock.id).where(Stock.code == '2454').scalar_subquery()).values(close_price=90))
+        weak_id = select(Stock.id).where(Stock.code == '2454').scalar_subquery()
+        db.execute(update(DailyPrice).where(DailyPrice.stock_id == weak_id).values(open_price=90, high_price=91, low_price=89, close_price=90))
+        latest = db.scalars(select(DailyPrice).where(DailyPrice.stock_id == weak_id).order_by(DailyPrice.trade_date.desc())).first()
+        latest.open_price = latest.close_price = 89
+        latest.high_price, latest.low_price = 90, 88
         db.commit()
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
     for code in reversed(['2330', '2317', '2454', '0050', '6505']):
         assert client.post('/api/v1/watchlist', json={'code': code}).status_code == 201
+    # Non-candidates remain relevant only when already held: ETF exit, HOLD,
+    # and a holding with missing data exercise all three monitoring outcomes.
+    assert client.post('/api/v1/portfolio/bootstrap', json={
+        'username': 'readiness', 'email': 'readiness@example.com',
+        'initial_cash': 200_000, 'available_cash': 200_000,
+        'positions': [{'code': code, 'quantity': 1, 'avg_cost': 90, 'market_price': 90}
+                      for code in ['0050', '2454', '6505']],
+    }).status_code == 200
     assert client.get('/api/v1/strategies/automation/1').status_code == 200
 
     def quote(code):
@@ -54,15 +66,16 @@ def test_automation_counts_actual_results_instead_of_normal_function_returns(cli
     # Repeated daily execution retrieves the original fill rather than trading again.
     for code in ['2330', '2454', '0050', '6505']:
         assert client.delete(f'/api/v1/watchlist/{code}').status_code == 204
+    assert client.put('/api/v1/watchlist/exclusions/2330').status_code == 204
     repeated = client.post('/api/v1/jobs/run/automation').json()
     assert repeated['applied_users'] == 0
     assert repeated['counts']['applied'] == 0
-    assert repeated['counts']['skipped'] == 1
+    assert repeated['counts']['skipped'] == 2
     original_detail = next(row for row in result['execution_details'] if row['code'] == '2317')
-    replay = repeated['execution_details'][0]['execution_identity']
+    replay = next(row for row in repeated['execution_details'] if row['code'] == '2317')['execution_identity']
     assert replay['disposition'] == 'replayed'
     assert replay['original_signal_id'] == original_detail['execution_identity']['original_signal_id']
-    assert client.get(f"/api/v1/jobs/automation/{repeated['run_id']}").json()['execution_details'][0]['execution_identity'] == replay
+    assert next(row for row in client.get(f"/api/v1/jobs/automation/{repeated['run_id']}").json()['execution_details'] if row['code'] == '2317')['execution_identity'] == replay
     assert len(client.get('/api/v1/portfolio/trades').json()) == 1
 
 
@@ -91,7 +104,7 @@ def test_execution_results_are_discoverable_and_private_including_failed_attempt
     assert failure['status'] == 'failed'
     assert failure['counts']['evaluated'] == 0
     assert failure['counts']['applied'] == 0
-    assert failure['counts']['failed'] == 5
+    assert failure['counts']['failed'] == 4
     assert all(row['execution']['status'] == 'FAILED' for row in failure['execution_details'])
     assert client.get(f"/api/v1/jobs/automation/{failure['run_id']}").json()['counts'] == failure['counts']
     assert client.get(f'/api/v1/jobs/automation/{run_id}').json() == detail.json()

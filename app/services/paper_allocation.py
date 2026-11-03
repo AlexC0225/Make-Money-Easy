@@ -10,12 +10,14 @@ from app.services import daily_data_readiness
 from app.services.candidate_ranking import rank_candidates
 from app.services.daily_data_readiness import DailyDataReadiness
 from app.services.strategy_service import StrategyService, StrategyServiceError
+from app.services.research_qualification import qualification, shortlist
 
 
 def paper_allocation_policy(strategy) -> dict:
     return {'id': 'holdings_then_entry_rank_v1', 'version': 1,
             'strategy_version': strategy.version, 'holding_order': 'stock_code_ascending',
             'entry_ranking': rank_candidates(strategy.name, [])[0],
+            'shortlist_policy': 'listed_liquid_top20_v1',
             'notice': '先處理全部持倉，再按候選分數由高至低配置入場；同分依股票代碼。'}
 
 
@@ -40,8 +42,9 @@ def rank_paper_entries(session, strategy_name: str, codes: list[str]) -> tuple[d
         stock = stocks.get(code)
         if stock is not None and stock.is_active and strategy is not None:
             prices = prices_by_stock[stock.id]
-            readiness = DailyDataReadiness().assess(prices, minimum_history=strategy.minimum_required_history,
+            readiness = DailyDataReadiness().assess(prices, minimum_history=max(20, strategy.minimum_required_history),
                                                    for_execution=True, now=now)
+            item['qualification'] = qualification(stock, prices, readiness)
             item['signal_data_date'] = readiness.expected_data_date.isoformat() if readiness.expected_data_date else None
             if readiness.ready:
                 try:
@@ -53,4 +56,9 @@ def rank_paper_entries(session, strategy_name: str, codes: list[str]) -> tuple[d
                     # The execution attempt records the failure for this code.
                     pass
         results.append(item)
-    return rank_candidates(strategy_name, results)
+    policy, ranked = rank_candidates(strategy_name, results)
+    selected = set(shortlist(ranked)['codes'])
+    entries = [row for row in ranked if row['stock_code'] in selected]
+    for rank, row in enumerate(entries, 1):
+        row['shortlist_rank'] = rank
+    return policy, entries

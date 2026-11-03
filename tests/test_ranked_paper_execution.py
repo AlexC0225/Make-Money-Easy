@@ -106,9 +106,8 @@ def test_inactive_entry_without_candidate_rank_cannot_receive_an_allocation(clie
         db.commit()
     result = client.post('/api/v1/jobs/run/automation').json()
     assert client.get('/api/v1/portfolio/trades').json() == []
-    detail = result['execution_details'][0]
-    assert detail['execution']['status'] == 'BLOCKED'
-    assert detail['allocation']['ranking']['rank'] is None
+    assert result['execution_details'] == []
+    assert client.get('/api/v1/jobs/sync/targets').json()['entry_candidate_codes'] == []
     assert client.get('/api/v1/portfolio').json()['available_cash'] == 200_000
 
 
@@ -274,6 +273,7 @@ def test_stronger_candidate_precedes_lower_code_and_obeys_position_limit(client,
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
     for code in ('2454', '2330'):
         assert client.post('/api/v1/watchlist', json={'code': code}).status_code == 201
+    assert client.put('/api/v1/watchlist/exclusions/2317').status_code == 204
     config = client.get('/api/v1/strategies/automation/1').json()
     assert client.put('/api/v1/strategies/automation/1', json=update_payload(config, max_open_positions=1)).status_code == 200
     result = client.post('/api/v1/jobs/run/automation').json()

@@ -8,4 +8,4 @@ class CandidateBatchRequest(BaseModel):
 
     strategy_name: str = Field(min_length=1)
     analysis_context: Literal['after_close', 'intraday'] = 'after_close'
-    codes: list[str] = Field(min_length=1, max_length=200)
+    codes: list[str] = Field(default_factory=list, min_length=1, max_length=200)

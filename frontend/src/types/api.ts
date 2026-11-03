@@ -671,6 +671,7 @@ export type ResearchCondition = {
 }
 
 export type CandidateResult = {
+  qualification?: { eligible: boolean; reason: string; instrument_type: string; classification_source: string }
   stock_code: string; stock_name: string | null; industry: string | null
   status: 'candidate' | 'excluded' | 'blocked' | 'failed'; signal: string | null
   signal_id: number | null; reason: string | null; data_readiness: DailyDataReadiness | null
@@ -683,6 +684,7 @@ export type CandidateResult = {
 }
 
 export type CandidateBatchSummary = {
+  shortlist?: { version: string; limit: number; codes: string[]; qualified_candidates: number; notice: string }
   id: string; strategy_name: string; strategy_version: string; strategy_title: string
   analysis_context: 'after_close' | 'intraday'; generated_at: string; data_version: string
   data_timing?: Record<string, ResearchDataTiming>

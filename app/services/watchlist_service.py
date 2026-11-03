@@ -1,7 +1,8 @@
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.db.models.watchlist import WatchlistItem
+from app.db.models.watchlist import ResearchExclusion, WatchlistItem
+from app.db.models.stock import Stock
 from app.db.repositories.stock_repository import StockRepository
 from app.schemas.watchlist import WatchlistItemRead
 from app.services.twstock_client import TwStockClient
@@ -16,6 +17,21 @@ class WatchlistService:
         self.session = session
         self.twstock_client = twstock_client
         self.stock_repository = StockRepository(session)
+
+    def exclusions(self, user_id: int) -> list[str]:
+        return list(self.session.scalars(select(Stock.code).join(ResearchExclusion)
+                    .where(ResearchExclusion.user_id == user_id).order_by(Stock.code)))
+
+    def exclude(self, user_id: int, code: str, excluded: bool) -> None:
+        stock = self.stock_repository.get_by_code(code)
+        if stock is None:
+            raise WatchlistServiceError('找不到此股票，請先查詢或同步股票資料。')
+        if not excluded:
+            self.session.execute(delete(ResearchExclusion).where(
+                ResearchExclusion.user_id == user_id, ResearchExclusion.stock_id == stock.id))
+        elif self.session.get(ResearchExclusion, (user_id, stock.id)) is None:
+            self.session.add(ResearchExclusion(user_id=user_id, stock_id=stock.id))
+        self.session.flush()
 
     def list_items(self, user_id: int) -> list[WatchlistItemRead]:
         statement = (

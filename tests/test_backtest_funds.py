@@ -33,8 +33,8 @@ def seed_rsi_entry_history(codes=("2330",)):
                     high_price=close + 1,
                     low_price=close - 1,
                     close_price=close,
-                    volume=100_000,
-                    turnover=close * 100_000,
+                    volume=2_000_000,
+                    turnover=close * 2_000_000,
                     transaction_count=1_000,
                 ))
         session.commit()
