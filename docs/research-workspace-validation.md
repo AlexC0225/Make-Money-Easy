@@ -13,6 +13,7 @@
 - 直接單股模擬新入場曾繞過低流動性限制而成交；現在阻擋，帳本不新增成交。
 - 持倉即使不符合精選或為 ETF，仍繼續退出監控；混合執行案例持續區分成交、跳過、拒絕及未完成評估。
 - 真實瀏覽器驗證兩個主要入口、候選帶入回測，以及 2454 的候選／行情／提交／結果往返。另驗證一般回測由 2454 改成 2330，提交後採實際任務股票，圖表內再換股也同步工作臺。
+- 網址反映已提交股票時保留一般回測表單與預檢，斷線重送可沿用提交識別；不因元件重建而遺失預檢或另建任務。
 
 ## Standards
 
@@ -22,8 +23,22 @@
 
 初審提出兩項 P2：研究脈絡在切換／提交後遺失，以及個人排除後回測預覽快取未更新。修正涵蓋候選與一般回測、實際任務股票、重試及結果連結、圖表內換股，以及兩種預覽快取失效。獨立複查確認兩項均可關閉，未發現其他實質需求缺漏。
 
+後續複查的非阻擋文案建議亦已處理：舊批次沒有保存精選規則與數量時標為未知，不顯示成零；原始研究仍可展開查看。
+
 審查合計：Standards 原 1 項已解決，Spec 原 2 項已解決；兩軸無未解決事項。
 
 ## 最終檢查
 
-完整回歸仍在進行；完成後補上實際結果，尚不以集中測試或複查代替全套通過。
+完整回歸 **592 passed、0 failed、0 skipped**，包含 **99 項真實瀏覽器案例**，耗時 1129.35 秒。驗證涵蓋 SQLite、PostgreSQL、Edge、背景工作程序與還原副本；紀錄保存在忽略目錄 `.scratch/verification/research-consolidation-verified.xml`。兩項既有 websockets 棄用警告不影響通過結果。
+
+執行命令：
+
+```text
+python -m pytest -o addopts='' -q -x --tb=short --junitxml=.scratch/verification/research-consolidation-verified.xml
+```
+
+本次設定 `MME_RUN_BROWSER_TESTS=1`、`MME_BROWSER_CHANNEL=msedge`，以 Node.js 22.22.2 執行 Vite。`MME_TEST_POSTGRES_URL` 指向本機 Compose 的 PostgreSQL，各案例自行建立並清理 UUID schema；還原案例另使用 UUID 資料庫副本。`MME_PG_BIN` 指向本機暫存標準輸入／輸出橋接工具，由 Docker 內真正的 PostgreSQL 16.13 `pg_dump`／`pg_restore` 執行備份還原，不以替身代替資料庫或遷移驗證。
+
+TypeScript 型別檢查、全前端 ESLint 與 production build 均通過。建置仍有既有的超過 500 kB chunk 提示，未更改警告門檻。
+
+實際服務在既有同步任務結束後重啟後端與排程，四個 Compose 服務均運行；前端與 `/health` 均回 HTTP 200，新增個人排除路由已載入，獨立排程亦已載入 20 檔／20 交易日政策。沒有重設帳號、持倉或帳本；本次未啟用分鐘來源或正式共用部署。
