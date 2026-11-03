@@ -107,6 +107,7 @@ export function CandidateResearch({ integrated = false, focusedCode }: { integra
     })
   }
   const batch = detail.data
+  const candidateCount = batch?.results.filter((row) => row.status === 'candidate' && row.signal === 'BUY').length ?? 0
   const matches = batch?.strategy_name === strategyName && batch.analysis_context === context
   const industries = [...new Set(batch?.results.map((row) => row.industry?.trim() || '未分類') ?? [])].sort()
   const rows = batch?.results.filter((row) => (!industry || (row.industry?.trim() || '未分類') === industry)
@@ -157,7 +158,7 @@ export function CandidateResearch({ integrated = false, focusedCode }: { integra
         <button type="button" onClick={() => setShowAll((current) => !current)}>{showAll ? '只看精選' : '檢視全部評估結果'}</button>
       </details> : <p>評估範圍：{batch.universe.codes.join('、')}</p>}
       <p>{batch.universe.notice}</p>
-      <p>本批次共 {batch.results.length} 檔；成功評估 {batch.results.filter((row) => ['BUY', 'SELL', 'HOLD'].includes(row.signal ?? '')).length} 檔；入選 {batch.results.filter((row) => row.status === 'candidate' && row.signal === 'BUY').length} 檔。</p>
+      <p>本批次共 {batch.results.length} 檔；成功評估 {batch.results.filter((row) => ['BUY', 'SELL', 'HOLD'].includes(row.signal ?? '')).length} 檔；{integrated ? `策略條件符合 ${candidateCount} 檔；原始精選 ${batch.shortlist?.codes.length ?? 0} 檔。` : `入選 ${candidateCount} 檔。`}</p>
       {batch.ranking_policy ? <>
         <p>{batch.ranking_policy.notice}</p>
         <p>已評分候選依保存分數遞減，同分依股票代碼遞增；其餘結果按代碼顯示。篩選保留原批次名次。</p>

@@ -81,7 +81,7 @@ export function BacktestsPage() {
         : <BacktestWorkspace key={`${batchId}:${code}`} candidateSource={source.data} /> : null}
     </div>
   }
-  return <BacktestWorkspace key={`general:${search.get('symbol') ?? ''}`} initialCode={search.get('symbol') ?? ''} />
+  return <BacktestWorkspace key="general" initialCode={search.get('symbol') ?? ''} />
 }
 
 function BacktestWorkspace({ candidateSource, initialCode = '' }: { candidateSource?: CandidateBacktestContext; initialCode?: string }) {
