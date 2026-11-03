@@ -70,6 +70,9 @@ class DailyDataReadiness:
                     missing.append(cursor)
                 cursor += timedelta(days=1)
             if missing:
+                confirmed_closed = self.calendar.confirmed_closures(missing)
+                missing = [day for day in missing if day not in confirmed_closed]
+            if missing:
                 return DailyDataReadinessRead(**common, status='incomplete', missing_dates=missing, reason='歷史行情缺少交易日，請補齊後再分析。')
             for bar in relevant:
                 confirmed_at = source_time(bar.source_fetched_at, now)

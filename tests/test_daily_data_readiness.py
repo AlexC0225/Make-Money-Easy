@@ -2,6 +2,7 @@ from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import pytest
+import requests
 
 from app.db.models.market_data import DailyPrice
 from app.db.models.stock import Stock
@@ -26,8 +27,11 @@ def market_clock(monkeypatch):
         def json(self):
             return {'stat': 'ok', 'data': state['calendar_rows']}
 
-    monkeypatch.setattr('app.services.trading_calendar_service.requests.get', lambda *args, **kwargs: CalendarResponse())
     from app.services.trading_calendar_service import TradingCalendarService
+    original_get = requests.get
+    monkeypatch.setattr('app.services.trading_calendar_service.requests.get',
+                        lambda url, *args, **kwargs: CalendarResponse() if url == TradingCalendarService.HOLIDAY_API_URL
+                        else original_get(url, *args, **kwargs))
     monkeypatch.setattr(TradingCalendarService, '_holiday_cache', {})
     monkeypatch.setattr(TradingCalendarService, '_failures', {}, raising=False)
     return state

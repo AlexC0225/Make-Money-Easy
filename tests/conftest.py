@@ -38,10 +38,27 @@ def external_trading_calendar(monkeypatch):
     def get(url, *args, **kwargs):
         if url == TradingCalendarService.HOLIDAY_API_URL:
             return CalendarResponse(int(kwargs['params']['queryYear']) + 1911)
+        if url == TradingCalendarService.SESSIONS_API_URL:
+            from calendar import monthrange
+            from datetime import date
+            value = kwargs['params']['date']
+            year, month = int(value[:4]), int(value[4:6])
+
+            class SessionsResponse:
+                def raise_for_status(self):
+                    pass
+
+                def json(self):
+                    return {'stat': 'OK', 'date': value, 'data': [
+                        [f'{year - 1911}/{month:02d}/{day:02d}']
+                        for day in range(1, monthrange(year, month)[1] + 1)
+                        if date(year, month, day).weekday() < 5]}
+
+            return SessionsResponse()
         return original_get(url, *args, **kwargs)
 
     monkeypatch.setattr(requests, 'get', get)
-    for name in ('_holiday_cache', '_fetched_at', '_failures'):
+    for name in ('_holiday_cache', '_fetched_at', '_failures', '_session_cache', '_session_failures'):
         monkeypatch.setattr(TradingCalendarService, name, {})
 
 
