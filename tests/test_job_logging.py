@@ -1,53 +1,20 @@
 import json
-from datetime import date, datetime, timedelta
+from datetime import datetime
 
 from app.config import get_settings
-from app.db.models.market_data import DailyPrice
-from app.db.models.stock import Stock
-from app.db.session import get_session_factory
 from app.jobs.run_automation import run_daily_workspace_automation_job
 from app.jobs.sync_workspace_data import run_close_sync_workspace_data_job
 from app.services.job_logging_service import JobLoggingService
 from tests.test_stocks import FakeTwStockClient
 from tests.test_daily_data_readiness import market_clock
+from tests.test_backtest_funds import seed_rsi_entry_history
 from zoneinfo import ZoneInfo
-from datetime import timezone
 
 
 def _read_daily_job_records(log_dir):
     log_files = sorted(log_dir.glob("jobs-*.log"))
     assert log_files
     return [json.loads(line) for line in log_files[0].read_text(encoding="utf-8").splitlines() if line.strip()]
-
-
-def _seed_automation_stock() -> None:
-    session = get_session_factory()()
-    try:
-        stock = Stock(code="2330", name="TSMC", market="TSEC", industry="半導體業", is_active=True)
-        session.add(stock)
-        session.flush()
-
-        start_date = date(2025, 1, 1)
-        for offset in range(240):
-            trade_date = start_date + timedelta(days=offset)
-            close_price = 800.0 + (offset * 1.5)
-            session.add(
-                DailyPrice(
-                    stock_id=stock.id,
-                    trade_date=trade_date,
-                    open_price=close_price - 2,
-                    high_price=close_price + 6,
-                    low_price=close_price - 6,
-                    close_price=close_price,
-                    volume=100_000 + (offset * 100),
-                    turnover=close_price * (100_000 + (offset * 100)),
-                    transaction_count=1_000 + offset,
-                )
-            )
-
-        session.commit()
-    finally:
-        session.close()
 
 
 def test_sync_workspace_job_writes_daily_log_when_skipped(client, tmp_path, monkeypatch):
@@ -77,21 +44,17 @@ def test_automation_job_writes_execution_status_details(client, tmp_path, monkey
     log_dir = tmp_path / "job-logs"
     monkeypatch.setenv("MME_JOB_LOG_DIR", str(log_dir))
     get_settings.cache_clear()
-    _seed_automation_stock()
-    market_clock['now'] = datetime(2025, 8, 28, 18, tzinfo=ZoneInfo('Asia/Taipei'))
-    with get_session_factory()() as session:
-        for bar in session.query(DailyPrice):
-            bar.source_fetched_at = market_clock['now'].astimezone(timezone.utc)
-        session.commit()
+    _, end = seed_rsi_entry_history()
+    market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
 
     bootstrap_response = client.post(
         "/api/v1/portfolio/bootstrap",
         json={
             "username": "logger",
             "email": "logger@example.com",
-            "initial_cash": 1_000_000,
+            "initial_cash": 1_200_000,
             "available_cash": 1_000_000,
-            "positions": [],
+            "positions": [{'code': '2330', 'quantity': 1000, 'avg_cost': 200, 'market_price': 100}],
         },
     )
     assert bootstrap_response.status_code == 200

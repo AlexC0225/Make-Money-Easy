@@ -29,7 +29,7 @@ def test_saved_experiment_retains_actual_market_content_and_original_conditions(
     assert len(bars) == 201
     assert bars[-1]['trade_date'] == '2025-10-09'
     assert bars[-1]['open_price'] == 100
-    assert bars[-1]['volume'] == 100_000
+    assert bars[-1]['volume'] == 2_000_000
     assert snapshot['market']['2330']['stock']['name'] == 'Stock 2330'
     assert snapshot['market']['2330']['adjustment'] == 'unknown'
     assert snapshot['data_version'] == original['data_version']
