@@ -16,7 +16,7 @@ import { ExecutionPolicyDetails } from '../components/ExecutionPolicyDetails'
 import { executionTimingLabel } from '../lib/backtest'
 import { lookbackStartDate, taipeiDateInput } from '../lib/backtestPlanning'
 import { backtestSubmissionIntent, startNewBacktestSubmission, submitWithIdentity } from '../lib/backtestSubmission'
-import { withResearchContext } from '../lib/researchNavigation'
+import { backtestJobUrl, withResearchContext } from '../lib/researchNavigation'
 import { Panel } from '../components/Panel'
 import { QueryStatus } from '../components/QueryStatus'
 import { clsx, formatCurrency, formatPercent } from '../lib/format'
@@ -153,7 +153,7 @@ function BacktestWorkspace({ candidateSource, initialCode = '' }: { candidateSou
       setBacktestStrategy(job.request.strategy_name)
       const current = new URLSearchParams(window.location.search)
       if (!candidateSource || (current.get('candidate_batch') === candidateSource.batch_id && current.get('candidate_code') === candidateSource.stock_code)) {
-        navigate(withResearchContext(`/backtests?job=${job.id}`, current, job.source_candidate))
+        navigate(backtestJobUrl(`/backtests?job=${job.id}`, job, current))
       }
       await queryClient.invalidateQueries({ queryKey: ['backtest-jobs', activeUserId] })
     },
@@ -162,7 +162,7 @@ function BacktestWorkspace({ candidateSource, initialCode = '' }: { candidateSou
   const retryJobMutation = useMutation({
     mutationFn: (jobId: string) => submitWithIdentity(activeUserId, 'retry:' + jobId, (key) => api.retryBacktestJob(jobId, key)),
     onSuccess: async (job, sourceId) => {
-      if (selectedJobId === sourceId) navigate(withResearchContext(`/backtests?job=${job.id}`, searchParams, job.source_candidate))
+      if (selectedJobId === sourceId) navigate(backtestJobUrl(`/backtests?job=${job.id}`, job, searchParams))
       await queryClient.invalidateQueries({ queryKey: ['backtest-jobs', activeUserId] })
     },
   })

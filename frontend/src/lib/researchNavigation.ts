@@ -1,4 +1,4 @@
-import type { CandidateBacktestContext } from '../types/api'
+import type { BacktestJob, CandidateBacktestContext } from '../types/api'
 
 export function withResearchContext(path: string, context: URLSearchParams, source?: CandidateBacktestContext) {
   const [pathname, query] = path.split('?')
@@ -15,4 +15,13 @@ export function withResearchContext(path: string, context: URLSearchParams, sour
   const symbol = next.get('candidate_code') ?? next.get('symbol')
   if (symbol) next.set('symbol', symbol)
   return `${pathname}${next.size ? `?${next}` : ''}`
+}
+
+export function backtestJobUrl(path: string, job: BacktestJob, context = new URLSearchParams()) {
+  const actual = new URLSearchParams(context)
+  actual.delete('candidate_batch'); actual.delete('candidate_code')
+  if (job.request.codes.length === 1) actual.set('symbol', job.request.codes[0])
+  else actual.delete('symbol')
+  actual.set('candidate_strategy', job.request.strategy_name)
+  return withResearchContext(path, actual, job.source_candidate)
 }

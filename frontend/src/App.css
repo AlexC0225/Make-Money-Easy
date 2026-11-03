@@ -1603,6 +1603,7 @@ select {
   font-weight: 600;
 }
 
-.research-workspace .dashboard-focus-grid {
+.research-workspace .dashboard-focus-grid,
+.investment-workspace .dashboard-focus-grid {
   grid-template-columns: minmax(0, 1fr);
 }

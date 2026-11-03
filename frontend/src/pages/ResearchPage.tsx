@@ -48,13 +48,16 @@ export function ResearchPage() {
         {selectedCode ? <p>目前研究：{selectedCode}</p> : null}
       </div>
       <label>查詢股票<StockAutocompleteInput value={draft.code === selectedCode ? draft.value : selectedCode}
-        onChange={(value) => setDraft({ value, code: selectedCode })} onResolved={(stock) => openStock(stock.code)} placeholder="輸入股票名稱或代碼" /></label>
+        onChange={(value) => setDraft({ value, code: selectedCode })} onResolved={(stock) => {
+          if (stock.code !== selectedCode) openStock(stock.code)
+        }} placeholder="輸入股票名稱或代碼" /></label>
     </section>
     <nav className="workspace-tabs" aria-label="研究步驟">
       {tabs.map(([key, label]) => <Link key={key} className={view === key ? 'workspace-tab active' : 'workspace-tab'}
         aria-current={view === key ? 'page' : undefined} to={target(key)}>{label}</Link>)}
     </nav>
-    {view === 'chart' ? <><DashboardPage key={params.get('symbol') ?? ''} section="market" />
+    {view === 'chart' ? <><DashboardPage key={params.get('symbol') ?? ''} section="market"
+      onSymbolSelected={(code) => { if (code !== selectedCode) openStock(code) }} />
       <details><summary>選股理由與批次</summary><CandidateResearch integrated focusedCode={params.get('candidate_code') ?? params.get('symbol') ?? undefined} /></details></>
       : view === 'backtest' ? <BacktestsPage />
         : view === 'compare' ? <BacktestComparisonPage />

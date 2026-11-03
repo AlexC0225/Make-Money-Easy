@@ -34,7 +34,9 @@ function toDateInputValue(input: Date) {
   return `${year}-${month}-${day}`
 }
 
-export function DashboardPage({ section = 'all' }: { section?: 'all' | 'market' | 'portfolio' }) {
+export function DashboardPage({ section = 'all', onSymbolSelected }: {
+  section?: 'all' | 'market' | 'portfolio'; onSymbolSelected?: (code: string) => void
+}) {
   const [searchParams, setSearchParams] = useSearchParams()
   const linkedSymbol = searchParams.get('symbol')?.trim().toUpperCase() || null
   const queryClient = useQueryClient()
@@ -85,6 +87,7 @@ export function DashboardPage({ section = 'all' }: { section?: 'all' | 'market' 
     setResolvedStockCode(normalizedCode)
     setSymbolInput(normalizedCode)
     requestQuoteActivation(normalizedCode)
+    onSymbolSelected?.(normalizedCode)
   }
 
   const refreshMarketView = () => {

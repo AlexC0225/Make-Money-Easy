@@ -63,3 +63,29 @@ def test_candidate_identity_survives_tabs_submission_and_result_link(client, bro
     job.get_by_role('link', name='查看結果', exact=True).click()
     page.get_by_role('link', name='行情與理由', exact=True).click()
     expect(page.get_by_role('combobox', name='股票代碼', exact=True)).to_have_value('2454')
+
+
+def test_editing_general_backtest_uses_the_submitted_stock_identity(client, browser_page, market_clock):
+    from playwright.sync_api import expect
+
+    start, end = seed_rsi_entry_history(('2330', '2454'))
+    market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
+    client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
+    page, url = browser_page
+    enter_workspace(client, page, url)
+    page.goto(f'{url}/research?view=backtest&symbol=2454')
+    page.get_by_label('股票代碼 / 投資清單', exact=True).fill('2330')
+    page.get_by_label('回測策略', exact=True).select_option('connors_rsi2_long')
+    page.get_by_label('開始日期', exact=True).fill(start.isoformat())
+    page.get_by_label('結束日期', exact=True).fill(end.isoformat())
+    page.get_by_role('button', name='檢查回測資料', exact=True).click()
+    page.get_by_role('button', name='開始回測', exact=True).click()
+    job = page.get_by_role('region', name='回測任務詳情', exact=True)
+    expect(job.get_by_text('已完成', exact=True)).to_be_visible(timeout=15000)
+    expect(page.get_by_text('目前研究：2330', exact=True)).to_be_visible()
+    page.get_by_role('link', name='行情與理由', exact=True).click()
+    expect(page.get_by_role('combobox', name='股票代碼', exact=True)).to_have_value('2330')
+    page.get_by_role('combobox', name='股票代碼', exact=True).fill('2454')
+    expect(page.get_by_text('目前研究：2454', exact=True)).to_be_visible()
+    page.get_by_role('link', name='回測驗證', exact=True).click()
+    expect(page.get_by_label('股票代碼 / 投資清單', exact=True)).to_have_value('2454')
