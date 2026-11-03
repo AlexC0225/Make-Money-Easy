@@ -76,7 +76,7 @@ def test_member_can_reopen_actual_execution_counts_after_reload(client, browser_
     detail = page.get_by_role('region', name='策略任務詳情', exact=True)
     expect(detail.get_by_text('部分完成', exact=True)).to_be_visible()
     expect(detail.get_by_text('評估 4 · 符合條件 3 · 成交 1 · 跳過 1 · 失敗 3', exact=True)).to_be_visible()
-    expect(detail.get_by_text('無法取得可用報價，未執行成交。', exact=True)).to_be_visible()
+    expect(detail).to_contain_text('無法取得可用報價，未執行成交。')
     page.reload()
     expect(detail.get_by_text('評估 4 · 符合條件 3 · 成交 1 · 跳過 1 · 失敗 3', exact=True)).to_be_visible()
     page.get_by_role('link', name='股票研究', exact=True).click()

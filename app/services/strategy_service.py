@@ -209,7 +209,7 @@ class StrategyService:
             entry_blocked = False
             if signal.signal == 'BUY' and position_context is None:
                 from app.services.market_data_service import MarketDataService
-                from app.services.research_qualification import qualification
+                from app.services.research_qualification import SHORTLIST_LIMIT, qualification
                 from app.services.watchlist_service import WatchlistService
                 eligible = qualification(stock, prices, readiness)['eligible']
                 excluded = code in WatchlistService(self.session, twstock_client).exclusions(user_id)
@@ -217,7 +217,7 @@ class StrategyService:
                     selected = MarketDataService(self.session, twstock_client).resolve_trading_target_codes(user_id, strategy_name)
                     entry_blocked = code not in selected
                 else:
-                    entry_blocked = not eligible or excluded or not 1 <= entry_allocation.get('shortlist_rank', 0) <= 20
+                    entry_blocked = not eligible or excluded or not 1 <= entry_allocation.get('shortlist_rank', 0) <= SHORTLIST_LIMIT
             if entry_blocked:
                 execution = StrategyExecutionRead(applied=False, action='BUY', quantity=0, status='BLOCKED',
                     message='此股票未通過目前精選資格、已被本人排除，或不在本策略前 20 檔，不建立新部位。')

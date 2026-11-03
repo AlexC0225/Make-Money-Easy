@@ -62,7 +62,7 @@ function Ranking({ result, policy }: { result: CandidateResult; policy: Candidat
   </>
 }
 
-export function CandidateResearch({ integrated = false }: { integrated?: boolean }) {
+export function CandidateResearch({ integrated = false, focusedCode }: { integrated?: boolean; focusedCode?: string }) {
   const { user } = useSession()
   const queryClient = useQueryClient()
   const [params, setParams] = useSearchParams()
@@ -82,6 +82,7 @@ export function CandidateResearch({ integrated = false }: { integrated?: boolean
   const exclude = useMutation({ mutationFn: api.excludeResearchStock, onSuccess: async () => {
     await queryClient.invalidateQueries({ queryKey: ['research-exclusions', user?.id] })
     await queryClient.invalidateQueries({ queryKey: ['sync-targets'] })
+    await queryClient.invalidateQueries({ queryKey: ['backtest-default-targets'] })
   } })
   const generate = useMutation({ mutationFn: () => api.createCandidateBatch(strategyName), onSuccess: async (result) => {
     setParams((current) => { const next = new URLSearchParams(current); next.set('candidate_batch', result.id); next.delete('candidate_offset'); return next })
@@ -109,6 +110,7 @@ export function CandidateResearch({ integrated = false }: { integrated?: boolean
   const matches = batch?.strategy_name === strategyName && batch.analysis_context === context
   const industries = [...new Set(batch?.results.map((row) => row.industry?.trim() || '未分類') ?? [])].sort()
   const rows = batch?.results.filter((row) => (!industry || (row.industry?.trim() || '未分類') === industry)
+    && (!focusedCode || row.stock_code === focusedCode)
     && (!integrated || (exclusions.isSuccess && !exclusions.data.includes(row.stock_code)
       && (showAll || batch.shortlist?.codes.includes(row.stock_code))))) ?? []
   return <Panel title={integrated ? '精選股票' : '市場股票候選'} subtitle="共同研究">
@@ -189,7 +191,7 @@ export function CandidateResearch({ integrated = false }: { integrated?: boolean
             {watchlist.data?.some((item) => item.code === row.stock_code) ? '已在我的自選股' : '加入我的自選股'}
           </button>
           <Link to={integrated ? `/research?view=chart&symbol=${encodeURIComponent(row.stock_code)}&candidate_batch=${encodeURIComponent(batch.id)}&candidate_code=${encodeURIComponent(row.stock_code)}&candidate_strategy=${encodeURIComponent(batch.strategy_name)}` : `/dashboard?symbol=${encodeURIComponent(row.stock_code)}`}>查看行情</Link>
-          <Link to={`${integrated ? '/research?view=backtest&' : '/backtests?'}candidate_batch=${encodeURIComponent(batch.id)}&candidate_code=${encodeURIComponent(row.stock_code)}&candidate_strategy=${encodeURIComponent(batch.strategy_name)}`}>以此條件回測</Link>
+          <Link to={`${integrated ? `/research?view=backtest&symbol=${encodeURIComponent(row.stock_code)}&` : '/backtests?'}candidate_batch=${encodeURIComponent(batch.id)}&candidate_code=${encodeURIComponent(row.stock_code)}&candidate_strategy=${encodeURIComponent(batch.strategy_name)}`}>以此條件回測</Link>
           {integrated ? <button type="button" disabled={exclude.isPending} onClick={() => exclude.mutate(row.stock_code)}>不再參考此股</button> : null}
         </div> : null}
         {add.error && add.variables === row.stock_code ? <p role="alert">{add.error.message}</p> : null}

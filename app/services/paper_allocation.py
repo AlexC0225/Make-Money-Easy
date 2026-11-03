@@ -10,7 +10,7 @@ from app.services import daily_data_readiness
 from app.services.candidate_ranking import rank_candidates
 from app.services.daily_data_readiness import DailyDataReadiness
 from app.services.strategy_service import StrategyService, StrategyServiceError
-from app.services.research_qualification import qualification, shortlist
+from app.services.research_qualification import TURNOVER_DAYS, qualification, shortlist
 
 
 def paper_allocation_policy(strategy) -> dict:
@@ -42,7 +42,7 @@ def rank_paper_entries(session, strategy_name: str, codes: list[str]) -> tuple[d
         stock = stocks.get(code)
         if stock is not None and stock.is_active and strategy is not None:
             prices = prices_by_stock[stock.id]
-            readiness = DailyDataReadiness().assess(prices, minimum_history=max(20, strategy.minimum_required_history),
+            readiness = DailyDataReadiness().assess(prices, minimum_history=max(TURNOVER_DAYS, strategy.minimum_required_history),
                                                    for_execution=True, now=now)
             item['qualification'] = qualification(stock, prices, readiness)
             item['signal_data_date'] = readiness.expected_data_date.isoformat() if readiness.expected_data_date else None

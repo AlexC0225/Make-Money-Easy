@@ -16,6 +16,7 @@ import { ExecutionPolicyDetails } from '../components/ExecutionPolicyDetails'
 import { executionTimingLabel } from '../lib/backtest'
 import { lookbackStartDate, taipeiDateInput } from '../lib/backtestPlanning'
 import { backtestSubmissionIntent, startNewBacktestSubmission, submitWithIdentity } from '../lib/backtestSubmission'
+import { withResearchContext } from '../lib/researchNavigation'
 import { Panel } from '../components/Panel'
 import { QueryStatus } from '../components/QueryStatus'
 import { clsx, formatCurrency, formatPercent } from '../lib/format'
@@ -66,11 +67,12 @@ function summarizeTarget(result: BacktestResult) {
 
 export function BacktestsPage() {
   const [search] = useSearchParams()
+  const { resultId } = useParams()
   const batchId = search.get('candidate_batch')
   const code = search.get('candidate_code')
   const source = useQuery({ queryKey: ['candidate-backtest-context', batchId, code],
-    queryFn: () => api.getCandidateBacktestContext(batchId!, code!), enabled: !!batchId && !!code, retry: false })
-  if (batchId !== null) {
+    queryFn: () => api.getCandidateBacktestContext(batchId!, code!), enabled: !!batchId && !!code && !resultId && !search.get('job'), retry: false })
+  if (batchId !== null && !resultId && !search.get('job')) {
     if (!batchId || !code) return <div className="info-card"><p role="alert">候選來源缺少批次或股票代碼。</p><Link to="/signals">返回股票研究</Link></div>
     return <div className="page-grid">
       <QueryStatus query={source} label="候選回測條件" />
@@ -151,7 +153,7 @@ function BacktestWorkspace({ candidateSource, initialCode = '' }: { candidateSou
       setBacktestStrategy(job.request.strategy_name)
       const current = new URLSearchParams(window.location.search)
       if (!candidateSource || (current.get('candidate_batch') === candidateSource.batch_id && current.get('candidate_code') === candidateSource.stock_code)) {
-        navigate(`/backtests?job=${job.id}`)
+        navigate(withResearchContext(`/backtests?job=${job.id}`, current, job.source_candidate))
       }
       await queryClient.invalidateQueries({ queryKey: ['backtest-jobs', activeUserId] })
     },
@@ -160,7 +162,7 @@ function BacktestWorkspace({ candidateSource, initialCode = '' }: { candidateSou
   const retryJobMutation = useMutation({
     mutationFn: (jobId: string) => submitWithIdentity(activeUserId, 'retry:' + jobId, (key) => api.retryBacktestJob(jobId, key)),
     onSuccess: async (job, sourceId) => {
-      if (selectedJobId === sourceId) navigate(`/backtests?job=${job.id}`)
+      if (selectedJobId === sourceId) navigate(withResearchContext(`/backtests?job=${job.id}`, searchParams, job.source_candidate))
       await queryClient.invalidateQueries({ queryKey: ['backtest-jobs', activeUserId] })
     },
   })
@@ -188,7 +190,7 @@ function BacktestWorkspace({ candidateSource, initialCode = '' }: { candidateSou
     onMutate: () => window.location.href,
     onSuccess: async (result, _sourceId, originUrl) => {
       // The URL can change before React commits the newly selected result.
-      if (window.location.href === originUrl) navigate(`/backtests/${result.id}`)
+      if (window.location.href === originUrl) navigate(withResearchContext(`/backtests/${result.id}`, searchParams))
       await queryClient.invalidateQueries({ queryKey: ['backtests', activeUserId] })
     },
   })
@@ -628,7 +630,11 @@ function BacktestWorkspace({ candidateSource, initialCode = '' }: { candidateSou
               className={clsx('signal-item signal-item-button', item.id === highlightedResult?.id && 'signal-item-button--active')}
               key={item.id}
               type="button"
-              onClick={() => navigate(`/backtests/${item.id}${beforeId ? `?before_id=${beforeId}` : ''}`)}
+              onClick={() => {
+                const context = new URLSearchParams()
+                if ((searchParams.has('symbol') || searchParams.has('candidate_code')) && !item.is_portfolio) context.set('symbol', item.stock_code)
+                navigate(withResearchContext(`/backtests/${item.id}${beforeId ? `?before_id=${beforeId}` : ''}`, context, item.experiment?.source_candidate))
+              }}
             >
               <div>
                 <p>回測 #{item.id}</p>

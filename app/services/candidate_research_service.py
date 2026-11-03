@@ -14,7 +14,7 @@ from app.services.backtest_experiment import STOCK_FIELDS, capture_price, conten
 from app.services.candidate_ranking import rank_candidates
 from app.services.daily_data_readiness import DailyDataReadiness
 from app.services.strategy_service import StrategyService, StrategyServiceError
-from app.services.research_qualification import qualification, shortlist
+from app.services.research_qualification import TURNOVER_DAYS, qualification, shortlist
 
 
 class CandidateResearchService:
@@ -70,7 +70,7 @@ class CandidateResearchService:
                 item['reason'] = '此股票不在目前啟用的股票池，未納入評估。'
                 results.append(item)
                 continue
-            readiness = DailyDataReadiness().assess(prices[code], minimum_history=max(20, strategy.minimum_required_history),
+            readiness = DailyDataReadiness().assess(prices[code], minimum_history=max(TURNOVER_DAYS, strategy.minimum_required_history),
                                                    for_execution=True, now=now)
             item['data_readiness'] = readiness.model_dump(mode='json')
             item['qualification'] = qualification(stock, prices[code], readiness)

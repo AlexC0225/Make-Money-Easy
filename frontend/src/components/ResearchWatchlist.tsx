@@ -17,6 +17,7 @@ export function ResearchWatchlist() {
     await cache.invalidateQueries({ queryKey: ['watchlist', user!.id] })
     await cache.invalidateQueries({ queryKey: ['research-exclusions', user!.id] })
     await cache.invalidateQueries({ queryKey: ['sync-targets'] })
+    await cache.invalidateQueries({ queryKey: ['backtest-default-targets'] })
   }
   const add = useMutation({ mutationFn: () => api.addWatchlist(user!.id, code.trim()), onSuccess: async () => { setCode(''); await refresh() } })
   const remove = useMutation({ mutationFn: (symbol: string) => api.removeWatchlist(user!.id, symbol), onSuccess: refresh })

@@ -46,7 +46,7 @@ def test_price_becomes_visibly_stale_even_when_auto_refresh_is_paused(client, br
         raise RuntimeError('provider offline')
     monkeypatch.setattr('app.services.twstock_client.twstock.realtime.get', offline)
     page.get_by_role('link', name='股票研究', exact=True).click()
-    page.goto(f'{url}/research?view=chart&symbol=2330')
+    page.get_by_role('link', name='行情與理由', exact=True).click()
     with page.expect_response(lambda response: '/stocks/2330/quote' in response.url):
         page.get_by_role('button', name='重新整理報價', exact=True).click()
     expect(page.locator('.quote-card .info-card strong')).to_be_visible()

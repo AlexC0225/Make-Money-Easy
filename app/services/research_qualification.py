@@ -12,7 +12,7 @@ MINIMUM_TURNOVER = 100_000_000
 def listed_stock(stock):
     metadata = twstock.codes.get(stock.code)
     return (stock.is_active and stock.market == 'TSEC' and metadata is not None
-            and getattr(metadata, 'type', None) == '股票')
+            and getattr(metadata, 'type', None) == '股票' and getattr(metadata, 'market', None) == '上市')
 
 
 def qualification(stock, prices, readiness):
