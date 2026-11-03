@@ -2,6 +2,7 @@
 from math import isfinite
 
 import twstock
+from app.services.trading_calendar_service import TradingCalendarService, TradingCalendarServiceError
 
 
 SHORTLIST_LIMIT = 20
@@ -15,7 +16,7 @@ def listed_stock(stock):
             and getattr(metadata, 'type', None) == '股票' and getattr(metadata, 'market', None) == '上市')
 
 
-def qualification(stock, prices, readiness):
+def qualification(stock, prices, readiness, minimum_history=TURNOVER_DAYS):
     metadata = twstock.codes.get(stock.code)
     result = {'eligible': False, 'reason': None, 'instrument_type': getattr(metadata, 'type', 'unknown'),
               'classification_source': 'twstock.codes', 'turnover_days': TURNOVER_DAYS,
@@ -25,9 +26,17 @@ def qualification(stock, prices, readiness):
     elif not readiness.ready:
         result['reason'] = readiness.reason
     else:
-        recent = [bar for bar in prices if bar.trade_date <= readiness.expected_data_date][-TURNOVER_DAYS:]
+        window = [bar for bar in prices if bar.trade_date <= readiness.expected_data_date][-max(TURNOVER_DAYS, minimum_history):]
+        recent = window[-TURNOVER_DAYS:]
+        try:
+            calendar = TradingCalendarService()
+            trading_days_only = all(calendar.is_trading_day(bar.trade_date) for bar in window)
+        except TradingCalendarServiceError:
+            trading_days_only = False
         if len(recent) < TURNOVER_DAYS:
             result['reason'] = '精選需要至少 20 個交易日的完整日線。'
+        elif not trading_days_only:
+            result['reason'] = '無法確認日線均為有效交易日；請檢查交易日曆及行情資料。'
         elif any(bar.turnover is None or not isfinite(bar.turnover) or bar.turnover < MINIMUM_TURNOVER
                  or bar.volume is None or bar.volume <= 0 or bar.trading_status not in (None, 'tradable')
                  for bar in recent):

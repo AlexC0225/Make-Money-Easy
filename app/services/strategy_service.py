@@ -211,7 +211,7 @@ class StrategyService:
                 from app.services.market_data_service import MarketDataService
                 from app.services.research_qualification import SHORTLIST_LIMIT, qualification
                 from app.services.watchlist_service import WatchlistService
-                eligible = qualification(stock, prices, readiness)['eligible']
+                eligible = qualification(stock, prices, readiness, strategy.minimum_required_history)['eligible']
                 excluded = code in WatchlistService(self.session, twstock_client).exclusions(user_id)
                 if entry_allocation is None:
                     selected = MarketDataService(self.session, twstock_client).resolve_trading_target_codes(user_id, strategy_name)

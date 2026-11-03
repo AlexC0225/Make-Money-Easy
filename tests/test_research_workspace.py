@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 import pytest
 
@@ -66,7 +66,7 @@ def test_exclusion_is_private_and_does_not_remove_watchlist_or_shared_research(c
 
 
 def test_screening_excludes_etf_otc_unknown_and_incomplete_history(client, market_clock):
-    _, end = seed_rsi_entry_history(('2330', '0050', '6488', '999999'))
+    _, end = seed_rsi_entry_history(('2330', '2317', '0050', '6488', '999999'))
     market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
     with get_session_factory()() as db:
         db.query(DailyPrice).update({'turnover': 200_000_000})
@@ -74,6 +74,10 @@ def test_screening_excludes_etf_otc_unknown_and_incomplete_history(client, marke
         stock = db.scalar(select(Stock).where(Stock.code == '2330'))
         bars = list(db.scalars(select(DailyPrice).where(DailyPrice.stock_id == stock.id).order_by(DailyPrice.trade_date)))
         db.delete(bars[-3])
+        other_id = db.scalar(select(Stock.id).where(Stock.code == '2317'))
+        db.add(DailyPrice(stock_id=other_id, trade_date=end - timedelta(days=4),
+                          open_price=100, high_price=101, low_price=99, close_price=100,
+                          volume=2_000_000, turnover=200_000_000, source_fetched_at=market_clock['now']))
         db.commit()
     batch = client.post('/api/v1/strategies/candidate-batches', json={'strategy_name': 'connors_rsi2_long'}).json()
     assert batch['shortlist']['codes'] == []

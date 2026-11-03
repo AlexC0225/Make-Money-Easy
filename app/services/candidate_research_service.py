@@ -73,7 +73,7 @@ class CandidateResearchService:
             readiness = DailyDataReadiness().assess(prices[code], minimum_history=max(TURNOVER_DAYS, strategy.minimum_required_history),
                                                    for_execution=True, now=now)
             item['data_readiness'] = readiness.model_dump(mode='json')
-            item['qualification'] = qualification(stock, prices[code], readiness)
+            item['qualification'] = qualification(stock, prices[code], readiness, strategy.minimum_required_history)
             snapshot = {'data_readiness': item['data_readiness'], 'signal_time_storage': 'utc_v1',
                         'trade_frequency': strategy.trade_frequency, 'execution_timing': strategy.execution_timing}
             signal_time = now.astimezone(timezone.utc)

@@ -44,7 +44,7 @@ def rank_paper_entries(session, strategy_name: str, codes: list[str]) -> tuple[d
             prices = prices_by_stock[stock.id]
             readiness = DailyDataReadiness().assess(prices, minimum_history=max(TURNOVER_DAYS, strategy.minimum_required_history),
                                                    for_execution=True, now=now)
-            item['qualification'] = qualification(stock, prices, readiness)
+            item['qualification'] = qualification(stock, prices, readiness, strategy.minimum_required_history)
             item['signal_data_date'] = readiness.expected_data_date.isoformat() if readiness.expected_data_date else None
             if readiness.ready:
                 try:
