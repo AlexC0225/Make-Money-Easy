@@ -13,7 +13,7 @@ def test_member_sees_persistent_unevaluated_holding_and_latest_attempt(client, b
     prepare_holdings(client, market_clock, quote_source, entry_candidate=False)
     with get_engine().begin() as connection:
         connection.exec_driver_sql('DELETE FROM daily_prices')
-    page.goto(url)
+    page.goto(f'{url}/investments')
     expect(page.get_by_text('尚未執行持倉評估', exact=True)).to_be_visible()
     page.get_by_role('button', name='手動執行計畫', exact=True).click()
     expect(page.get_by_role('region', name='策略任務詳情', exact=True)).to_be_visible()

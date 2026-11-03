@@ -14,13 +14,14 @@ def test_member_sees_replayed_execution_and_original_after_reloading(client, bro
         assert client.delete(f'/api/v1/watchlist/{code}').status_code == 204
     page, url = browser_page
     enter_workspace(client, page, url)
-    page.goto(f'{url}/dashboard')
+    page.goto(f'{url}/investments')
     page.get_by_role('button', name='手動執行計畫', exact=True).click()
     detail = page.get_by_role('region', name='策略任務詳情', exact=True)
     expect(detail.get_by_text(f'讀取原執行 #{original}（本次未新增成交）', exact=True)).to_be_visible()
-    expect(detail.get_by_text('評估 0 · 符合條件 0 · 成交 0 · 跳過 1 · 失敗 0', exact=True)).to_be_visible()
+    expect(detail.get_by_text('評估 2 · 符合條件 2 · 成交 0 · 跳過 2 · 失敗 3', exact=True)).to_be_visible()
     page.reload()
     expect(detail.get_by_text(f'讀取原執行 #{original}（本次未新增成交）', exact=True)).to_be_visible()
-    page.goto(f'{url}/signals')
-    expect(page.get_by_text('已處理重送：1 次', exact=True)).to_be_visible()
+    expect(detail.get_by_role('row').filter(has_text='2317').get_by_text('已處理重送：1 次', exact=True)).to_be_visible()
+    history = client.get('/api/v1/strategies/signals?scope=personal&latest_only=false').json()
+    assert next(row for row in history if row['id'] == original)['execution_identity']['replay_count'] == 1
     assert len(client.get('/api/v1/portfolio/trades').json()) == 1

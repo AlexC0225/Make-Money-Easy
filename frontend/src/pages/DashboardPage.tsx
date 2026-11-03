@@ -251,6 +251,11 @@ export function DashboardPage({ section = 'all', onSymbolSelected }: {
           : `你的策略計畫已檢查完成，共 ${runAutomationNowMutation.data.execution_details.length} 筆執行明細。`
     : null
 
+  const positionsPanel = <Panel title="目前持倉" subtitle="Portfolio">
+    <QueryStatus query={positionsQuery} label="持倉" />
+    {positionsQuery.data !== undefined ? <PositionTable positions={positionsQuery.data} /> : null}
+  </Panel>
+
   return (
     <div className="page-grid">
       {section === 'all' ? <section className="hero-strip">
@@ -274,6 +279,7 @@ export function DashboardPage({ section = 'all', onSymbolSelected }: {
         />
       </div>
       </> : null}
+      {section === 'portfolio' ? positionsPanel : null}
 
       <div className="dashboard-focus-grid">
         {section !== 'portfolio' ?
@@ -355,13 +361,19 @@ export function DashboardPage({ section = 'all', onSymbolSelected }: {
         </Panel> : null}
 
         {section !== 'market' ?
-        <Panel title="工作臺執行策略" subtitle="Auto Execution">
+        <Panel title={section === 'portfolio' ? '模擬策略計畫' : '工作臺執行策略'} subtitle="Auto Execution">
+          {section === 'portfolio' && automationConfigQuery.data ? <>
+            <p>{strategyCatalogQuery.data?.find((strategy) => strategy.name === automationConfigQuery.data.strategy_name)?.title ?? automationConfigQuery.data.strategy_name} · {automationConfigQuery.data.enabled ? '已啟用' : '已暫停'} · 最多持有 {automationConfigQuery.data.max_open_positions} 檔</p>
+            {!automationConfigQuery.data.policy_compatible ? <p role="alert">計畫政策已更新，請展開設定檢視並重新儲存後執行。</p> : null}
+          </> : null}
+          <details open={section === 'all'}><summary>策略與執行設定</summary>
           {automationConfigQuery.data ? <AutomationConfigEditor
             key={activeUserId}
             config={automationConfigQuery.data}
             strategies={strategyCatalogQuery.data ?? []}
             onSaved={(updated) => queryClient.setQueryData(['automation-config', activeUserId], updated)}
           /> : null}
+          </details>
           <div className="strategy-focus-card">
             <div className="inline-actions">
               <button
@@ -372,7 +384,7 @@ export function DashboardPage({ section = 'all', onSymbolSelected }: {
               >
                 {runAutomationNowMutation.isPending ? '手動執行中...' : '手動執行計畫'}
               </button>
-              <Link to="/backtests" className="ghost-button">
+              <Link to="/research?view=backtest" className="ghost-button">
                 驗證策略回測
               </Link>
             </div>
@@ -387,10 +399,7 @@ export function DashboardPage({ section = 'all', onSymbolSelected }: {
       {section !== 'market' ? <>
       <AutomationJobHistory ownerId={activeUserId} />
 
-      <Panel title="目前持倉" subtitle="Portfolio">
-        <QueryStatus query={positionsQuery} label="持倉" />
-        {positionsQuery.data !== undefined ? <PositionTable positions={positionsQuery.data} /> : null}
-      </Panel>
+      {section === 'all' ? positionsPanel : null}
       </> : null}
     </div>
   )

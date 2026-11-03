@@ -166,10 +166,13 @@ export function CandidateResearch({ integrated = false, focusedCode }: { integra
       {rows.length === 0 ? <p>此批次沒有符合產業篩選的股票。</p> : null}
       {integrated && rows.length === 0 && exclusions.isSuccess ? <p>目前沒有候選；可能未符合資格、資料尚未就緒，或已被你排除。可檢視未入選原因或到設定補齊資料。</p> : null}
       {rows.map((row) => <article key={row.stock_code} aria-label={`股票 ${row.stock_code} 研究詳情`} className="signal-item signal-item--stacked">
-        <h3>{row.stock_code} {row.stock_name ?? '未同步股票'} · {knownSignal(row.signal) ? resultLabels[row.status] ?? '未知結果' : '未知結果'}</h3>
+        <h3>{row.stock_code} {row.stock_name ?? '未同步股票'} · {integrated && row.qualification?.eligible === false ? '未通過精選資格' : knownSignal(row.signal) ? resultLabels[row.status] ?? '未知結果' : '未知結果'}</h3>
         {!knownSignal(row.signal) ? <p role="alert">未知訊號（{row.signal}），不可作為交易建議。</p> : null}
         <p>{row.industry || '未分類'}</p>
         <p>策略理由：{strategyReason(row.reason)}</p>
+        {integrated ? <p>條件符合分數：{row.ranking?.score ?? '未評分'} · 資料截至 {row.data_readiness?.latest_data_date ?? '未知'}</p> : null}
+        <p>{batch.current_validity?.[row.stock_code]?.reason ?? '尚未確認此批次目前是否適用。'}</p>
+        <details open={!integrated || focusedCode === row.stock_code}><summary>查看完整研究證據</summary>
         {integrated && row.qualification ? <p>精選資格：{row.qualification.reason}</p> : null}
         <ResearchDataTiming timing={batch.data_timing?.[row.stock_code]} />
         <Ranking result={row} policy={batch.ranking_policy} />
@@ -177,7 +180,6 @@ export function CandidateResearch({ integrated = false, focusedCode }: { integra
           <p>資料日期：{row.data_readiness.latest_data_date ?? '未記錄'}</p>
           <DailyDataStatus state={row.data_readiness} />
         </> : null}
-        <p>{batch.current_validity?.[row.stock_code]?.reason ?? '尚未確認此批次目前是否適用。'}</p>
         {row.evidence ? <details><summary>檢視條件與風險</summary>
           <p>顯示值經四捨五入，條件判斷使用保存的原始精度。</p>
           <Conditions rows={row.evidence.conditions} />
@@ -186,6 +188,7 @@ export function CandidateResearch({ integrated = false, focusedCode }: { integra
           <ul>{row.evidence.risks.map((risk) => <li key={risk}>{risk}</li>)}</ul>
           <ul>{row.evidence.limitations.map((limit) => <li key={limit}>{limit}</li>)}</ul>
         </details> : <p>本次未完成指標評估，不提供推估數值。</p>}
+        </details>
         {row.stock_name ? <div className="inline-actions">
           <button type="button" disabled={!user || add.isPending || watchlist.data?.some((item) => item.code === row.stock_code)} onClick={() => add.mutate(row.stock_code)}>
             {watchlist.data?.some((item) => item.code === row.stock_code) ? '已在我的自選股' : '加入我的自選股'}
