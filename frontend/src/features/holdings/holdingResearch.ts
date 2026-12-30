@@ -6,7 +6,7 @@ import { useSession } from '../../shared/session/session'
 
 export type ResearchDocument = {
   id: string
-  kind: 'revenue' | 'income' | 'disclosure' | 'filing'
+  kind: 'revenue' | 'income' | 'disclosure' | 'filing' | 'quarterly' | 'etf' | 'market'
   source: string
   announced_at?: string | null
   published: string

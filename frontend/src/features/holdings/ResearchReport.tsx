@@ -13,19 +13,28 @@ type Props = {
   onEdit?: () => void
 }
 type Research = ReturnType<typeof usePublicResearch>
-const sources = { revenue: '月營收', income: '一般業損益表', disclosure: '重大訊息', filing: 'SEC 申報' }
+const sources = {
+  revenue: { label: '月營收', date: '出表', heading: '報表摘錄', link: '證交所資料' },
+  income: { label: '一般業損益表', date: '出表', heading: '報表摘錄', link: '證交所資料' },
+  disclosure: { label: '重大訊息', date: '出表', heading: '公告內容', link: '證交所資料' },
+  filing: { label: 'SEC 申報', date: '申報', heading: '報表摘錄', link: 'SEC 申報文件' },
+  quarterly: { label: '季度財務', date: '財季', heading: '財務摘要', link: 'Yahoo Finance' },
+  etf: { label: 'ETF 行情', date: '收盤', heading: '行情摘要', link: 'Yahoo Finance' },
+  market: { label: '美股行情', date: '收盤', heading: '行情摘要', link: 'Yahoo Finance' },
+}
 const responses = { trim: '部分減碼，保留核心部位', hold: '繼續持有', exit: '全數退出' }
 const price = new Intl.NumberFormat('zh-TW', { minimumFractionDigits: 2, maximumFractionDigits: 8 })
 
 function Source({ doc, expanded, findings }: { doc: ResearchDocument; expanded: boolean; findings: Finding[] }) {
-  const date = doc.announced_at ? doc.announced_at.slice(0, 10) + ' 發言' : doc.published + (doc.kind === 'filing' ? ' 申報' : ' 出表')
+  const source = sources[doc.kind]
+  const date = doc.announced_at ? doc.announced_at.slice(0, 10) + ' 發言' : doc.published + ' ' + source.date
   const firstLine = doc.text.split('\n')[0]
-  const short = doc.kind === 'revenue' ? firstLine.split('。')[0] + '。' :
-    doc.kind === 'income' ? firstLine.split('此報表比率為').at(-1)?.split('，')[0] || firstLine :
-    firstLine.split('。').slice(0, 2).join('。')
+  const short = doc.kind === 'income' ? firstLine.split('此報表比率為').at(-1)?.split('，')[0] || firstLine :
+    doc.kind === 'filing' || doc.kind === 'disclosure' ? firstLine.split('。').slice(0, 2).join('。') :
+    firstLine.split('。')[0] + '。'
   return <details className="rr-doc" open={expanded}>
     <summary>
-      <span className="rr-meta"><b>{doc.id}</b>{sources[doc.kind]}&ensp;{date}</span>
+      <span className="rr-meta"><b>{doc.id}</b>{source.label}&ensp;{date}</span>
       <span className="rr-summary">
         {short.length > 100 ? short.slice(0, 100).replace(/[\d.,]+$/, '') + '…' : short}
         <Plus className="rr-plus" size={15} /><Minus className="rr-minus" size={15} />
@@ -33,8 +42,8 @@ function Source({ doc, expanded, findings }: { doc: ResearchDocument; expanded: 
     </summary>
     <div className="rr-source">
       <div className="rr-between">
-        <strong>{doc.kind === 'disclosure' ? '公告內容' : '報表摘錄'}</strong>
-        <a href={doc.source} target="_blank" rel="noreferrer">{doc.kind === 'filing' ? 'SEC 申報文件' : '證交所資料'} <ArrowUpRight size={13} /></a>
+        <strong>{source.heading}</strong>
+        <a href={doc.source} target="_blank" rel="noreferrer">{source.link} <ArrowUpRight size={13} /></a>
       </div>
       <blockquote>{doc.text}{doc.truncated ? '…（節錄）' : ''}</blockquote>
       {findings.map((item, idx) => <p key={idx}>已核對引文&ensp;「{item.quote}」</p>)}
@@ -56,11 +65,11 @@ export function PublicResearch({ research, wide, us }: { research: Research; wid
       {data && <small>{ready ? '已核對 ' + findings.length + ' 則引文' : docs.length + ' 份資料'}</small>}
     </div>
     {!data && !loading && !error && us && <>
-      <h2>美股公司申報</h2>
-      <p>主動查詢時才會向 SEC 取得公司資料。此步驟不呼叫模型。</p>
-      <button className="rr-button" onClick={refresh}>查詢 SEC 申報</button>
+      <h2>美股公開資料</h2>
+      <p>查詢這檔標的的財務或行情資料。只傳送代碼，不會呼叫模型。</p>
+      <button type="button" className="rr-button" onClick={refresh}>查詢公開資料</button>
     </>}
-    {loading && !data && <p aria-live="polite">正在核對{us ? ' SEC 申報' : '營收、損益表與公告'}…</p>}
+    {loading && !data && <p aria-live="polite">正在核對{us ? '美股公開資料' : '營收、損益表與公告'}…</p>}
     {error && <p role="alert">{error.message} 請重新讀取資料。</p>}
     {data && <>
       {ready ? <>
@@ -75,10 +84,10 @@ export function PublicResearch({ research, wide, us }: { research: Research; wid
           {analysis?.generated_at && ' · ' + new Date(analysis.generated_at).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false })}</small>
         <h3>查看依據</h3>
       </> : docs.length ? <>
-        {wide && <h2>查核公司資料</h2>}
+        {wide && !us && <h2>查核公司資料</h2>}
         <p className="rr-lead">可直接查看資料，或請 ChatGPT 整理變化與待查事項。</p>
-      </> : <h2>尚無可供整理的資料</h2>}
-      {docs.map((doc, i) => <Source key={data.revision + doc.id} doc={doc} expanded={wide && i === 0}
+      </> : <h2>{us ? '暫時無法取得公開資料' : '尚無可供整理的資料'}</h2>}
+      {docs.map((doc, i) => <Source key={data.revision + doc.id} doc={doc} expanded={(wide || us) && i === 0}
         findings={findings.filter(item => item.ref === doc.id)} />)}
       {data.limitations.length > 0 && <div className="rr-limits">
         {data.limitations.map(line => <small key={line}>{line}</small>)}
@@ -86,7 +95,7 @@ export function PublicResearch({ research, wide, us }: { research: Research; wid
       {analysis?.message && analysis.status !== 'no_evidence' && <p className="rr-warning">{analysis.message}</p>}
       {(submit || ready) && <div className="rr-privacy">
         <LockKeyhole size={13} /><small>{ready ? '引文已比對，模型解讀仍需自行核對。' :
-          '手動整理會使用方案額度，只傳送公司代碼及公開資料。'}帳戶、股數與計畫留在本機。</small>
+          `手動整理會使用方案額度，只傳送${us ? '標的' : '公司'}代碼及公開資料。`}帳戶、股數與計畫留在本機。</small>
       </div>}
       {submit && !checking && !connected && <p>尚未連上 ChatGPT。請在本機完成授權後重新讀取。</p>}
     </>}

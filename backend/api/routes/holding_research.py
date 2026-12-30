@@ -45,7 +45,8 @@ def _review(plan, documents, technical):
         text = ' '.join(plan[k] for k in ('review', 'thesis', 'invalidation'))
         for term in terms:
             if term in text and not (term == '毛利' and '毛利率' in text):
-                refs = [doc['id'] for doc in documents if term in doc['text']]
+                refs = [doc['id'] for doc in documents if term in doc['text'] or (
+                    term == '營收' and doc['kind'] == 'quarterly' and '營業收入' in doc['text'])]
                 checks.append(dict(term=term, references=refs,
                                    status='有相關原文，待核對' if refs else '資料不足'))
     return dict(plan=plan, checks=checks, technical=technical,

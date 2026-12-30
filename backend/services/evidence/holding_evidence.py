@@ -80,15 +80,9 @@ def public_material(currency, symbol):
     if currency == 'TWD':
         documents = _taiwan(symbol, issues)
     elif currency == 'USD':
-        from backend.services.evidence.sec_evidence import SECUnavailable, sec_evidence
+        from backend.services.evidence.us_evidence import us_documents
 
-        try:
-            documents = sec_evidence(symbol)
-            if not documents:
-                issues.append('SEC 資料中沒有可核對的公司營收申報，ETF 等標的可能不適用。')
-        except SECUnavailable:
-            documents = []
-            issues.append('無法取得 SEC 公司申報，請確認已設定 MME_SEC_USER_AGENT 聯絡資訊及來源可用。')
+        documents = us_documents(symbol, issues)
     else:
         raise ValueError('Unsupported market')
 

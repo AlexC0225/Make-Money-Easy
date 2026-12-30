@@ -34,7 +34,8 @@ python -m scripts.research_holding YA AAPL --currency USD
 
 - 第一行查公開依據和本機檢查結果，已有同版研究時也會顯示。
 - 第二行在需要時送出一次 ChatGPT 請求。不自動重試，引用不符、沒有完整結束事件、資料不足時都不保存新的模型解讀。
-- 第三行會主動查詢 SEC。先依 [SEC 存取規範](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data) 在本機 `.env` 設定 `MME_SEC_USER_AGENT`，內容為英文應用程式名稱、空格及有效聯絡信箱。未設定時停用這項查詢。該聯絡資訊只用於 SEC 請求，不放入模型輸入。
+- 第三行查詢美股公開資料，預設使用 Yahoo Finance。查看資料不需要登入 ChatGPT、申請 API Key 或填寫聯絡信箱。美股公司可查看季度財務，ETF 可查看收盤與可核對的配息。
+- 只有希望優先查詢 SEC 原始申報時，才需要依 [SEC 存取規範](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data) 在本機 `.env` 設定 `MME_SEC_USER_AGENT`，內容為英文應用程式名稱、空格及有效聯絡信箱。聯絡資訊只用於 SEC 請求。無法核對申報時會自動查詢 Yahoo Finance。
 - 如需固定模型可在 `.env` 設 `MME_CHATGPT_MODEL` 為帳戶可見的模型代號。留白時依當次帳戶目錄選第一個可用模型。已保存的解讀會保留實際生成模型。修改環境設定後應依 [agent.md](../../agent.md) 重啟服務。
 
 ## 管理連線

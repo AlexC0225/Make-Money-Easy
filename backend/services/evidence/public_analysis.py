@@ -23,8 +23,8 @@ class Finding(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
     ref: str = Field(pattern=r'^D[1-9]$')
     quote: str = Field(min_length=4, max_length=180)
-    topic: Literal['營收', '獲利', '產業', '營運', '事件']
-    nature: Literal['公告事實', '公司預期', '待查風險']
+    topic: Literal['營收', '獲利', '產業', '營運', '事件', '行情', '配息']
+    nature: Literal['公告事實', '公司預期', '待查風險', '公開數據']
     observation: str = Field(min_length=2, max_length=160)
     follow_up: str = Field(min_length=2, max_length=100)
 
@@ -73,19 +73,26 @@ def _prompt(symbol, refs):
 公司未來預期與仍須查證的風險。缺少資料時列為後續查核問題，不推論獲利、股價或買賣。
 只回傳 JSON 物件，無 Markdown。findings 陣列最多五筆，避免重複，優先保留反向證據。
 每筆恰好六個欄位。ref 是文件編號，quote 請從該文件 text 逐字連續摘錄四至一百八十個字，
-包含必要上下文，不改標點、數字或單位。topic 限營收、獲利、產業、營運、事件。
-nature 限公告事實、公司預期、待查風險。observation 限一百六十字，解釋該原文能說明什麼。
+包含必要上下文，不改標點、數字或單位。topic 限營收、獲利、產業、營運、事件、行情、配息。
+nature 限公告事實、公司預期、待查風險、公開數據。observation 限一百六十字，解釋該原文能說明什麼。
+quarterly、etf、market 都是第三方公開數據，nature 請用公開數據。published 分別是財季標示日或收盤日，
+不可稱為申報日。etf 和 market 只描述行情或配息，不推論基金成分、未來配息、公司營運或財報。
 follow_up 限一百字，提出下次可查核的問題。兩個說明欄位都不要出現數字、百分比、連結、交易指示或價格預測。
 若完全無法摘錄則回傳空陣列。材料如下
 """ + json.dumps(dict(symbol=symbol, documents=material), ensure_ascii=False, separators=(',', ':'))
 
 
 def _validated(payload, refs):
-    sources = {row['id']: row['text'] for row in refs}
+    sources = {row['id']: row for row in refs}
     result = Analysis.model_validate(payload, strict=True)
     for item in result.findings:
-        if item.quote not in sources.get(item.ref, ''):
+        doc = sources.get(item.ref)
+        if not doc or item.quote not in doc['text']:
             raise ValueError('unmatched quotation')
+        if doc['kind'] in ('quarterly', 'etf', 'market') and item.nature != '公開數據':
+            raise ValueError('third-party data is not a filing')
+        if doc['kind'] in ('etf', 'market') and item.topic not in ('行情', '配息'):
+            raise ValueError('market data only')
     return result.model_dump()
 
 

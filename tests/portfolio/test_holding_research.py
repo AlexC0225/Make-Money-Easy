@@ -6,7 +6,7 @@ import pytest
 
 from backend.services.evidence import holding_evidence as sources, public_analysis as ai
 from backend.services.portfolio import personal_assets as assets
-from backend.services.evidence import research_archive, sec_evidence
+from backend.services.evidence import research_archive, sec_evidence, us_evidence
 from backend.services.evidence.listed_revenue import RevenueUnavailable
 from backend.services.evidence.listed_disclosures import DisclosureUnavailable
 from tests.accounts.test_local_mode import workspace, connect
@@ -37,6 +37,8 @@ def fake_sources(tmp_path, monkeypatch):
     monkeypatch.delenv('MME_CHATGPT_MODEL', raising=False)
     monkeypatch.setattr(ai, '_ask', lambda *a: pytest.fail('unexpected model request'))
     monkeypatch.delenv('MME_SEC_USER_AGENT', raising=False)
+    monkeypatch.setattr(us_evidence, '_cache', {})
+    monkeypatch.setattr(us_evidence, '_get', lambda *a: pytest.fail('unexpected public lookup'))
 
 
 def configured(monkeypatch):
@@ -90,10 +92,50 @@ def test_local_preview_cited_report_and_private_boundary(workspace, monkeypatch)
         assert assets.SNAPSHOT_PATH.read_bytes() == before
 
 
+def test_us_preview_works_without_configuration_then_generates_only_on_request(workspace, monkeypatch):
+    assets.import_google(example())
+    doc = dict(kind='etf', published='2026-05-05', source='https://finance.yahoo.com/quote/QQQ/history/',
+               text='QQQ 收盤 31.25 USD。Yahoo Finance 美東 2026-05-05 日線。')
+    monkeypatch.setattr(us_evidence, '_yahoo', lambda symbol, now: doc)
+    monkeypatch.setattr(sec_evidence, 'sec_evidence', lambda *_: pytest.fail('unexpected SEC request'))
+    sent = []
+    with connect() as c:
+        report = c.post(URL, json=US).json()
+        assert report['analysis']['status'] == 'preview' and report['documents'][0]['kind'] == 'etf'
+        assert 'MME_SEC_USER_AGENT' not in str(report)
+        configured(monkeypatch)
+        monkeypatch.setattr(ai, '_ask', lambda prompt, model: sent.append(prompt) or response(
+            topic='行情', nature='公開數據', quote='收盤 31.25 USD', observation='此處是單日收盤。',
+            follow_up='下一個收盤日有何變化？'))
+        payload = dict(**US, generate=True, expected_revision=report['revision'])
+        assert c.post(URL, json=payload).json()['analysis']['status'] == 'generated'
+        assert c.post(URL, json=payload).json()['analysis']['status'] == 'cached'
+        assert len(sent) == 1 and 'QQQ' in sent[0] and 'CCC' not in sent[0] and 'shares' not in sent[0]
+
+
+def test_quarterly_operating_revenue_is_relevant_to_revenue_review(workspace, monkeypatch):
+    snap = assets.import_google(example())['snapshot']
+    data = dict(kind='quarterly', published='2026-09-30', source='https://example.org/financials/',
+                text='TEST 單季營業收入 100 USD。同期毛利 10 USD。')
+    monkeypatch.setattr(us_evidence, '_yahoo', lambda symbol, now: data)
+    with connect() as c:
+        save_plan(c, **US, stamp=snap['imported_at'])
+        checks = c.post(URL, json=US).json()['review']['checks']
+        assert {row['term']: row['references'] for row in checks} == {'營收': ['D1'], '毛利率': []}
+
+
+@pytest.mark.parametrize('topic,nature', [('營收', '公開數據'), ('行情', '公告事實')])
+def test_market_evidence_cannot_become_a_filing_or_revenue_claim(topic, nature):
+    doc = dict(id='D1', kind='market', text='TEST 收盤 10 USD。')
+    with pytest.raises(ValueError):
+        ai._validated(json.loads(response(topic=topic, nature=nature, quote='收盤 10 USD')[0]), [doc])
+
+
 def test_two_accounts_share_only_company_evidence(workspace, monkeypatch):
     snap = assets.import_google(example())['snapshot']
     configured(monkeypatch)
     docs = [dict(kind='filing', published='2026-12-02', source='https://example.org/a', text='本季合約收入增加。')]
+    monkeypatch.setenv('MME_SEC_USER_AGENT', 'UnitTest team@example.org')
     monkeypatch.setattr(sec_evidence, 'sec_evidence', lambda symbol: docs)
     sent = []
     monkeypatch.setattr(ai, '_ask', lambda text, model: sent.append(text) or response(quote='合約收入增加'))
@@ -141,6 +183,7 @@ def test_no_evidence_no_request_and_no_invented_news(workspace, monkeypatch):
 
     monkeypatch.setattr(sources, 'listed_revenues', no_revenue)
     monkeypatch.setattr(sources, 'listed_disclosures', no_news)
+    monkeypatch.setattr(us_evidence, '_get', lambda *a: None)
     with connect() as c:
         for data in (TICKER, US):
             report = c.post(URL, json=dict(**data, generate=True)).json()

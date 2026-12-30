@@ -14,9 +14,17 @@ SOURCE_TEXT = '測試公司月營收 1,200 千元，去年同期 1,000 千元。
 
 
 @pytest.fixture
-def research(local_workspace, browser_page):
+def us_material():
+    return dict(documents=[], limitations=[])
+
+
+@pytest.fixture
+def research(local_workspace, browser_page, us_material):
     page, url = browser_page
-    stamp = assets.import_google(example())['snapshot']['imported_at']
+    snapshot = example()
+    sheet = next(sheet for sheet in snapshot['valueRanges'] if sheet['range'].startswith("'YA 證券'!"))
+    sheet['values'].insert(2, ['甲', 'USD', 'DEMO', 1, 1, 1])
+    stamp = assets.import_google(snapshot)['snapshot']['imported_at']
     requests = []
     completed = set()
 
@@ -25,8 +33,12 @@ def research(local_workspace, browser_page):
         requests.append(body)
         symbol, currency = body['symbol'], body['currency']
         company = (currency, symbol)
-        us = currency == 'USD'
-        analysis = dict(status='preview')
+        material = us_material if currency == 'USD' else dict(
+            documents=[dict(id='D1', kind='revenue', published='2026-12-17', announced_at=None,
+                            truncated=False, source='https://example.org/report', text=SOURCE_TEXT)],
+            limitations=[],
+        )
+        analysis = dict(status='preview' if material['documents'] else 'no_evidence')
         if body.get('generate') or company in completed:
             analysis = dict(
                 status='cached' if company in completed else 'generated',
@@ -37,10 +49,7 @@ def research(local_workspace, browser_page):
             completed.add(company)
         route.fulfill(json=dict(
             owner=body['owner'], currency=currency, symbol=symbol, imported_at=stamp,
-            revision=REVISION, limitations=[], analysis=analysis,
-            documents=[dict(id='D1', kind='filing' if us else 'revenue', published='2026-12-17',
-                            announced_at=None, truncated=False, source='https://example.org/report',
-                            text='測試公司單季營收 1,200 USD。' if us else SOURCE_TEXT)],
+            revision=REVISION, analysis=analysis, **material,
             review=dict(plan=None, checks=[], planned_response=None, thesis_status='尚未記錄持有理由',
                         technical=dict(level='unknown', status='資料待確認', explanation='缺少日線。')),
         ))
@@ -94,21 +103,69 @@ def test_drawer_to_company_page_generates_once_on_explicit_click(research):
         assert set(body) <= {*target, 'generate', 'expected_revision'}
 
 
-def test_us_holding_does_not_request_filings_before_user_action(research):
+@pytest.mark.parametrize('symbol,kind,label,heading,summary,detail', [
+    ('QQQ', 'etf', 'ETF 行情 2026-09-30 收盤', '行情摘要',
+     'QQQ 收盤 102.50 USD。', '最近一次可核對的除息日為 2026-09-23，每股配息 0.32 USD。'),
+    ('DEMO', 'quarterly', '季度財務 2026-09-30 財季', '財務摘要',
+     'DEMO 單季營收 12,500,000 USD。', '同期營業利益 1,750,000 USD。'),
+    ('DEMO', 'filing', 'SEC 申報 2026-09-30 申報', '報表摘錄',
+     '10-Q 於 2026-09-30 申報。單季營收 1,200 USD', '。同期間營業利益 300 USD。'),
+], ids=['etf', 'quarterly', 'filing'])
+def test_us_holding_opens_source_only_on_explicit_click(
+        research, us_material, symbol, kind, label, heading, summary, detail):
     from playwright.sync_api import expect
 
     page, requests = research
+    source = 'https://example.org/' + kind
+    us_material['documents'].append(dict(id='D1', kind=kind, published='2026-09-30', source=source,
+                                         announced_at=None, truncated=False, text=summary + detail))
+    if kind == 'etf':
+        us_material['limitations'].append('ETF 顯示行情與可核對的配息紀錄。')
     page.set_viewport_size({'width': 390, 'height': 844})
-    page.get_by_role('table', name='持股明細').get_by_role('button', name='QQQ 持股明細').click()
+    page.get_by_role('table', name='持股明細').get_by_role('button', name=f'{symbol} 持股明細').click()
     drawer = page.get_by_role('dialog')
-    sec = drawer.get_by_role('button', name='查詢 SEC 申報')
-    expect(sec).to_be_enabled()
+    read = drawer.get_by_role('button', name='查詢公開資料')
+    expect(read).to_be_enabled()
+    expect(drawer.get_by_text('只傳送代碼，不會呼叫模型。')).to_be_visible()
     assert not requests
-    sec.click()
+    read.click()
+    doc = drawer.locator('details.rr-doc')
+    expect(doc.locator('.rr-meta')).to_contain_text(label)
+    expect(doc.locator('.rr-summary')).to_have_text(summary)
+    expect(doc.get_by_text(heading, exact=True)).to_be_visible()
+    expect(doc.locator('blockquote')).to_have_text(summary + detail)
+    provider = 'SEC 申報文件' if kind == 'filing' else 'Yahoo Finance'
+    link = doc.get_by_role('link', name=provider)
+    expect(link).to_be_visible()
+    expect(link).to_have_attribute('href', source)
+    if kind == 'etf':
+        expect(drawer.get_by_text('ETF 顯示行情與可核對的配息紀錄。')).to_be_visible()
     expect(drawer.get_by_role('button', name='用 ChatGPT 整理')).to_be_enabled()
     assert drawer.evaluate('dialog => dialog.scrollWidth <= dialog.clientWidth + 1')
-    assert requests and all(body['owner'] == 'YA' and body['symbol'] == 'QQQ' and body['currency'] == 'USD'
-                            and not body.get('generate') for body in requests)
+    assert requests == [dict(owner='YA', symbol=symbol, currency='USD', generate=False)]
+
+
+def test_us_source_outage_allows_retry_without_generation(research, us_material):
+    from playwright.sync_api import expect
+
+    page, requests = research
+    retry = '請稍後重新讀取，或確認股票代碼。'
+    us_material['limitations'].append(retry)
+    page.get_by_role('table', name='持股明細').get_by_role('button', name='DEMO 持股明細').click()
+    drawer = page.get_by_role('dialog')
+    drawer.get_by_role('button', name='查詢公開資料').click()
+    expect(drawer.get_by_role('heading', name='暫時無法取得公開資料')).to_be_visible()
+    expect(drawer.get_by_text(retry)).to_be_visible()
+    expect(drawer.get_by_role('button', name='用 ChatGPT 整理')).to_have_count(0)
+    us_material['limitations'].clear()
+    us_material['documents'].append(dict(id='D1', kind='market', published='2026-09-30',
+                                         source='https://example.org/market', announced_at=None,
+                                         truncated=False, text='DEMO 收盤 80.75 USD。'))
+    drawer.get_by_role('button', name='重新讀取資料').click()
+    expect(drawer.locator('.rr-meta')).to_contain_text('美股行情 2026-09-30 收盤')
+    expect(drawer.get_by_role('link', name='Yahoo Finance')).to_be_visible()
+    expect(drawer.get_by_text(retry)).to_have_count(0)
+    assert requests == [dict(owner='YA', symbol='DEMO', currency='USD', generate=False)] * 2
 
 
 def test_desktop_side_by_side_and_conflict_never_reissues_generation(research):
@@ -139,7 +196,7 @@ def test_desktop_side_by_side_and_conflict_never_reissues_generation(research):
     drawer.get_by_role('button', name='重新讀取資料').click()
     expect(button).to_be_enabled()
     table.get_by_role('button', name='QQQ 持股明細').click()
-    expect(drawer.get_by_role('button', name='查詢 SEC 申報')).to_be_visible()
+    expect(drawer.get_by_role('button', name='查詢公開資料')).to_be_visible()
     expect(drawer.get_by_text(SOURCE_TEXT, exact=False)).to_have_count(0)
     drawer.get_by_role('button', name='下一檔').click()
     expect(button).to_be_enabled()

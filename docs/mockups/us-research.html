@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>美股公開資料預覽｜Make Money Easy</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#111214;color:#eeeff2;font:14px/1.75 system-ui,"Microsoft JhengHei",sans-serif}
+  main{margin:7vh auto;max-width:680px;padding:18px}
+  nav,header,footer,aside{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  header,aside{justify-content:space-between}
+  nav{margin:12px 0 20px;border-bottom:1px solid #393b40}
+  section{background:#191a1e;padding:22px;display:grid;gap:10px}
+  button{font:inherit;font-size:13px;cursor:pointer;padding:6px 12px;background:none;border:0;color:#ffbd69;font-weight:600}
+  nav button{color:#b8bec8;border-bottom:2px solid transparent}
+  nav [aria-pressed=true]{color:#fff;border-color:#ffbd69}
+  header,b,aside span{font-size:13px;color:#ffbd69}
+  small,p{color:#b5bec9;margin:0}
+  small{font-size:12px}
+  h2{margin:0;font-size:19px}
+  details{border-top:1px solid #383b42;padding-top:8px}
+  summary{cursor:pointer;list-style:none;font-weight:550}
+  summary small{display:block;margin-bottom:6px;font-weight:400}
+  summary:after{content:"＋";color:#ffbd69;float:right}
+  details[open] summary:after{content:"−"}
+  article{background:#24262c;padding:14px;font-size:13px;margin-top:12px}
+  aside{margin-bottom:6px}
+  .cta{background:#ffbd69;color:#16171a;border-radius:5px;justify-self:start}
+  [disabled]{cursor:default}
+  [hidden]{display:none}
+</style>
+<main>
+  <small>MME　／　持股研究　／　互動預覽 · 全部為示意資料</small>
+  <nav><button>查詢前</button><button>公司</button><button>ETF</button><button>來源中斷</button></nav>
+  <section>
+    <header>公開資料<small id="count"></small></header>
+    <div id="intro"><h2>美股公開資料</h2>
+      <p>查詢這檔標的的財務或行情資料。只傳送代碼，不會呼叫模型。</p></div>
+    <button class="cta" id="read">查詢公開資料</button>
+    <p id="lead">可直接查看資料，或請 ChatGPT 整理變化與待查事項。</p>
+    <details open id="doc">
+      <summary><small><b>D1</b>　<span id="kind"></span></small><span id="summary"></span></summary>
+      <article><aside><strong id="heading"></strong><span>Yahoo Finance ↗</span></aside><div id="body"></div></article>
+    </details>
+    <small id="note"></small>
+    <div id="fail"><h2>暫時無法取得公開資料</h2><p>請稍後重新讀取，或確認股票代碼。</p></div>
+    <small id="privacy">手動整理會使用方案額度，只傳送標的代碼及公開資料。帳戶、股數與計畫留在本機。</small>
+    <footer><button class="cta" id="ai" disabled>用 ChatGPT 整理</button><button id="refresh">↻ 重新讀取資料</button></footer>
+  </section>
+</main>
+<script>
+  const $=id=>document.getElementById(id)
+  const buttons = document.querySelectorAll('nav button')
+  function show(i) {
+    const etf=i===2, ready=etf||i===1
+    buttons.forEach((button,j)=>button.setAttribute('aria-pressed',j===i))
+    for(const id of ['lead','doc','privacy','ai'])$(id).hidden=!ready
+    $('intro').hidden=$('read').hidden=i!==0
+    $('count').textContent=i===0?'':ready?'1 份資料':'0 份資料'
+    $('fail').hidden=i!==3
+    $('note').hidden=!etf
+    $('note').textContent='ETF 顯示行情與可核對的配息紀錄。'
+    $('refresh').hidden=i===0
+    $('kind').textContent=etf?'ETF 行情　2026-09-30 收盤':'季度財務　2026-09-30 財季'
+    $('summary').textContent=etf?'DEMO 收盤 102.50 USD。':'DEMO 單季營收 12,500,000 USD。'
+    $('heading').textContent=etf?'行情摘要':'財務摘要'
+    $('body').textContent=$('summary').textContent+(etf?'最近一次可核對的除息日為 2026-09-23，每股配息 0.32 USD。':'同期營業利益 1,750,000 USD。去年同期營收 11,300,000 USD。')
+    $('doc').open=true
+  }
+  buttons.forEach((button,i)=>button.onclick=()=>show(i))
+  $('read').onclick=()=>show(1)
+  $('refresh').onclick=()=>show(2)
+  show(1)
+</script>
+</html>

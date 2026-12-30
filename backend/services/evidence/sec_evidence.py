@@ -171,14 +171,23 @@ def _report(payload, cik):
     return [dict(kind='filing', published=filed.isoformat(), source=source, text=text)]
 
 
+def us_ticker(symbol: str) -> str:
+    """Validate a single public ticker before building either provider's request."""
+    if not isinstance(symbol, str) or not re.fullmatch(r'[A-Za-z][A-Za-z0-9]{0,9}([.-][A-Za-z0-9]{1,4})?', symbol):
+        raise ValueError('請指定單一美股代碼。')
+    return symbol.upper().replace('.', '-')
+
+
 def sec_evidence(symbol: str) -> list[dict]:
     """Call only for an explicit US research request. No account data or batch input."""
-    if not isinstance(symbol, str) or not re.fullmatch(r'[A-Za-z][A-Za-z0-9]{0,9}([.-][A-Za-z0-9]{1,4})?', symbol):
-        raise SECUnavailable('請指定單一美股代碼。')
+    try:
+        ticker = us_ticker(symbol)
+    except ValueError as exc:
+        raise SECUnavailable(str(exc)) from None
     agent = _agent()
     with _lock:
         try:
-            cik = _issuer(symbol.upper().replace('.', '-'), agent)
+            cik = _issuer(ticker, agent)
             if cik is None:
                 return []
             if cik not in _reports or _reports[cik][0] <= monotonic():
