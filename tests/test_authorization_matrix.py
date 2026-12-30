@@ -10,6 +10,19 @@ pytestmark = pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], i
 # Explicit inventory: a new endpoint must declare its access boundary and add
 # ownership assertions with its own feature tests before this matrix can pass.
 MEMBER_ENDPOINTS = [
+    ('GET', '/selection'), ('POST', '/selection/refresh'),
+    ('POST', '/selection/validate'), ('POST', '/selection/research'),
+    ('GET', '/market/revenue'), ('GET', '/market/disclosures'),
+    ('GET', '/personal-assets/insights'), ('PUT', '/personal-assets/plan'),
+    ('GET', '/personal-assets/research/status'), ('POST', '/personal-assets/research'),
+    ('GET', '/personal-assets'), ('POST', '/personal-assets/import'),
+    ('GET', '/personal-assets/history'), ('PUT', '/personal-assets/history/annotation'),
+    ('POST', '/us-research/analyze'),
+    ('GET', '/market/breadth'), ('GET', '/technicals/{code}'), ('POST', '/backtests/prepare-history'),
+    ('GET', '/trade-journal'), ('POST', '/trade-journal'), ('POST', '/trade-journal/{decision_id}/fills'),
+    ('GET', '/strategy-validation/options'), ('GET', '/strategy-validation'), ('POST', '/strategy-validation'),
+    ('GET', '/strategy-validation/{job_id}'),
+    ('GET', '/strategy-validation/evidence/{strategy_name}'),
     ('GET', '/users/singleton'), ('GET', '/users/me'), ('GET', '/users/{user_id}'),
     ('GET', '/portfolio'), ('GET', '/portfolio/positions'), ('GET', '/portfolio/orders'),
     ('GET', '/portfolio/trades'), ('POST', '/portfolio/bootstrap'),
@@ -49,7 +62,7 @@ ADMIN_ENDPOINTS = [
 
 
 def concrete_path(path):
-    return '/api/v1' + path.format(user_id=1, code='2330', result_id=1, member_id=1, run_id='private-run', job_id='private-job', batch_id='market-batch', report_id='market-report', sync_id='market-sync', snapshot_id='market-snapshot')
+    return '/api/v1' + path.format(user_id=1, code='2330', result_id=1, member_id=1, run_id='private-run', job_id='private-job', batch_id='market-batch', report_id='market-report', sync_id='market-sync', snapshot_id='market-snapshot', decision_id=1, strategy_name='connors_rsi2_long')
 
 
 def test_every_business_endpoint_rejects_anonymous_logged_out_and_disabled_members(client):

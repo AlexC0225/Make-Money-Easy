@@ -2,10 +2,11 @@ import { BacktestPerformanceReport } from '../components/BacktestPerformanceRepo
 import { BacktestBenchmark } from '../components/BacktestBenchmark'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { researchStrategy } from '../lib/researchStrategy'
 
 import { api } from '../api'
-import { isApiError } from '../api/client'
+import { isApiError, request } from '../api/client'
 import { BacktestExperimentDetails } from '../components/BacktestExperimentDetails'
 import { CandidateBacktestSource } from '../components/CandidateBacktestSource'
 import { BacktestDataPreflight } from '../components/BacktestDataPreflight'
@@ -38,6 +39,16 @@ function describeStrategy(strategyName?: string) {
 
 type BacktestForm = Omit<BacktestRunPayload, 'initial_cash'> & { initial_cash: string }
 
+type HistoryFill = {
+  code: string
+  required_start: string
+  through: string
+  added: number
+  remaining: number
+  before_listing: number
+  unavailable_months: string[]
+}
+
 function createInitialBacktestForm(source?: CandidateBacktestContext): BacktestForm {
   const today = taipeiDateInput()
 
@@ -67,6 +78,7 @@ function summarizeTarget(result: BacktestResult) {
 
 export function BacktestsPage() {
   const [search] = useSearchParams()
+  const { pathname } = useLocation()
   const { resultId } = useParams()
   const batchId = search.get('candidate_batch')
   const code = search.get('candidate_code')
@@ -81,14 +93,22 @@ export function BacktestsPage() {
         : <BacktestWorkspace key={`${batchId}:${code}`} candidateSource={source.data} /> : null}
     </div>
   }
-  return <BacktestWorkspace key="general" initialCode={search.get('symbol') ?? ''} />
+  return <BacktestWorkspace key="general" initialCode={search.get('symbol') ?? ''}
+    initialStrategy={pathname === '/research' ? researchStrategy(search) : search.get('candidate_strategy')} />
 }
 
-function BacktestWorkspace({ candidateSource, initialCode = '' }: { candidateSource?: CandidateBacktestContext; initialCode?: string }) {
+function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy }: {
+  candidateSource?: CandidateBacktestContext; initialCode?: string; initialStrategy?: string | null
+}) {
   const [comparisonIds, setComparisonIds] = useState<number[]>([])
   const activeUserId = getActiveUserId()
   const queryClient = useQueryClient()
-  const [form, setForm] = useState<BacktestForm>(() => ({ ...createInitialBacktestForm(candidateSource), code: candidateSource?.stock_code ?? initialCode }))
+  const [form, setForm] = useState<BacktestForm>(() => {
+    const initial = createInitialBacktestForm(candidateSource)
+    return { ...initial, code: candidateSource?.stock_code ?? initialCode, strategy_name: initialStrategy || initial.strategy_name }
+  })
+  const [useSaved, setUseSaved] = useState(!!candidateSource)
+  const [progress, setProgress] = useState('')
   const [lookback, setLookback] = useState(candidateSource ? 'custom' : '12')
   const navigate = useNavigate()
   const { resultId } = useParams()
@@ -137,10 +157,31 @@ function BacktestWorkspace({ candidateSource, initialCode = '' }: { candidateSou
     ? '請填寫有效的開始日期與結束日期。'
     : form.end_date < form.start_date ? '結束日期不可早於開始日期。' : undefined
   const validPlan = !cashError && !datesError
-  const preflightPayload = { ...form, initial_cash: initialCash, strategy_name: selectedStrategyName, user_id: activeUserId ?? undefined }
-  const preflightMutation = useMutation({ mutationFn: api.preflightBacktest })
-  const preflightMatchesForm = validPlan && JSON.stringify(preflightMutation.variables) === JSON.stringify(preflightPayload)
-  const preflightReport = preflightMatchesForm ? preflightMutation.data : undefined
+  const preflightPayload = { ...form, initial_cash: initialCash, strategy_name: selectedStrategyName,
+    user_id: activeUserId ?? undefined, source_candidate_batch_id: useSaved ? form.source_candidate_batch_id : undefined }
+  const preflightMutation = useMutation({
+    mutationFn: async ({ payload, fill }: { payload: BacktestRunPayload; fill: boolean }) => {
+      const fills: HistoryFill[] = []
+      if (fill) {
+        const { strategy_name, start_date, end_date } = payload
+        const codes = [...new Set(payload.code.split(/[,\n]/).map(value => value.trim().toUpperCase()).filter(Boolean))]
+        if (!codes.length) {
+          const targets = await api.getSyncTargets(activeUserId ?? undefined, strategy_name)
+          codes.push(...(targets.entry_candidate_codes ?? []))
+        }
+        for (const [index, code] of codes.entries()) {
+          setProgress(`正在準備 ${code} 的日線與暖機資料（${index + 1} / ${codes.length}）`)
+          fills.push(await request<HistoryFill>('/backtests/prepare-history', {
+            method: 'POST', body: JSON.stringify({ code, strategy_name, start_date, end_date }),
+          }))
+        }
+      }
+      setProgress('檢查有效區間與行情品質…')
+      return { report: await api.preflightBacktest(payload), fills }
+    },
+  })
+  const preflightMatchesForm = validPlan && JSON.stringify(preflightMutation.variables?.payload) === JSON.stringify(preflightPayload)
+  const preflightReport = preflightMatchesForm ? preflightMutation.data?.report : undefined
   const preflightError = isApiError(preflightMutation.error) && typeof preflightMutation.error.detail === 'string'
     ? preflightMutation.error.detail : preflightMutation.error?.message
 
@@ -234,7 +275,7 @@ function BacktestWorkspace({ candidateSource, initialCode = '' }: { candidateSou
         <div>
           <p className="hero-kicker">Backtest Lab</p>
           <h2>回測分析</h2>
-          <p>設定預計投入本金與回溯區間，使用本地已保存的歷史行情試算，再查看績效、風險與交易紀錄。</p>
+          <p>用固定股票清單回看進出場規則。要比較逐日選股和資金配置，請到 <Link to={`/research?view=validation&candidate_strategy=${encodeURIComponent(selectedStrategyName)}`}>策略驗證</Link>。</p>
         </div>
       </section>
 
@@ -288,6 +329,7 @@ function BacktestWorkspace({ candidateSource, initialCode = '' }: { candidateSou
                   <option value="6">近 6 個月</option>
                   <option value="12">近 1 年</option>
                   <option value="36">近 3 年</option>
+                  <option value="60">近 5 年</option>
                 </select>
               </label>
 
@@ -396,7 +438,8 @@ function BacktestWorkspace({ candidateSource, initialCode = '' }: { candidateSou
               })}</p>
               <p>回溯區間：{form.start_date || '未設定'} ～ {form.end_date || '未設定'}</p>
               <p>快捷期間以結束日期往前計算；實際可回測期間仍需通過資料檢查。</p>
-              <p>資料使用本地已保存日線；不需要綁定分鐘資料來源。若行情不足，預檢會列出可用區間、缺少日期及暖機需求。</p>
+              <p>「自動補齊」依策略往前取得暖機日線，逐月補缺並保存。只檢查已保存資料時不下載行情。</p>
+              {candidateSource && <p>{useSaved ? '目前使用原精選快照。補齊會沿用表單另建研究。' : '已切換至補齊後的日線。這次試算獨立於原精選快照。'}</p>}
             </section>
 
             <div className="info-card">
@@ -419,8 +462,19 @@ function BacktestWorkspace({ candidateSource, initialCode = '' }: { candidateSou
                   onChange={(event) => setForm((current) => ({ ...current, portfolio_mode: event.target.checked }))} />
                 以投組模式回測
               </label>
+              <button className="primary-button" type="button"
+                onClick={() => {
+                  setUseSaved(false)
+                  preflightMutation.mutate({ payload: { ...preflightPayload, source_candidate_batch_id: undefined }, fill: true })
+                }}
+                disabled={!validPlan || preflightMutation.isPending || runBacktestMutation.isPending}>
+                {candidateSource ? '另用補齊後的行情檢查' : '自動補齊並檢查'}
+              </button>
               <button className="secondary-button" type="button"
-                onClick={() => preflightMutation.mutate(preflightPayload)}
+                onClick={() => {
+                  setUseSaved(!!candidateSource)
+                  preflightMutation.mutate({ payload: { ...preflightPayload, source_candidate_batch_id: candidateSource?.batch_id }, fill: false })
+                }}
                 disabled={!validPlan || preflightMutation.isPending || runBacktestMutation.isPending}>
                 {preflightMutation.isPending ? '檢查資料中…' : '檢查回測資料'}
               </button>
@@ -440,6 +494,13 @@ function BacktestWorkspace({ candidateSource, initialCode = '' }: { candidateSou
                 }}>另建相同條件回測</button> : null}
             </div>
 
+            {preflightMutation.isPending && <p role="status">{progress}</p>}
+            {preflightMatchesForm && preflightMutation.data?.fills.map(fill => <div key={fill.code} className="info-card">
+              <strong>{fill.code} 已補入 {fill.added} 筆日線</strong>
+              <p>含暖機期間 {fill.required_start} ～ {fill.through}</p>
+              {fill.before_listing > 0 && <p>上市前 {fill.before_listing} 個交易日沒有行情。</p>}
+              {fill.remaining > 0 && <p role="alert">仍有 {fill.remaining} 個交易日缺少可用行情。請核對下方有效區間。{fill.unavailable_months.length > 0 && ` 來源未提供完整資料的月份有 ${fill.unavailable_months.join('、')}。`}</p>}
+            </div>)}
             {defaultTargetsQuery.error ? <p className="error-text">{defaultTargetsQuery.error.message}</p> : null}
             {preflightMatchesForm && preflightError ? <p role="alert">{preflightError}</p> : null}
             {preflightMutation.data && !preflightMatchesForm ? <p>條件已變更，請重新檢查回測資料。</p> : null}

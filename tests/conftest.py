@@ -13,6 +13,18 @@ from app.main import create_app
 
 
 @pytest.fixture(autouse=True)
+def authenticated_workspace_by_default(monkeypatch):
+    """Existing contracts exercise password sessions, independent of developer settings."""
+    monkeypatch.setenv('MME_LOCAL_PERSONAL_MODE', 'false')
+    monkeypatch.delenv('MME_LOCAL_PROXY_KEY_FILE', raising=False)
+
+
+@pytest.fixture(autouse=True)
+def isolated_personal_assets(monkeypatch, tmp_path):
+    monkeypatch.setattr('app.services.personal_assets.SNAPSHOT_PATH', tmp_path / 'private' / 'portfolio.json')
+
+
+@pytest.fixture(autouse=True)
 def external_trading_calendar(monkeypatch):
     """Deterministic external HTTP calendar; production parser and rules still run.
 

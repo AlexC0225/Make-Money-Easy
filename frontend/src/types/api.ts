@@ -60,6 +60,7 @@ export type LoginPayload = {
 export type LoginResponse = {
   user: UserProfile
   active_user_id: number
+  local_personal_mode: boolean
 }
 
 export type SingleUserResponse = {

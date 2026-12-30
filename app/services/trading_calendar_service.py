@@ -1,8 +1,11 @@
 from datetime import date, datetime
 from threading import Lock
 from time import monotonic
+from zoneinfo import ZoneInfo
 
 import requests
+
+_TAIPEI = ZoneInfo('Asia/Taipei')
 
 
 class TradingCalendarServiceError(Exception):
@@ -55,10 +58,13 @@ class TradingCalendarService:
                 response.raise_for_status()
                 payload = response.json()
                 if (not isinstance(payload, dict) or str(payload.get('stat', '')).lower() != 'ok'
-                        or payload.get('date') != f'{year}{month:02d}01' or not payload.get('data')):
+                        or payload.get('date') != f'{year}{month:02d}01'
+                        or not isinstance(payload.get('data'), list) or not payload['data']):
                     raise ValueError('Invalid market sessions response.')
                 sessions = set()
                 for row in payload['data']:
+                    if not isinstance(row, list) or not row or not isinstance(row[0], str):
+                        raise ValueError('Invalid market session row.')
                     roc_year, row_month, row_day = map(int, row[0].split('/'))
                     day = date(roc_year + 1911, row_month, row_day)
                     if (day.year, day.month) != key or day.weekday() >= 5:
@@ -73,17 +79,22 @@ class TradingCalendarService:
             return sessions
 
     def is_trading_day(self, target_date: date | None = None) -> bool:
-        candidate = target_date or datetime.now().date()
+        candidate = target_date or datetime.now(_TAIPEI).date()
         if candidate.weekday() >= 5:
             return False
         try:
             return candidate not in self._get_holiday_dates(candidate.year)
         except TradingCalendarYearUnavailable:
-            # The annual endpoint can roll forward and stop serving older years.
-            # Completed months still have an authoritative actual-sessions report.
-            if candidate < datetime.now().date().replace(day=1):
-                return candidate in self._get_reported_sessions(candidate.year, candidate.month)
-            raise
+            # The annual endpoint can roll forward before the current year ends.
+            # FMTQIK is retrospective. A missing row at the end of the current
+            # month may still be pending, even if the rest of the report is valid.
+            today = datetime.now(_TAIPEI).date()
+            if candidate > today:
+                raise
+            sessions = self._get_reported_sessions(candidate.year, candidate.month)
+            if candidate >= today.replace(day=1) and not candidate <= max(sessions) <= today:
+                raise
+            return candidate in sessions
 
     def _get_holiday_dates(self, year: int) -> set[date]:
         # Serialize refreshes so concurrent requests share both success and failure.

@@ -1,0 +1,50 @@
+.strategy-validation,
+.sv-panel,
+.sv-grid,
+.sv-study {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  min-width: 0;
+}
+
+.strategy-validation :is(label, input, select, details) { min-width: 0; max-width: 100%; }
+.strategy-validation :is(h2, h3, p) { margin: 0; }
+.strategy-validation h2 { font-size: 1.3rem; }
+.strategy-validation h3 { font-size: 1.1rem; }
+.strategy-validation p,
+.sv-actions span { font-size: .91rem; color: #4f6b66; line-height: 1.65; }
+.strategy-validation [role="alert"] { color: #a63720; }
+.strategy-validation [role="status"] { color: #096144; font-weight: 600; }
+.strategy-validation .sv-check { display: flex; align-items: center; gap: .6rem; }
+.strategy-validation .sv-check input { flex: none; width: 1rem; height: 1rem; }
+.strategy-validation details { border-top: 1px solid #d6e1da; padding-top: .85rem; }
+.strategy-validation summary { cursor: pointer; font-weight: 600; }
+.strategy-validation details[open] > summary { margin-bottom: .8rem; }
+.strategy-validation a { color: #096144; text-underline-offset: 3px; }
+.sv-grid { align-items: end; }
+.sv-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sv-dates { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sv-capital { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.sv-wide { grid-column: 1 / -1; }
+.sv-actions { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+.sv-hint { font-size: .93rem; line-height: 1.65; background: #eff5ed; padding: .85rem 1rem; border-radius: 14px; overflow-wrap: anywhere; }
+.sv-caution { background: #fcf0d9; color: #71471c; }
+.sv-scroll { max-height: 380px; overflow: auto; min-width: 0; }
+.sv-scroll table { width: 100%; font-size: .9rem; font-variant-numeric: tabular-nums; }
+.sv-scroll :is(td, th) { padding: .65rem .7rem; text-align: left; white-space: nowrap; }
+.sv-scroll .sv-copy { min-width: 220px; white-space: normal; }
+.sv-scroll thead th { position: sticky; top: 0; background: #eff5ed; z-index: 1; }
+.sv-compare { max-height: none; }
+.sv-compare :is(td, th):last-child { background: #eff5ed; }
+.sv-compare tbody tr:first-child { font-weight: 700; font-size: 1.05rem; }
+.sv-chart { min-width: 0; height: 260px; }
+.sv-links { display: flex; gap: .6rem; flex-wrap: wrap; max-height: 170px; overflow: auto; }
+@media (max-width: 1120px) {
+  .sv-capital { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 680px) {
+  .sv-grid { grid-template-columns: minmax(0, 1fr); }
+  .strategy-validation .sv-panel { padding: 1rem; }
+  .sv-scroll :is(td, th) { padding-inline: .45rem; }
+}

@@ -10,6 +10,11 @@ TURNOVER_DAYS = 20
 MINIMUM_TURNOVER = 100_000_000
 
 
+def is_liquid_day(bar):
+    return (bar.turnover is not None and isfinite(bar.turnover) and bar.turnover >= MINIMUM_TURNOVER
+            and bar.volume is not None and bar.volume > 0 and bar.trading_status in (None, 'tradable'))
+
+
 def listed_stock(stock):
     metadata = twstock.codes.get(stock.code)
     return (stock.is_active and stock.market == 'TSEC' and metadata is not None
@@ -37,9 +42,7 @@ def qualification(stock, prices, readiness, minimum_history=TURNOVER_DAYS):
             result['reason'] = '精選需要至少 20 個交易日的完整日線。'
         elif not trading_days_only:
             result['reason'] = '無法確認日線均為有效交易日；請檢查交易日曆及行情資料。'
-        elif any(bar.turnover is None or not isfinite(bar.turnover) or bar.turnover < MINIMUM_TURNOVER
-                 or bar.volume is None or bar.volume <= 0 or bar.trading_status not in (None, 'tradable')
-                 for bar in recent):
+        elif not all(is_liquid_day(bar) for bar in recent):
             result['reason'] = '最近 20 個交易日須每日成交額至少 1 億元，且有有效成交資料。'
         else:
             result.update(eligible=True, reason='上市股票、日線完整，且最近 20 個交易日每日成交額至少 1 億元。')

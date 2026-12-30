@@ -4,7 +4,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db_session, owned_user_id, require_member
+from app.api.deps import get_db_session, get_twstock_client, owned_user_id, require_member
+from app.services.research_history import HistoryRequest, prepare_history
+from app.services.strategy_service import StrategyServiceError
+from app.services.trading_calendar_service import TradingCalendarServiceError
 from app.db.models.user import User
 from app.schemas.strategy import BacktestResultRead, BacktestRunRequest
 from app.services.backtest_service import BacktestService, BacktestServiceError, BacktestReplayUnavailable, BacktestSpec
@@ -108,6 +111,17 @@ def preflight_backtest(payload: BacktestRunRequest, db: Session = Depends(get_db
     try:
         return BacktestService(db).preflight(spec)
     except BacktestServiceError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post('/prepare-history')
+def prepare_backtest_history(payload: HistoryRequest, db: Session = Depends(get_db_session),
+                             client=Depends(get_twstock_client)):
+    try:
+        return prepare_history(db, client, payload)
+    except TradingCalendarServiceError as exc:
+        raise HTTPException(status_code=503, detail='無法確認交易日曆，請稍後重試。') from exc
+    except (StrategyServiceError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 

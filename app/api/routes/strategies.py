@@ -1,6 +1,7 @@
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db_session, get_twstock_client, require_member, owned_user_id
@@ -16,6 +17,7 @@ from app.services.strategy_service import StrategyService, StrategyServiceError
 from app.services.twstock_client import TwStockClient
 from app.schemas.candidate import CandidateBatchRequest
 from app.services.candidate_research_service import CandidateResearchService
+from app.services.candidate_market import SLICED, invalid_archives, stream_snapshot
 from app.services.candidate_backtest_source import CandidateBacktestSource, CandidateBacktestSourceError
 from app.core.research_context import research_capabilities
 
@@ -59,6 +61,10 @@ def get_candidate_snapshot(batch_id: str, db: Session = Depends(get_db_session))
     result = CandidateResearchService(db).get(batch_id, snapshot=True)
     if result is None:
         raise HTTPException(status_code=404, detail='找不到此候選批次。')
+    if result.get('price_storage') == SLICED:
+        if invalid_archives(db, result, result['market']):
+            raise HTTPException(status_code=409, detail='原候選行情分段缺少或內容不一致。')
+        return StreamingResponse(stream_snapshot(db, result), media_type='application/json')
     return result
 
 

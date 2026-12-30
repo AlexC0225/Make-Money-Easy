@@ -179,6 +179,9 @@ class AutomationService:
                             twstock_client=self.twstock_client,
                         )
                         detail.update({
+                            'strategy_name': result.strategy_name,
+                            'requested_strategy_name': config.strategy_name,
+                            'holding_strategy': result.snapshot.get('holding_strategy'),
                             'execution_policy': result.snapshot.get('execution_policy', config.execution_policy),
                             'execution_identity': result.execution_identity.model_dump(mode='json') if result.execution_identity else None,
                             'signal': result.signal,
@@ -250,6 +253,7 @@ class AutomationService:
         assessment = PositionAssessmentRead(
             checked_at=daily_data_readiness.market_now(),
             strategy_name=detail['strategy_name'],
+            strategy_note=(detail.get('holding_strategy') or {}).get('note'),
             status='evaluated' if assessed else 'unevaluated',
             signal=detail['signal'] if assessed else None,
             reason=detail['signal_reason'] or execution['message'],

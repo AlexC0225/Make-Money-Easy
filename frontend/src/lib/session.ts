@@ -3,6 +3,7 @@ import type { LoginPayload, UserProfile } from '../types/api'
 
 export type SessionState = {
   user: UserProfile | null
+  localPersonalMode: boolean
   status: 'checking' | 'ready' | 'error'
   login: (payload: LoginPayload) => Promise<void>
   logout: () => Promise<void>

@@ -54,10 +54,14 @@ def run_daily_backtest(
     prices: dict[str, list[DailyPrice]],
     start_indices: dict[str, int],
     settings: Settings,
-    evaluate: Callable[[str, list[DailyPrice], dict | None], StrategySignal],
+    evaluate: Callable[[str, list[DailyPrice], dict | None], StrategySignal | None] | None,
     *,
     initial_orders: dict[str, StrategySignal] | None = None,
     buy_budget_per_stock: float | None = None,
+    sessions: list[date] | None = None,
+    select_at_close: Callable[[date, dict[str, StrategySignal], set[str]], dict[str, StrategySignal]] | None = None,
+    slippage_bps: float = 0,
+    entry_window: int | None = None,
 ) -> dict:
     cash = spec.initial_cash
     positions: dict[str, BacktestPosition] = {}
@@ -68,7 +72,9 @@ def run_daily_backtest(
     skipped_orders: list[dict] = []
     signals: list[dict] = []
     indices = {code: {bar.trade_date: index for index, bar in enumerate(series)} for code, series in prices.items()}
-    dates = sorted({bar.trade_date for code, series in prices.items() for bar in series[start_indices[code]:]})
+    dates = sessions if sessions is not None else sorted({
+        bar.trade_date for code, series in prices.items() for bar in series[start_indices[code]:]
+    })
     equity_curve = [{
         "date": dates[0].isoformat(), "phase": "initial", "equity": cash, "cash": cash,
         "holdings_value": 0.0, "open_positions": 0,
@@ -76,8 +82,10 @@ def run_daily_backtest(
     code_priority = {code: index for index, code in enumerate(spec.codes)}
 
     for current_date in dates:
-        # Sell exits first, then allocate remaining cash in the declared stock order.
-        orders = sorted(pending.items(), key=lambda item: (item[1].signal != "SELL", code_priority[item[0]]))
+        # Stable sorting preserves yesterday's ranking for a selection study.
+        orders = sorted(pending.items(), key=lambda item: (
+            item[1].signal != "SELL", 0 if select_at_close else code_priority[item[0]],
+        ))
         for code, signal in orders:
             position = positions.get(code)
             if signal.signal == "HOLD" or (signal.signal == "BUY" and position) or (signal.signal == "SELL" and not position):
@@ -109,6 +117,10 @@ def run_daily_backtest(
                 ))
                 continue
 
+            open_price = price
+            if slippage_bps:
+                direction = 1 if signal.signal == 'BUY' else -1
+                price *= 1 + direction * slippage_bps / 10_000
             if signal.signal == "BUY":
                 try:
                     quantity = resolve_buy_quantity(
@@ -144,6 +156,9 @@ def run_daily_backtest(
                 ))
                 trades[-1].update(fee=fee, tax=tax)
                 del positions[code]
+            if slippage_bps:
+                trades[-1].update(open_price=open_price, fill_price=round(price, 6),
+                                  slippage=round(abs(price - open_price) * trades[-1]['quantity'], 2))
 
         pending = {}
         for code in spec.codes:
@@ -155,13 +170,21 @@ def run_daily_backtest(
                 last_close[code] = float(bar.close_price)
             else:
                 continue
+            if evaluate is None:
+                continue
             position = positions.get(code)
-            signal = evaluate(code, prices[code][:index + 1], position.strategy_context() if position else None)
-            signals.append({
-                "date": current_date.isoformat(), "stock_code": code,
-                "signal": signal.signal, "reason": signal.reason, "snapshot": signal.snapshot,
-            })
+            start = max(0, index + 1 - entry_window) if entry_window and not position else 0
+            signal = evaluate(code, prices[code][start:index + 1], position.strategy_context() if position else None)
+            if signal is None:
+                continue
+            if select_at_close is None:
+                signals.append({
+                    "date": current_date.isoformat(), "stock_code": code,
+                    "signal": signal.signal, "reason": signal.reason, "snapshot": signal.snapshot,
+                })
             pending[code] = signal
+        if select_at_close is not None:
+            pending = select_at_close(current_date, pending, set(positions))
 
         holdings_value = sum(position.quantity * last_close.get(code, position.entry_price) for code, position in positions.items())
         equity_curve.append({
@@ -170,6 +193,14 @@ def run_daily_backtest(
         })
 
     is_portfolio = spec.portfolio_mode or len(spec.codes) > 1
+    policy = daily_execution_policy(settings)
+    policy['slippage_bps'] = slippage_bps
+    if select_at_close is not None:
+        policy.update(id='daily_rank_next_open_v1', order_priority='sells_first_then_close_rank',
+                      missing_session='reject_next_session', rules=[
+                          '收盤以當日資料篩選並排序。次一交易日開盤先賣後按名次買入，缺資料時拒單。',
+                          '買價加滑價、賣價減滑價，依調整後的價格計算股數與費稅。',
+                      ])
     return {
         "initial_cash": spec.initial_cash,
         "position_sizing_mode": spec.position_sizing_mode,
@@ -177,7 +208,7 @@ def run_daily_backtest(
         "max_open_positions": spec.max_open_positions,
         "portfolio_codes": spec.codes if is_portfolio else [], "is_portfolio": is_portfolio,
         "execution_timing": "next_market_open", "timeline_version": 2,
-        "execution_policy": daily_execution_policy(settings),
+        "execution_policy": policy,
         "final_equity": equity_curve[-1]["equity"], "final_cash": round(cash, 2),
         "realized_pnl": round(realized_pnl, 2),
         "open_position_quantity": sum(position.quantity for position in positions.values()),

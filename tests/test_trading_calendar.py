@@ -1,8 +1,12 @@
-from datetime import date
+from datetime import date, datetime, timezone
 
 import pytest
 
-from app.services.trading_calendar_service import TradingCalendarService
+from app.services.trading_calendar_service import (
+    TradingCalendarService,
+    TradingCalendarServiceError,
+    TradingCalendarYearUnavailable,
+)
 
 
 def test_confirms_typhoon_closures_only_before_later_reported_session(monkeypatch):
@@ -107,6 +111,56 @@ def test_historical_calendar_uses_actual_sessions_when_annual_year_has_rolled_fo
     service = TradingCalendarService()
     assert service.is_trading_day(date(2025, 10, 9))
     assert not service.is_trading_day(date(2025, 10, 10))
+
+
+@pytest.fixture
+def rolled_calendar(monkeypatch):
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            # Taipei is already Dec 30, even on a UTC Docker host.
+            instant = datetime(2026, 12, 29, 17, tzinfo=timezone.utc)
+            return instant.astimezone(tz) if tz else instant.replace(tzinfo=None)
+
+    report = {'stat': 'OK', 'date': '20261201', 'data': [['115/12/24'], ['115/12/28'], ['115/12/29']]}
+
+    class Response:
+        def __init__(self, payload):
+            self.payload = payload
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self.payload
+
+    def get(url, **kwargs):
+        if url == TradingCalendarService.HOLIDAY_API_URL:
+            return Response({'stat': 'OK', 'queryYear': 2027, 'data': [['2027-01-01', '休市', 'closed']]})
+        assert url == TradingCalendarService.SESSIONS_API_URL
+        assert kwargs['params']['date'] == '20261201'
+        return Response(report)
+
+    monkeypatch.setattr('app.services.trading_calendar_service.datetime', Clock)
+    monkeypatch.setattr('app.services.trading_calendar_service.requests.get', get)
+    return report
+
+
+def test_current_month_after_rollover_only_resolves_dates_through_last_report(rolled_calendar):
+    service = TradingCalendarService()
+    assert service.is_trading_day(date(2026, 12, 29))
+    assert not service.is_trading_day(date(2026, 12, 25))
+    with pytest.raises(TradingCalendarYearUnavailable):
+        service.is_trading_day()
+    with pytest.raises(TradingCalendarYearUnavailable):
+        service.is_trading_day(date(2026, 12, 31))
+
+
+@pytest.mark.parametrize('bad_row', [[None], ['115/11/30'], ['115/12/31']])
+def test_current_month_unusable_or_future_report_cannot_validate_an_unreported_date(rolled_calendar, bad_row):
+    rolled_calendar['data'].append(bad_row)
+    with pytest.raises(TradingCalendarServiceError):
+        TradingCalendarService().is_trading_day(date(2026, 12, 30))
 
 
 def test_is_trading_day_returns_false_on_weekend():

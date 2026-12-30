@@ -25,6 +25,7 @@ export function SyncJobHistory() {
       <QueryStatus query={list} label="同步任務歷史" />
       {list.data?.length === 0 ? <p>尚無同步任務。</p> : null}
       {list.data?.map((job) => <div key={job.run_id}>
+        {job.job_name === 'sync-listed-history' && <strong>上市股票日線 · 本批按交易日計算</strong>}
         <p>{jobTime(job.started_at)} · {jobStatusLabel(job.status)} · 完成 {job.completed_codes} / {job.total_codes}</p>
         <button type="button" className="ghost-button" onClick={() => select('sync_run', job.run_id)}>查看同步結果</button>
       </div>)}
@@ -40,7 +41,7 @@ export function SyncJobHistory() {
         <p>任務識別：{detail.data.run_id}</p>
         <p>已處理 {detail.data.synced_codes} · 跳過 {detail.data.skipped_codes.length} · 失敗 {detail.data.failed_codes.length} · 資料待補 {detail.data.pending_codes.length}</p>
         {detail.data.error_message && !detail.data.results.some((row) => row.reason === detail.data?.error_message) ? <p role="alert">{detail.data.error_message === 'non_trading_day' ? '今日為非交易日，已略過排程同步。' : detail.data.error_message}</p> : null}
-        <table className="data-table"><thead><tr><th>代碼</th><th>結果</th><th>原因</th></tr></thead>
+        <table className="data-table"><thead><tr><th>{detail.data.job_name === 'sync-listed-history' ? '交易日或月份' : '代碼'}</th><th>結果</th><th>原因</th></tr></thead>
           <tbody>{detail.data.results.map((row, index) => <tr key={index}><td>{row.code ?? '—'}</td><td>{row.status === 'applied' ? '已寫入' : jobStatusLabel(row.status)}</td><td>{row.reason ?? '—'}</td></tr>)}</tbody>
         </table>
       </> : null}

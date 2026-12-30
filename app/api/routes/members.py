@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db_session, require_admin
@@ -7,7 +7,13 @@ from app.schemas.user import MemberCreate, MemberRead, MemberUpdate
 from app.services.user_service import UserService, UserServiceError
 
 
-router = APIRouter(prefix='/members', tags=['members'], dependencies=[Depends(require_admin)])
+def require_member_management(request: Request, admin=Depends(require_admin)):
+    if request.state.local_personal_mode:
+        raise HTTPException(status_code=403, detail='本機單人工作區不提供成員管理。')
+    return admin
+
+
+router = APIRouter(prefix='/members', tags=['members'], dependencies=[Depends(require_member_management)])
 
 
 @router.get('', response_model=list[MemberRead])

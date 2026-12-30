@@ -7,6 +7,7 @@ from pydantic import BaseModel, EmailStr, Field
 class PositionAssessmentRead(BaseModel):
     checked_at: datetime
     strategy_name: str
+    strategy_note: str | None = None
     status: Literal['evaluated', 'unevaluated']
     signal: str | None = None
     reason: str

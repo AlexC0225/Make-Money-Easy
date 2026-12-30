@@ -36,9 +36,12 @@ data/*.db-wal
 data/*.sqlite
 data/*.sqlite3
 data/backups/
+data/private/
+data/research_archive/
 data/logs/
 
 # Frontend
+/frontend/NUL
 frontend/node_modules/
 frontend/dist/
 frontend/.vite/

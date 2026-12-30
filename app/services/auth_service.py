@@ -2,11 +2,13 @@ from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from secrets import token_urlsafe
 
-from sqlalchemy import delete
+from sqlalchemy import delete, select
+from sqlalchemy.orm import joinedload
 
 from app.config import get_settings
 from app.core.security import verify_password
 from app.db.models.auth import AuthSession
+from app.db.models.user import User
 from app.db.repositories.user_repository import UserRepository
 
 
@@ -38,6 +40,22 @@ class AuthService:
     def __init__(self, db):
         self.db = db
         self.users = UserRepository(db)
+
+    def local_owner(self):
+        # Even a disabled second identity makes this a multi-user workspace.
+        users = list(self.db.scalars(select(User).options(joinedload(User.account)).limit(2)))
+        if len(users) != 1:
+            return None
+        owner = users[0]
+        if not owner.login_enabled or not owner.is_admin or owner.account is None:
+            return None
+        until = owner.login_locked_until
+        if until is not None:
+            if until.tzinfo is None:
+                until = until.replace(tzinfo=timezone.utc)
+            if until > auth_now():
+                return None
+        return owner
 
     def login(self, login: str, password: str):
         lock_credential_change(self.db)

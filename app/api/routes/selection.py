@@ -1,0 +1,72 @@
+"""Local-only selection. No caller-supplied evidence, prompts or batches of model calls."""
+import sqlite3
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_db_session, require_local_personal
+from app.services import personal_assets, public_analysis, selection_engine, selection_queue, selection_store
+from app.services.holding_evidence import public_material, revision
+from app.services.selection_market import MarketUnavailable
+
+Owner = Literal['CCC', 'YA']
+router = APIRouter(prefix='/selection', tags=['selection'], dependencies=[Depends(require_local_personal)])
+
+
+class Review(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    owner: Owner
+    batch_id: str = Field(pattern=r'^[0-9a-f]{32}$')
+    code: str = Field(pattern=r'^[0-9A-Z]{4,8}$')
+    generate: StrictBool = False
+    expected_revision: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
+
+
+def _view(db, member_id, owner, *, refresh=False, validate=False):
+    try:
+        if refresh or validate:
+            selection_engine.refresh(db, fetch=refresh)
+        return selection_queue.view(db, member_id, owner, *selection_store.latest())
+    except MarketUnavailable as exc:
+        raise HTTPException(503, str(exc)) from None
+    except selection_engine.SelectionBusy as exc:
+        raise HTTPException(409, str(exc)) from None
+    except (sqlite3.Error, OSError):
+        raise HTTPException(503, '選股存檔無法使用，請檢查本機儲存空間。') from None
+
+
+@router.get('')
+def latest(owner: Owner, db: Session = Depends(get_db_session), member=Depends(require_local_personal)):
+    return _view(db, member.id, owner)
+
+
+@router.post('/refresh')
+def refresh(owner: Owner, db: Session = Depends(get_db_session), member=Depends(require_local_personal)):
+    return _view(db, member.id, owner, refresh=True)
+
+
+@router.post('/validate')
+def validate(owner: Owner, db: Session = Depends(get_db_session), member=Depends(require_local_personal)):
+    return _view(db, member.id, owner, validate=True)
+
+
+@router.post('/research')
+def research(query: Review, db: Session = Depends(get_db_session), member=Depends(require_local_personal)):
+    current = _view(db, member.id, query.owner)
+    if query.batch_id != current['batch_id'] or current['stale']:
+        raise HTTPException(409, '請先確認最新一批選股結果。')
+    if query.code not in current['queue']:
+        raise HTTPException(409, '此公司不在目前的優先研究清單。')
+    if query.generate and not query.expected_revision:
+        raise HTTPException(409, '請先讀取並核對這檔公司的公開資料。')
+    db.rollback()
+    docs, issues = public_material('TWD', query.code)
+    version = revision('TWD', query.code, docs)
+    if query.expected_revision and query.expected_revision != version:
+        raise HTTPException(409, '公開資料已更新，請先重新核對原文。')
+    analysis = public_analysis.analyze(personal_assets.SNAPSHOT_PATH.parent / 'research',
+                                       'TWD', query.code, docs, query.generate)
+    return dict(symbol=query.code, batch_id=query.batch_id, revision=version,
+                documents=docs, limitations=issues, analysis=analysis)

@@ -1,0 +1,104 @@
+.hrp {
+  width: min(100%, 1370px);
+  min-width: 0;
+  margin: 0 auto 48px;
+}
+
+.hrp-nav, .hrp-overview, .hrp-path, .hrp-owners, .hrp-numbers, .hrp-path a {
+  display: flex;
+  align-items: center;
+}
+
+.hrp-nav, .hrp-overview {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hrp-nav { margin-bottom: 18px; }
+.hrp-path { gap: 14px; }
+.hrp-path a { gap: 6px; font-size: 13px; color: var(--dim); text-decoration: none; }
+.hrp-path a:hover { color: var(--accent); }
+.hrp-path h1 {
+  margin: 0;
+  padding-left: 14px;
+  border-left: 1px solid var(--line2);
+  font: inherit;
+  font-weight: 600;
+}
+
+.hrp-owners {
+  gap: 2px;
+  padding: 3px;
+  border-radius: 6px;
+  background: var(--soft);
+}
+.hrp-owners button {
+  background: transparent;
+  color: var(--dim);
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.hrp-owners button:hover, .hrp-owners button[aria-pressed=true] { color: var(--ink); }
+.hrp-owners button[aria-pressed=true] { background: var(--line2); }
+.desk[data-theme=day] .hrp-owners button[aria-pressed=true] { background: var(--panel); }
+
+.hrp-overview { margin-bottom: 28px; }
+.hrp-stock { position: relative; max-width: 100%; min-width: 0; }
+.hrp-stock select {
+  appearance: none;
+  width: auto;
+  field-sizing: content;
+  max-width: 100%;
+  padding: 4px 28px 5px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line2);
+  border-radius: 0;
+  color: var(--ink);
+  background: transparent;
+  font-size: 23px;
+  letter-spacing: -.4px;
+  font-weight: 650;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+.hrp-stock select:hover { border-bottom-color: var(--accent); }
+.hrp-stock option { background: var(--panel); font-size: 15px; font-weight: 400; }
+.hrp-stock svg {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.hrp-numbers {
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 13px;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.hrp > p[role=status] { color: var(--dim); }
+.hrp-notice { color: var(--alert); margin-bottom: 16px; }
+.hrp-notice button {
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 720px) {
+  .hrp-stock select { font-size: 19px; }
+  .hrp-numbers { font-size: 12px; gap: 4px 12px; }
+  .hrp-overview { margin-bottom: 20px; }
+  .hrp-path { gap: 9px; }
+  .hrp-path h1 { padding-left: 9px; }
+  .hrp-owners button { padding: 5px 9px; }
+}

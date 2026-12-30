@@ -7,6 +7,9 @@ COMPONENT_KEYS = {
     'tw_daily_open_momentum_long': ['return20', 'return60', 'return120', 'relative_volume', 'extension'],
     'tw_momentum_breakout_long': ['return60', 'relative_volume', 'entry_rsi'],
     'hybrid_tw_strategy': ['ma20_above_ma60', 'close_above_ma20', 'volume'],
+    'tw_trend_strength_long': ['return20', 'relative_volume'],
+    'tw_base_breakout_long': ['base_width', 'relative_volume', 'breakout'],
+    'tw_trend_pullback_long': ['pullback_distance', 'pullback_volume', 'reclaim'],
 }
 
 

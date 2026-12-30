@@ -1,12 +1,7 @@
 """Private entry allocation uses the same evidence scores as market research."""
 
-from collections import defaultdict
-
-from sqlalchemy import select
-
-from app.db.models.market_data import DailyPrice
-from app.db.models.stock import Stock
 from app.services import daily_data_readiness
+from app.services.candidate_market import market_series
 from app.services.candidate_ranking import rank_candidates
 from app.services.daily_data_readiness import DailyDataReadiness
 from app.services.strategy_service import StrategyService, StrategyServiceError
@@ -28,20 +23,16 @@ def rank_paper_entries(session, strategy_name: str, codes: list[str]) -> tuple[d
         strategy = strategies.get_strategy(strategy_name)
     except StrategyServiceError:
         strategy = None
-    stocks = {stock.code: stock for stock in session.scalars(select(Stock).where(Stock.code.in_(codes)))}
-    prices_by_stock = defaultdict(list)
-    for price in session.scalars(select(DailyPrice)
-                                .where(DailyPrice.stock_id.in_([stock.id for stock in stocks.values()]))
-                                .order_by(DailyPrice.stock_id, DailyPrice.trade_date)):
-        prices_by_stock[price.stock_id].append(price)
+    if not strategy:
+        return rank_candidates(strategy_name, [])
+    # One extra bar accounts for an unconfirmed same-day observation before close.
+    window = max(TURNOVER_DAYS, strategy.minimum_required_history) + 1
     results = []
-    for code in sorted(set(codes)):
+    for code, stock, prices in market_series(session, sorted(set(codes)), now.date(), window=window):
         item = {'stock_code': code, 'status': 'excluded', 'signal': None, 'evidence': None,
                 'strategy_version': strategy.version if strategy else None,
                 'signal_data_date': None}
-        stock = stocks.get(code)
         if stock is not None and stock.is_active and strategy is not None:
-            prices = prices_by_stock[stock.id]
             readiness = DailyDataReadiness().assess(prices, minimum_history=max(TURNOVER_DAYS, strategy.minimum_required_history),
                                                    for_execution=True, now=now)
             item['qualification'] = qualification(stock, prices, readiness, strategy.minimum_required_history)

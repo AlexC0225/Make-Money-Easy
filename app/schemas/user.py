@@ -43,6 +43,7 @@ class UserWithAccountRead(UserRead):
 class UserLoginResponse(BaseModel):
     user: UserWithAccountRead
     active_user_id: int
+    local_personal_mode: bool = False
 
 
 class SingleUserResponse(BaseModel):

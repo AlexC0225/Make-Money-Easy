@@ -1,3 +1,5 @@
+from secrets import token_urlsafe
+
 from sqlalchemy import delete, update
 from sqlalchemy.orm import Session
 
@@ -17,6 +19,13 @@ class UserService:
     def __init__(self, session: Session) -> None:
         self.session = session
         self.user_repository = UserRepository(session)
+
+    def initialize_local_workspace(self):
+        """Only first use creates an owner. Existing identities are never modified."""
+        lock_credential_change(self.session)
+        if self.user_repository.get_single_user() is None:
+            # No shared default credential. The operator can set a password later.
+            self.create_user(UserCreate(username='local', email='local@example.com'), token_urlsafe(48))
 
     def create_user(self, payload: UserCreate, password: str):
         self._validate_password(password)

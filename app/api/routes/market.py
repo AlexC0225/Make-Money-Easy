@@ -4,8 +4,36 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_db_session
 from app.schemas.market import MarketOverviewRead
 from app.services.market_service import MarketService, MarketServiceError
+from app.services.market_breadth import market_breadth
+from app.services.listed_revenue import RevenueUnavailable, listed_revenues
+from app.services.listed_disclosures import DisclosureUnavailable, listed_disclosures
+from app.services.trading_calendar_service import TradingCalendarServiceError
 
 router = APIRouter(prefix="/market", tags=["market"])
+
+
+@router.get('/revenue')
+def revenue():
+    try:
+        return listed_revenues()
+    except RevenueUnavailable as exc:
+        raise HTTPException(503, '證交所月營收資料尚未齊全或來源無法連線。') from exc
+
+
+@router.get('/disclosures')
+def disclosures():
+    try:
+        return listed_disclosures()
+    except DisclosureUnavailable as exc:
+        raise HTTPException(503, '無法取得近期的上市公司重大訊息。') from exc
+
+
+@router.get('/breadth')
+def breadth(db: Session = Depends(get_db_session)):
+    try:
+        return market_breadth(db)
+    except TradingCalendarServiceError as exc:
+        raise HTTPException(503, '無法核對交易日，市場統計暫時不可用。') from exc
 
 
 @router.get("/overview", response_model=MarketOverviewRead)

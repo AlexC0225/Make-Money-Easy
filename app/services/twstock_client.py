@@ -9,6 +9,7 @@ import twstock
 
 from app.schemas.stock import HistoricalPriceRead, RealtimeQuoteRead
 from app.services import daily_data_readiness
+from app.services.twse_daily_report import parse_daily_report
 from app.services.quote_freshness import assess_quote
 
 
@@ -17,6 +18,7 @@ class TwStockClientError(Exception):
 
 
 class TwStockClient:
+    TWSE_MARKET_URL = "https://www.twse.com.tw/exchangeReport/MI_INDEX"
     MARKET_MAPPING = {
         "上市": "TSEC",
         "上櫃": "OTC",
@@ -74,6 +76,20 @@ class TwStockClient:
                 }
             )
         return universe
+
+    def get_listed_market_report(self, day: date, codes: set[str]) -> dict[str, HistoricalPriceRead]:
+        self._acquire_twse_slot()
+        try:
+            response = requests.get(
+                self.TWSE_MARKET_URL,
+                params={'response': 'json', 'date': day.strftime('%Y%m%d'), 'type': 'ALLBUT0999'},
+                timeout=(5, 20),
+            )
+            response.raise_for_status()
+            payload = response.json()
+        except (requests.RequestException, ValueError) as exc:
+            raise TwStockClientError('無法取得證交所收盤報表，保留已完成的日期，稍後再試。') from exc
+        return parse_daily_report(payload, day, codes)
 
     def get_history(self, code: str, year: int, month: int) -> list[HistoricalPriceRead]:
         try:

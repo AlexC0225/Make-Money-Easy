@@ -3,14 +3,17 @@ from datetime import datetime, timezone
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import JSON, Text, cast, func, literal, select, type_coerce
+from sqlalchemy.dialects.postgresql import JSONB
 
 from app.db.models.candidate_batch import CandidateBatch
-from app.db.models.market_data import DailyPrice
 from app.db.models.stock import Stock
 from app.db.models.strategy import StrategyRun
 from app.services import daily_data_readiness
-from app.services.backtest_experiment import STOCK_FIELDS, capture_price, content_version, strategy_manifest
+from app.services.backtest_experiment import content_version, strategy_manifest
+from app.services.candidate_market import (
+    INLINE_LIMIT, SLICED, capture_market, invalid_archives, market_series, store_slices,
+)
 from app.services.candidate_ranking import rank_candidates
 from app.services.daily_data_readiness import DailyDataReadiness
 from app.services.strategy_service import StrategyService, StrategyServiceError
@@ -21,25 +24,6 @@ class CandidateResearchService:
     def __init__(self, session):
         self.session = session
         self.strategies = StrategyService(session)
-
-    def _load_market(self, codes, through=None):
-        stocks = {stock.code: stock for stock in self.session.scalars(select(Stock).where(Stock.code.in_(codes)))}
-        by_id = {stock.id: code for code, stock in stocks.items()}
-        prices = {code: [] for code in stocks}
-        query = select(DailyPrice).where(DailyPrice.stock_id.in_(by_id))
-        if through is not None:
-            query = query.where(DailyPrice.trade_date <= through)
-        for bar in self.session.scalars(query.order_by(DailyPrice.stock_id, DailyPrice.trade_date)):
-            prices[by_id[bar.stock_id]].append(bar)
-        return stocks, prices
-
-    @staticmethod
-    def _capture_market(stock, prices):
-        return {
-            'stock': {field: getattr(stock, field) for field in STOCK_FIELDS},
-            'prices': [capture_price(bar) for bar in prices],
-            'source': 'stored_daily_prices', 'adjustment': 'unknown',
-        }
 
     def generate(self, strategy_name, codes, analysis_context='after_close', selection='explicit'):
         strategy = self.strategies.get_strategy(strategy_name)
@@ -52,13 +36,15 @@ class CandidateResearchService:
         now = daily_data_readiness.market_now()
         batch_id = str(uuid4())
         # Future sessions are never inputs to this batch.
-        stocks, prices = self._load_market(codes, through=now.date())
-        market = {code: self._capture_market(stock, prices[code]) for code, stock in stocks.items()}
-        data_version = content_version(market)
+        sliced = len(codes) > INLINE_LIMIT
+        market, blocks = {}, {}
         manifest = strategy_manifest(strategy)
-        results = []
-        for code in codes:
-            stock = stocks.get(code)
+        results, signals = [], []
+        for code, stock, prices in market_series(self.session, codes, through=now.date()):
+            if stock is not None:
+                market[code] = capture_market(stock, prices, sliced=sliced, blocks=blocks)
+                if len(blocks) >= 256:
+                    store_slices(self.session, blocks)
             item = {'stock_code': code, 'stock_name': stock.name if stock else None,
                     'industry': stock.industry if stock else None, 'status': 'excluded',
                     'signal': None, 'signal_id': None, 'data_readiness': None,
@@ -70,17 +56,17 @@ class CandidateResearchService:
                 item['reason'] = '此股票不在目前啟用的股票池，未納入評估。'
                 results.append(item)
                 continue
-            readiness = DailyDataReadiness().assess(prices[code], minimum_history=max(TURNOVER_DAYS, strategy.minimum_required_history),
+            readiness = DailyDataReadiness().assess(prices, minimum_history=max(TURNOVER_DAYS, strategy.minimum_required_history),
                                                    for_execution=True, now=now)
             item['data_readiness'] = readiness.model_dump(mode='json')
-            item['qualification'] = qualification(stock, prices[code], readiness, strategy.minimum_required_history)
+            item['qualification'] = qualification(stock, prices, readiness, strategy.minimum_required_history)
             snapshot = {'data_readiness': item['data_readiness'], 'signal_time_storage': 'utc_v1',
                         'trade_frequency': strategy.trade_frequency, 'execution_timing': strategy.execution_timing}
             signal_time = now.astimezone(timezone.utc)
             if not readiness.ready:
                 item.update(status='blocked', signal='BLOCKED', reason=readiness.reason)
             else:
-                eligible_prices = [bar for bar in prices[code] if bar.trade_date <= readiness.expected_data_date]
+                eligible_prices = [bar for bar in prices if bar.trade_date <= readiness.expected_data_date]
                 try:
                     signal = self.strategies.evaluate_strategy(code, strategy_name, eligible_prices)
                 except StrategyServiceError as exc:
@@ -97,10 +83,14 @@ class CandidateResearchService:
                               strategy_version=strategy.version, analysis_context=analysis_context,
                               analysis_batch_id=batch_id, stock_id=stock.id, signal=item['signal'],
                               signal_reason=item['reason'], signal_time=signal_time, snapshot_json=snapshot)
-            self.session.add(row)
-            self.session.flush()
-            item['signal_id'] = row.id
+            signals.append((item, row))
             results.append(item)
+        store_slices(self.session, blocks)
+        data_version = content_version(market)
+        self.session.add_all(row for _, row in signals)
+        self.session.flush()
+        for item, row in signals:
+            item['signal_id'] = row.id
         ranking_policy, results = rank_candidates(strategy_name, results)
         selected = shortlist(results)
         data_timing = {}
@@ -121,24 +111,29 @@ class CandidateResearchService:
         row = CandidateBatch(id=batch_id, strategy_name=strategy_name, strategy_version=strategy.version,
                              analysis_context=analysis_context, generated_at=now.astimezone(timezone.utc),
                              result_json=result, snapshot_json={'strategy': manifest, 'market': market, 'data_version': data_version,
+                                                               **({'price_storage': SLICED} if sliced else {}),
                                                                'ranking_policy': ranking_policy, 'shortlist': selected})
         self.session.add(row)
         self.session.flush()
         return result
 
     def list(self, strategy_name=None, analysis_context='after_close', limit=20, offset=0):
-        query = select(CandidateBatch).where(CandidateBatch.analysis_context == analysis_context)
+        # Avoid fetching every condition and risk for every stock in past batches.
+        if self.session.get_bind().dialect.name == 'postgresql':
+            summary = cast(CandidateBatch.result_json, JSONB).op('-')(literal('results', type_=Text))
+        else:
+            summary = type_coerce(func.json_remove(CandidateBatch.result_json, '$.results'), JSON)
+        query = select(summary).where(CandidateBatch.analysis_context == analysis_context)
         if strategy_name:
             query = query.where(CandidateBatch.strategy_name == strategy_name)
-        rows = self.session.scalars(query.order_by(CandidateBatch.sequence.desc()).limit(limit).offset(offset))
-        return [{key: value for key, value in row.result_json.items() if key != 'results'} for row in rows]
+        return list(self.session.scalars(query.order_by(CandidateBatch.sequence.desc()).limit(limit).offset(offset)))
 
     def get(self, batch_id, snapshot=False, industry=None):
+        if snapshot:
+            return self.session.scalar(select(CandidateBatch.snapshot_json).where(CandidateBatch.id == batch_id))
         row = self.session.scalar(select(CandidateBatch).where(CandidateBatch.id == batch_id))
         if row is None:
             return None
-        if snapshot:
-            return row.snapshot_json
         result = {**row.result_json, 'current_validity': self._current_validity(row)}
         if industry is not None:
             result['results'] = [item for item in result['results'] if (item['industry'] or '未分類').strip() == industry.strip()]
@@ -149,9 +144,8 @@ class CandidateResearchService:
         strategy = self.strategies.strategies.get(batch.strategy_name)
         compatible = strategy is not None and strategy_manifest(strategy) == retained['strategy']
         captured_day = datetime.fromisoformat(batch.result_json['generated_at']).astimezone(ZoneInfo('Asia/Taipei')).date()
-        candidate_codes = [item['stock_code'] for item in batch.result_json['results']
-                           if compatible and item['status'] == 'candidate' and item['signal'] == 'BUY']
-        stocks, all_prices = self._load_market(candidate_codes) if candidate_codes else ({}, {})
+        candidates = {}
+        sliced = retained.get('price_storage') == SLICED
         validity = {}
         for result in batch.result_json['results']:
             code = result['stock_code']
@@ -162,17 +156,27 @@ class CandidateResearchService:
                 reason = '本批次未將此股票列為候選；請檢視原評估原因。'
             elif not compatible:
                 reason = '策略版本或實作已變更，請重新分析。'
+            elif result['signal'] != 'BUY':
+                reason = '此股票未出現可用的候選訊號。'
             else:
-                stock = stocks.get(code)
-                prices = all_prices.get(code, [])
-                current = self._capture_market(stock, [bar for bar in prices if bar.trade_date <= captured_day]) if stock else None
-                if current != retained['market'].get(code):
-                    reason = '行情或股票資料已變更，請重新分析。'
-                else:
-                    readiness = DailyDataReadiness().assess(prices, minimum_history=strategy.minimum_required_history, for_execution=True)
-                    if not readiness.ready:
-                        reason = readiness.reason
-                    elif readiness.expected_data_date.isoformat() != result['data_readiness']['expected_data_date']:
-                        reason = '此候選不屬於目前預期資料日，請重新分析。'
+                candidates[code] = result
+                continue
+            validity[code] = {'usable': False, 'reason': reason}
+        damaged = invalid_archives(self.session, retained, candidates)
+        for code, stock, prices in market_series(self.session, list(candidates)):
+            reason = None
+            current = capture_market(stock, [bar for bar in prices if bar.trade_date <= captured_day],
+                                     sliced=sliced) if stock else None
+            if code in damaged:
+                reason = '原候選行情分段缺少或內容不一致，請重新分析。'
+            elif current is None or current != retained['market'].get(code):
+                reason = '行情或股票資料已變更，請重新分析。'
+            else:
+                readiness = DailyDataReadiness().assess(
+                    prices, minimum_history=strategy.minimum_required_history, for_execution=True)
+                if not readiness.ready:
+                    reason = readiness.reason
+                elif readiness.expected_data_date.isoformat() != candidates[code]['data_readiness']['expected_data_date']:
+                    reason = '此候選不屬於目前預期資料日，請重新分析。'
             validity[code] = {'usable': reason is None, 'reason': reason or '資料與策略仍符合本批次分析條件；成交仍需另外檢查。'}
         return validity

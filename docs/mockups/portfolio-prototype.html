@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="zh-Hant">
+<!-- 獨立原型，對照 ?variant=A、B、C 三種資產首頁。所有公司、資料與規則結果皆為虛構，沒有連線或實單功能。 -->
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>MME　投資工作區 · 互動原型</title>
+<style>
+*{box-sizing:border-box}
+:root{font:14px/1.5 "Segoe UI","Microsoft JhengHei UI","PingFang TC",sans-serif;--bg:#f4f6f9;--panel:white;--ink:#152539;--dim:#5c6e82;--muted:#8492a6;--line:#e2e8ef;--soft:#f5f8fa;--teal:#087568;--mint:#e4f5f0;--blue:#466bc6;--amber:#a15b07;--sand:#fff1da;--shadow:0 2px 3px #19294003;--r:15px}
+body{margin:0;background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,ul,figure{margin:0}h1{font-size:25px;letter-spacing:-.4px}h2{font-size:17px}h3{font-size:15px}
+button,select,input,textarea{font:inherit;color:inherit}button{background:none;border:0;padding:0;cursor:pointer}button:hover{color:var(--teal)}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #43b6ad;outline-offset:2px}
+input,select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px;min-width:0}
+button,summary,select{touch-action:manipulation}input[type=checkbox]{accent-color:var(--teal)}
+small,.small{font-size:12px;color:var(--dim)}.dim{color:var(--dim)}.ink{color:var(--ink)}.accent{color:var(--teal)}
+.flex,.pair,.spread,.title,.brand,nav,.btn,.group,.mnum,.symbol,.tag,.tool,.search{display:flex;align-items:center;gap:10px}
+.spread,.title{justify-content:space-between}.wrap,.title{flex-wrap:wrap}.gap4{gap:4px}.gap16{gap:16px}.gap24{gap:24px}
+.stack{display:grid;gap:15px;align-content:start;min-width:0}.icon{width:18px;height:18px;display:inline-block;flex:none;vertical-align:middle}
+.top{background:var(--panel);border-bottom:1px solid var(--line)}
+.head,main{width:min(100% - 7vw,1440px);margin:auto}
+.head{min-height:68px;gap:clamp(16px,3.7vw,72px);display:flex;align-items:center}
+.brand{font-size:21px;font-weight:750;letter-spacing:-.7px;gap:9px}
+.logo{width:35px;height:35px;display:grid;place-items:center;border-radius:11px;background:#077566}
+nav{gap:4px}nav button{display:flex;align-items:center;justify-content:center;gap:7px;line-height:24px;font-size:14px;font-weight:600;color:var(--dim);padding:9px 14px;white-space:nowrap;border-radius:9px}
+nav button.active{background:var(--mint);color:var(--teal)}
+.search{margin-left:auto;background:var(--soft);border:1px solid var(--line);color:var(--dim);padding:8px 10px;border-radius:10px;width:clamp(160px,17vw,250px);font-size:13px}
+kbd{margin-left:auto;font:12px 'Segoe UI';border:1px solid var(--line);border-radius:5px;padding:0 6px;background:var(--panel)}
+main{padding:24px 0 100px}.title{margin:0 0 19px;gap:12px}.title .pair{gap:18px}
+.group{background:#e8edf3;border-radius:9px;gap:2px;padding:4px;max-width:100%;width:fit-content}
+.group button{padding:5px 16px;font-size:13px;white-space:nowrap;color:var(--dim);font-weight:600;line-height:21px;border-radius:6px}
+.group button[aria-pressed=true]{color:var(--ink);background:var(--panel);box-shadow:0 1px 5px #20304b15}
+.group.owner button[aria-pressed=true]{color:var(--teal)}
+.tool,.btn{border:1px solid var(--line);border-radius:8px;background:var(--panel);justify-content:center;padding:8px 13px;font-weight:600;font-size:13px;white-space:nowrap}
+.btn:hover,.tool:hover{border-color:var(--teal)}.btn.main{background:var(--teal);border:1px solid transparent;color:var(--panel)}
+.btn.main:hover{filter:brightness(1.12)}
+.dot,.sw{width:7px;height:7px;border-radius:50%;background:var(--teal);display:inline-block;flex-shrink:0}.sw{width:10px;height:10px;border-radius:3px}
+.sample{display:inline-flex;align-items:center;gap:5px;color:var(--dim);font-size:12px;border:1px solid var(--line);border-radius:6px;padding:3px 8px;white-space:nowrap;background:var(--panel)}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);min-width:0}
+.pad{padding:20px 24px}
+.overview{display:grid;grid-template-columns:minmax(0,1.38fr) minmax(435px,1fr);gap:18px;margin-bottom:18px}
+.num{font-size:32px;letter-spacing:-.9px;font-weight:660;line-height:1.25}
+.mnum{gap:8px;align-items:baseline;flex-wrap:wrap}
+.unit{font-size:14px;letter-spacing:0;color:var(--dim);font-weight:500}
+.kicker{font-size:13px;font-weight:530;color:var(--dim)}.metric{display:grid;gap:5px}.metric b{font-size:21px;font-weight:640;letter-spacing:-.4px;line-height:1.3}
+.tiny{background:transparent;padding:0}.tiny button{font-size:12px;padding:4px 10px;font-weight:500}
+.tiny button[aria-pressed=true]{box-shadow:none;background:var(--mint);color:var(--teal);font-weight:650}
+.trend{position:relative}.trend svg{width:100%;height:116px;overflow:visible;display:block;margin:11px 0 4px}
+.axis{display:flex;justify-content:space-between;color:var(--dim);font-size:11px}
+.ring{width:135px;height:135px;border-radius:50%;display:grid;place-items:center;flex:none;position:relative}
+.ring:before{content:"";background:var(--panel);position:absolute;inset:14px;border-radius:50%}.ring>div{position:relative;text-align:center;line-height:1.3}
+.ring b{font-size:22px;letter-spacing:-.4px;display:block;margin-top:1px}.allocation{gap:clamp(18px,2.4vw,42px);flex:1;justify-content:space-between}
+.legends{display:grid;gap:15px;flex:1}.legend{display:grid;grid-template-columns:12px minmax(45px,1fr) auto 56px;gap:8px;align-items:center;font-size:14px}
+.legend b{text-align:right}.divider{border-top:1px solid var(--line);padding-top:13px}.allocationBox{display:flex;flex-direction:column;justify-content:space-between;gap:16px}
+.tablehead{padding:15px 22px;gap:10px;flex-wrap:wrap}.count{font-size:12px;padding:2px 7px;font-weight:550;background:var(--soft);color:var(--dim);border-radius:6px}
+.tablehead .group{padding:3px;background:var(--soft);border:1px solid var(--line)}.tablehead .group button{padding:2px 12px}
+.tablehead button.link{font-size:13px;color:var(--teal);font-weight:600}
+.tabbox{overflow:hidden}.scroller{overflow-x:auto}table{border-collapse:collapse;text-align:left;white-space:nowrap;width:100%}
+thead{background:var(--soft);color:var(--dim)}th{font-size:12px;font-weight:550;padding:10px 15px}
+td{padding:10px 15px;font-weight:500;border-top:1px solid var(--line);font-size:14px}
+th:first-child,td:first-child{padding-left:23px}th:last-child,td:last-child{padding-right:20px}
+tbody tr[data-open]{cursor:pointer}tbody tr[data-open]:hover,tbody tr.sel{background:var(--mint)}tr.sel td:first-child{box-shadow:inset 3px 0 var(--teal)}
+.r{text-align:right}.symbol{text-align:left;line-height:1.32;gap:10px}.symbol b{display:block;font-size:14px}.symbol small{font-size:11.5px}
+.coin{height:34px;width:34px;border:1px solid #8492a61c;border-radius:10px;background:var(--tint);color:var(--tone);font-weight:700;display:grid;place-items:center;letter-spacing:-.2px;flex:none;font-size:14px}
+.wbar{height:5px;display:inline-block;border-radius:8px;width:55px;background:var(--line);overflow:hidden;vertical-align:middle;margin-right:10px}
+.wbar i{display:block;height:100%;border-radius:8px;background:var(--teal)}.reason{font-size:12px;font-weight:500;padding:3px 8px;display:inline-block;color:var(--dim);background:var(--soft);border:1px solid var(--line);border-radius:6px}
+.tag{background:var(--mint);color:var(--teal);width:fit-content;border-radius:7px;font-weight:600;font-size:12px;padding:4px 8px;gap:6px;white-space:nowrap}
+.tag .dot{background:currentColor;width:6px;height:6px}.tag.warn,.warn{background:var(--sand);color:var(--amber)}.tag.off{background:var(--soft);color:var(--dim)}
+.arrow{color:var(--muted);width:30px}.footnote{font-size:12px;color:var(--dim);margin:14px 2px 0}.grid2,.split,.two-blocks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.choice{cursor:pointer;display:inline-flex;align-items:center;gap:6px;color:var(--dim);font-size:13px}
+.mobile{display:none}
+
+.vB{--bg:#f3f6fa;--r:10px;--teal:#275dba;--mint:#e7f0ff}
+.vB .head{width:100%;padding:20px 13px;flex-direction:column;align-items:stretch;gap:25px;min-height:100%}
+.vB .brand{margin-left:10px}.vB .logo{background:var(--teal)}
+.vB nav{display:grid;gap:6px}.vB nav button{justify-content:flex-start;gap:12px;padding:10px 16px}
+.vB .search{width:100%;margin-top:auto}.vB .top{position:fixed;inset:0 auto 0 0;width:180px;border-right:1px solid var(--line)}
+.vB .work{margin-left:180px}.vB main{width:min(100% - 48px,1550px)}.vB .title{margin-bottom:15px}
+.strip{display:flex;gap:20px;margin-bottom:16px;padding:18px 0}.strip .metric{flex:1;padding:0 24px;border-left:1px solid var(--line);gap:4px;white-space:nowrap}
+.strip .metric:first-child{border:0}.strip .metric b{font-size:23px}
+.split{grid-template-columns:minmax(0,1.42fr) minmax(370px,1fr);align-items:start;gap:16px}
+.focus{padding:21px}.dense td,.dense th{padding:9px}.dense th:first-child,.dense td:first-child{padding-left:16px}
+.dense .tablehead{padding:14px 16px}.dense td:last-child{padding-right:14px}.dense .symbol{gap:8px}
+.vC{--bg:#101921;--panel:#19252f;--ink:#f0f6f7;--dim:#a5b6c4;--line:#30404d;--soft:#202f3a;--mint:#24473f;--teal:#8be1c7;--blue:#94b7f4;--amber:#fdcd80;--sand:#463620;--r:12px}
+.vC .top{background:var(--bg)}.vC .group:not(.tiny){background:var(--soft)}.vC .num{font-size:36px}.vC .wbar{background:#354957}
+.map{display:flex;gap:4px;height:235px;overflow:hidden;border-radius:10px}.treenode{min-height:0;min-width:0;display:flex;gap:4px}
+.leaf{border-radius:5px;padding:7px;overflow:hidden;color:white;background:var(--leaf);text-align:left;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.leaf strong{font-size:17px;white-space:nowrap}.leaf span{font-size:14px;color:#ffffffd9}
+.leaf:hover{color:white;box-shadow:inset 0 0 0 2px #fff;filter:brightness(1.1)}
+.legendC{display:flex;align-items:center;gap:19px;color:var(--dim);font-size:13px;flex-wrap:wrap}
+.heroC{display:grid;grid-template-columns:minmax(240px,.44fr) minmax(0,1.65fr);gap:32px;margin-bottom:16px}
+.stripC{display:grid;gap:18px;align-content:center}.stripC p{font-size:13px}
+.trackbar{height:10px;display:flex;gap:3px;border-radius:4px;overflow:hidden}.trackbar i{display:block}
+.codes{font-size:12px;color:var(--dim);letter-spacing:.15px}
+.info{padding:14px 16px;border-radius:10px;background:var(--soft);line-height:1.7}
+.note{border-radius:9px;padding:11px 14px;font-size:13px;line-height:1.55}
+.bordered{border:1px solid var(--line);border-radius:10px;padding:15px}.details p,.idea p{line-height:1.72;font-size:13.5px}
+.detailHead .symbol b{font-size:18px}.detailHead .coin{width:42px;height:42px;font-size:16px}
+.detailHead{margin-bottom:5px}
+.subline{display:flex;align-items:center;margin:6px 0 0;gap:7px}
+.gridNotes{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.gridNotes .info{display:grid;gap:6px}
+.lastline{padding:12px 0 0;border-top:1px solid var(--line);font-size:12px;color:var(--dim)}
+.event{display:flex;gap:16px;align-items:center;padding:14px 0}.event+.event{border-top:1px solid var(--line)}
+.event>div{flex:1}.event .meta{font-size:12px;color:var(--dim)}
+.rule{display:flex;align-items:flex-start;gap:10px;cursor:pointer;padding:12px 13px;border:1px solid var(--line);border-radius:10px}
+.rule input{margin:4px 2px;accent-color:var(--teal)}.rule:has(:checked){background:var(--mint);border-color:var(--teal)}
+.reasonbar{display:flex;gap:6px;flex-wrap:wrap}.reasonbar button{border-radius:8px;border:1px solid var(--line);font-size:13px;padding:6px 12px;background:var(--panel)}
+.reasonbar button[aria-pressed=true]{background:var(--mint);color:var(--teal);border-color:var(--teal);font-weight:600}
+dialog{width:min(540px,100vw);height:100dvh;max-width:100%;max-height:100%;margin:0 0 0 auto;background:var(--panel);border:0;padding:0 25px 28px;color:var(--ink);box-shadow:-10px 0 90px #00162922;overscroll-behavior:contain}
+dialog::backdrop{background:#0d1a2e61;backdrop-filter:blur(2px)}
+dialog .closebar{position:sticky;top:0;background:var(--panel);padding:18px 0 14px;z-index:5;margin-bottom:18px;border-bottom:1px solid var(--line)}
+.closebar .tool{padding:7px}body:has(dialog[open]){overflow:hidden}
+.listlink{padding:12px 0;border-bottom:1px solid var(--line);width:100%;text-align:left}
+.panelbar{display:flex;align-items:center;justify-content:space-between;font-size:13px;flex-wrap:wrap;gap:10px}
+.panelbar a{color:var(--teal)}.review{color:var(--dim);font-size:13px}
+.tagline{color:var(--dim);font-size:13px;margin-top:3px;line-height:1.6}.searchbar{display:flex;gap:6px;align-items:center}#q{width:100%;font-size:16px}
+.idea{display:grid;gap:15px}.idea h3{font-size:16px}.ideas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.idea footer{align-self:end}.idea .reasonbar{gap:6px}
+.switcher{display:flex;align-items:center;gap:6px;padding:6px;border-radius:28px;background:#162636;color:white;box-shadow:0 5px 26px #0a19332f;border:1px solid #ffffff43;font-size:13px;white-space:nowrap}
+.float{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:10}.switcher button{color:#fbfdff;font-weight:500;min-height:32px;padding:0 10px;border-radius:20px}
+.switcher button[aria-pressed=true]{background:#d3f7e9;color:#005d4e;font-weight:700}
+.switcher button:hover{box-shadow:inset 0 0 0 1px #ffffff74}
+.switcher .change{display:grid;place-items:center;padding:0 6px;width:30px}.caption{font-size:11px;color:#a5b9c9;border-right:1px solid #41505d;padding:0 11px 0 1px}
+#toast{position:fixed;top:18px;z-index:20;background:var(--ink);color:var(--panel);left:50%;transform:translateX(-50%);padding:12px 18px;max-width:96vw;box-shadow:0 3px 22px #15233826;border-radius:10px}
+[hidden]{display:none!important}
+@media (min-width:1750px){main,.head{width:90%;max-width:1800px}.overview{grid-template-columns:1.7fr 1fr}.pad{padding:23px 30px}.trend svg{height:147px}.ring{height:155px;width:155px}}
+@media(max-width:1280px){.vB .top{width:150px}.vB .work{margin-left:150px}.vB nav button{padding:10px}.strip{gap:0}.strip .metric{padding:0 16px}.strip .metric b{font-size:20px}.dense .hideSmall{display:none}.head{gap:22px}nav button{padding:8px 11px}.vB main{width:calc(100% - 32px)}.split{grid-template-columns:minmax(0,1.3fr) minmax(340px,1fr)}}
+@media(max-width:1120px){.head,main{width:95%}.hideMid{display:none}nav button .icon{display:none}td,th{padding-left:10px;padding-right:10px}.ring{width:112px;height:112px}.allocation{gap:16px}.pad{padding:18px}.legend{font-size:13px}.ideas{grid-template-columns:repeat(2,minmax(0,1fr))}
+.vB .head{padding:14px 8px}.vB .top{width:128px}.vB .work{margin-left:128px}.vB .brand{margin-left:0}.vB .search{justify-content:center}.vB kbd{display:none}.vB .focus{padding:16px}.vB .dense .symbol .coin{display:none}}
+@media(max-width:960px){.overview{grid-template-columns:minmax(0,1fr) minmax(330px,1fr);gap:12px}.hideSmall,.wbar{display:none}.allocation{gap:14px}.ring{width:96px;height:96px}.ring:before{inset:10px}.ring b{font-size:17px}.legend{grid-template-columns:10px 1fr auto auto;gap:5px}.num{font-size:27px}
+.head,.vB .head{width:95%;padding:12px 0;gap:12px;flex-direction:row;align-items:center;min-height:0}.vB .search,.search{width:auto;font-size:0;margin:0 0 0 auto;gap:0}.search kbd{display:none}
+.vB .top{width:auto;position:static}.vB .work{margin:0}.vB nav{display:flex}.split{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}.vB .dense .symbol .coin{display:grid}.vB .focus{display:none}
+.vB .dense .hideSmall{display:table-cell}.strip .metric b{font-size:18px}.dense .wbar{display:inline-block}
+.heroC{gap:18px;grid-template-columns:215px minmax(0,1fr)}.vC .num{font-size:29px}.leaf strong{font-size:14px}}
+@media(max-width:770px){main,.vB main{width:calc(100% - 28px);padding:16px 0 94px}.head,.vB .head{width:calc(100% - 28px);flex-wrap:wrap;padding:10px 0;gap:8px}.brand{font-size:19px}.logo{width:31px;height:31px}
+nav,.vB nav{width:100%;order:4;gap:1px;justify-content:space-between}nav button,.vB nav button{padding:5px 7px;font-size:13px;flex:1}
+.search,.vB .search{font-size:12px;gap:6px;padding:6px 10px}
+.title{gap:8px;margin-bottom:12px}.title .pair{justify-content:space-between;width:100%;gap:5px}
+h1{font-size:21px}.title .group button{padding:4px 12px;font-size:12px}.title .small{font-size:11px}
+.overview{grid-template-columns:1fr;margin-bottom:12px}.pad,.focus{padding:15px}.allocationBox{gap:12px}
+.trend svg{height:95px}.num{font-size:27px}.allocation{gap:22px}
+.tablehead,.dense .tablehead{padding:12px 14px}h2{font-size:16px}
+.tabbox .tablehead .group button{padding:3px 9px}.tabbox .tablehead .group{border:0}
+.desktop,.wbar,.dense .wbar,.vB .dense .hideSmall,.compact .qty,.arrow{display:none!important}.mobile{display:flex}
+.tabbox td,.tabbox th,.dense td,.dense th{padding:10px 6px;font-size:13px}.tabbox th{font-size:11px}
+.tabbox td:first-child,.tabbox th:first-child{padding-left:13px}.tabbox td:last-child,.tabbox th:last-child{padding-right:11px}
+.mobileCell{display:table-cell!important;text-align:right;padding-right:14px!important}
+.symbol{gap:6px}.symbol b{font-size:13px}.symbol .coin{width:29px;height:29px;font-size:12px}
+.strip{display:grid;grid-template-columns:1fr 1fr;gap:16px 0;padding:16px 0}.strip .metric:nth-child(odd){border-left:0}.strip .metric{padding:0 14px}
+.heroC{grid-template-columns:1fr;gap:18px}.stripC{gap:12px}.legendC{gap:10px;font-size:12px}.leaf strong{font-size:12px}.leaf span{font-size:12px}.leaf{padding:1px}.map{height:198px}
+.split,.two-blocks,.ideas,.grid2{grid-template-columns:1fr;gap:12px}.gridNotes{grid-template-columns:1fr;gap:8px}
+.caption{display:none}.switcher{gap:2px;padding:5px}.switcher button{padding:0 8px;font-size:12px}.float{bottom:12px}
+dialog{padding:0 17px 24px}.event{gap:6px}.event .symbol .coin{display:none}.event .symbol{min-width:74px}
+.event .infoTag{flex-basis:40%}.event .meta{font-size:11px}.event select{font-size:12px;padding:6px}
+.smwrap{flex-wrap:wrap}.vC .symbol .coin{display:grid}
+}
+@media(max-width:400px){.switcher button{padding:0 6px}.switcher .change{width:24px;padding:0 3px}.symbol .coin,.vB .dense .symbol .coin,.vC .symbol .coin{display:none}nav button,.vB nav button{font-size:12px;padding:5px 4px}.tag{font-size:11px;padding:3px 6px}.tiny button{padding:4px 6px}.tablehead .group button{font-size:12px}.sample{font-size:11px}.allocation{gap:12px}.leaf{font-size:11px}.legend{font-size:12px}}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+#app{height:calc(100dvh - 68px);overflow-y:auto;scrollbar-gutter:stable}main,.vB main{padding-bottom:24px}
+body:has(dialog[open]) #app{overflow:hidden}.float{bottom:11px}
+.vB .top{bottom:68px}.vB .search{margin-bottom:10px}
+.group.reasonbar{flex-wrap:wrap;background:none;padding:0;gap:7px}.group.reasonbar button{font-size:13px;padding:6px 13px;color:var(--dim)}
+.group.reasonbar button[aria-pressed=true]{background:var(--mint);color:var(--teal);box-shadow:none}
+@media(max-width:770px){#app{scrollbar-gutter:auto;height:calc(100dvh - 60px)}.float{bottom:7px}
+.map{height:auto;display:grid;gap:5px;grid-template-columns:repeat(3,minmax(0,1fr))}.map .treenode{display:contents}.map .leaf{min-height:57px;padding:3px}.leaf strong{white-space:normal}
+.vC .map{display:flex;height:285px}.vC .map .treenode{display:flex}.vC .map .leaf{min-height:0;padding:0}.vC .map .leaf strong{font-size:clamp(10px,3.1vw,13px);overflow-wrap:anywhere;line-height:1.2}.vC .leaf span{font-size:10px}.vC .leaf{row-gap:2px}
+.map>.treenode{flex-direction:column!important}.map>.treenode>.treenode{flex-direction:row!important}.map>.treenode>.treenode>.treenode{flex-direction:column!important}.map>.treenode>.treenode>.treenode>.treenode{flex-direction:row!important}.map>.treenode>.treenode>.treenode>.treenode>.treenode{flex-direction:column!important}
+.group.reasonbar button{padding:5px 9px}.event .meta{white-space:nowrap}.event select{max-width:90px}
+}
+@media(max-width:360px){.event .meta{white-space:normal}.event select{max-width:75px}.vC .map .leaf strong{font-size:10px}}
+</style>
+</head>
+<body>
+<div id="app"></div><div class="float" id="switch"></div>
+<dialog id="drawer" aria-labelledby="dialog-title"></dialog><div id="toast" role="status" hidden></div>
+<script>
+
+'use strict'
+const $=s=>document.querySelector(s), fmt=(n,d=3)=>n.toLocaleString('en-US',{maximumFractionDigits:d}), money=n=>fmt(n,0), pct=(n,t)=>(n/t*100).toFixed(1)+'%', variants=['A','B','C'], vnames=['資產總覽','逐檔檢視','配置地圖']
+const paths={
+ home:'M4 3h6v10H4zM14 3h6v6h-6zM4 17h6v4H4zM14 13h6v8h-6z',
+ find:'M4 13l5-5 5 5 7-8M15 5h6v6M4 19h17',
+ watch:'M6 3h12v18l-6-4-6 4z', lab:'M8 3h8M10 3v7L4 20h16l-6-10V3M8 14h8', logs:'M4 5v5h5M4.2 10A8.5 8.5 0 1 1 5 17M12 7v5l3 2',
+ loop:'M20 7v5h-5M20 12a8 8 0 1 0-2 5',
+ search:'M17 17l4 4M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0',
+ right:'M9 5l7 7-7 7',left:'M15 5l-7 7 7 7',close:'M5 5l14 14M19 5L5 19',down:'M6 9l6 6 6-6', sort:'M8 4v16l-4-4M8 20l4-4M16 20V4l4 4M16 4l-4 4',
+ info:'M12 11v5M12 8h.02M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0',check:'M4 12l5 5L20 6',
+ add:'M5 12h14M12 5v14',arrow:'M4 12h16M14 6l6 6-6 6'
+}
+const icon=n=>`<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="${paths[n]}"/></svg>`
+const logo=`<span class="logo"><svg viewBox="0 0 34 34" width="29" height="29" aria-hidden="true"><path d="M4 24L12 9l5 10 6-10 7 15" fill="none" stroke="white" stroke-linejoin="round" stroke-width="3.5"/><circle cx="17" cy="25" r="2" fill="#9beace"/></svg></span>MME`
+const navs={home:'資產總覽',find:'市場探索',watch:'關注清單',lab:'策略研究',logs:'股數紀錄'}
+const getV=()=>new URLSearchParams(location.search).get('variant')
+let variant=variants.includes(getV())?getV():'A',page='home',owner='CCC',market='全部',onlyShared=false,selected='A',period='3 個月',order=1,cat='全部'
+const people=['CCC','YA'], fx=32, cash={CCC:[216000,3200], YA:[179500,840]}, watch=new Set(['I','J']), preferences={}, annotations={}, reasonTypes=['基本面','產業','事件','動能','技術面']
+const tickers=[
+ ['A','星瀚半導體','90A1',440,1200,360,'星','#246cc1','#e6f0fc','基本面','技術面','新製程的良率改善，若能帶動毛利回升，獲利結構就會改善。','下次法說確認良率與新製程毛利。','連兩季毛利回落，重新檢查假設。','收盤跌破前波支撐 450','技術出場待檢查','法說會摘要'],
+ ['B','Northline','NRLN',181.5,62.5,35,'N','#674bb8','#efebff','動能','動能','產業相對強度維持領先，回檔期間成交量收斂。','確認相對強度能否留在同業前段。','強度排名連續下滑，且量能消退。','收盤跌破近 20 日低點','趨勢正常','價量與相對強度'],
+ ['C','沐川電機','90A3',141,2200,800,'沐','#077b68','#e3f5f0','產業','事件','電網更新帶動設備需求，中期訂單能見度改善。','追蹤新訂單與出貨進度。','擴建計畫取消或交期延後。','收盤跌破整理區間下緣','接近支撐','產業月報'],
+ ['D','Amber Cloud','AMCL',99.5,83,50,'A','#ad5e0f','#fff0df','事件','基本面','新產品預定上市，觀察試用客戶轉為付費的情況。','在發表會後追蹤轉換率。','正式上市延後或企業客戶流失。','收盤跌破前波低點','趨勢正常','產品發表會'],
+ ['E','峰谷光電','90A5',206,1000,0,'峰','#975787','#f8eaf4','技術面','技術面','突破前期箱頂，回測時賣壓減輕。','留意缺口與成交量。','收盤重新跌回箱內。','連兩日收在箱頂之下','趨勢正常','日線型態'],
+ ['F','Arbor Systems','ARBR',119,40,23.25,'R','#226283','#e2f2f8','基本面','事件','訂閱續約率維持高檔，可望改善現金流。','等候下一季財報。','續約率落至觀察區間以下。','收盤跌破季線','行情待確認','財報摘要'],
+ ['G','巨洋精密','90A7',85,1200,0,'巨','#4f6976','#e8eff1','動能','產業','近月相對表現轉強。','追蹤成交量。','量價背離。','收盤跌破波段低點','趨勢正常','價量統計'],
+ ['H','遠野材料','90A8',90,1000,1500,'遠','#717332','#f3f4de','產業','產業','產業庫存回到歷史區間。','追蹤庫存與報價。','庫存上升而需求持平。','收盤跌破平台低點','趨勢正常','產業月報'],
+ ['I','雲澤網通','90A9',75,0,980,'雲','#3158aa','#e5eafa','產業','動能','資料中心交換器升級帶動出貨。','觀察新平台交貨量。','出貨增速連兩月下滑。','收盤跌破前低','接近支撐','產業月報'],
+ ['J','Field Works','FLWK',73.3,25,0,'F','#4664d2','#ebefff','技術面','技術面','量增突破並回測支撐。','等候回測確認。','放量跌破支撐。','收盤跌破支撐','趨勢正常','日線型態'],
+ ['K','青石能源','90B1',178,0,0,'青','#247464','#e1f2ed','事件','事件','新廠通過驗收，後續產能有機會增加。','觀察新廠實際稼動率。','驗收後出貨不如預期。','有效跌破上升趨勢線','趨勢正常','重大訊息'],
+ ['L','Vale Compute','VLCP',101,0,0,'V','#535895','#eeedff','動能','動能','成交量高於月均量，在同類股中相對強勢。','留意是否放量突破區間。','量縮且相對強度回落。','收盤跌破前低','趨勢正常','價量觀察']
+].map(([id,name,code,price,CCC,YA,initial,tone,tint,c,y,thesis,next,fail,exit,status,source])=>({id,name,code,price,CCC,YA,initial,tone,tint,c,y,thesis,next,fail,exit,status,source,us:!code.startsWith('90')}))
+const item=id=>tickers.find(s=>s.id===id)
+const reason=(s,o)=>o==='YA'?s.y:s.c
+const value=(s,o)=>s.price*s[o]*(s.us?fx:1)
+const extra={A:['回測突破後的平台時量縮，前波支撐是這筆持倉的觀察重點。','檢查回測後能否站回平台。','收盤跌破平台後未能收回。'],C:['新廠擴建案即將進入驗收，追蹤設備出貨時程。','下次驗收進度公告。','驗收時程延後。'],D:['企業訂閱帶動經常性營收增加。','核對下一季續約率。','續約率反轉。'],F:['觀察新市場的正式簽約進度。','新合約對外公告。','合約取消。'],I:['近期同業相對強度上升。','觀察成交量與前高。','相對強度下滑。']}
+function facts(s,o){return o==='YA'&&extra[s.id]?extra[s.id]:[s.thesis,s.next,s.fail]}
+function summary(o){
+ const positions=tickers.filter(s=>s[o]>0).sort((a,b)=>value(b,o)-value(a,o)), [nt,usd]=cash[o],money=nt+usd*fx
+ const sums=[false,true].map(us=>positions.filter(s=>s.us===us).reduce((v,s)=>v+value(s,o),0))
+ return {positions,nt,usd,money,tw:sums[0],us:sums[1],total:money+sums[0]+sums[1]}
+}
+function list(o){return summary(o).positions.filter(s=>(market==='全部'||(s.us?'美股':'台股')===market)&&(!onlyShared||owner!=='一起'||(s.CCC&&s.YA))).sort((a,b)=>order*(value(b,o)-value(a,o)))}
+function tag(s){const v=s.status;return `<span class="tag ${v==='行情待確認'?'off':v==='趨勢正常'?'':'warn'}"><i class="dot"></i>${v}</span>`}
+function symbol(s){return `<span class="symbol"><span class="coin" style="--tone:${s.tone};--tint:${s.tint}">${s.initial}</span><span><b>${s.name}</b><small>${s.code} · ${s.us?'美股':'台股'}</small></span></span>`}
+function group(prop,values,current,cls='',label=''){return `<div role="group" aria-label="${label||prop}" class="group ${cls}">${values.map(v=>`<button data-${prop}="${v}" aria-pressed="${v===current}">${v}</button>`).join('')}</div>`}
+const ownerSwitch=()=>group('owner',[...people,'一起'],owner,'owner','帳戶檢視')
+const metric=(label,v,sub='')=>`<div class="metric"><span class="kicker">${label}</span><b>${v}</b>${sub?`<small>${sub}</small>`:''}</div>`
+const ranges=['1 個月','3 個月','6 個月']
+const colors=['#128573','#5477cd','#e7b567']
+const dataLegend=o=>{const a=summary(o);return [['台股',a.tw],['美股',a.us],['現金',a.money]]}
+const sw=i=>`<i class="sw" style="background:${colors[i]}"></i>`
+const dateLabels=[['12/01','12/08','12/15','12/22','12/29'],['10/01','10/23','11/14','12/06','12/29'],['07/01','08/15','09/30','11/14','12/29']]
+function series(o,stock){
+ const a=summary(o),t=stock?stock.price:a.total,seed=(stock?stock.id.charCodeAt(0):4)+(o==='YA'?19:0),i=stock?0:ranges.indexOf(period),n=[29,90,182][i]
+ const v=Array.from({length:n},(_,k)=>{let x=k/(n-1);return .082*x+.008*Math.sin(16*x+seed)+.011*Math.sin(31*x+seed*.7)+.004*Math.sin(227*x)+.005*Math.cos(k*13.4+seed)+(seed%3)*.002*Math.sin(k*2)-.029*Math.exp(-((x-.53)**2)/.003)-(stock?.id==='A'?Math.max(0,x-.67)*.39:0)})
+ return v.map(a=>Math.round(t*(1+(a-v.at(-1))*(stock?1.4:[.33,.8,1.2][i]))*100)/100)
+}
+let svgId=0
+function chart(o,s){
+ const values=series(o,s),min=Math.min(...values),max=Math.max(...values),id='area'+ ++svgId,idx=s?0:ranges.indexOf(period)
+ const points=values.map((v,i)=>[i*600/(values.length-1),105-(v-min)/(max-min)*96])
+ const coords=points.map(p=>p.map(a=>a.toFixed(1)).join(',')).join(' '),col=s&&s.id==='A'?'var(--amber)':'var(--teal)'
+ return `<figure class="trend" aria-label="${s?'股價':'總資產'}變化示意">
+ <svg viewBox="0 0 600 120" preserveAspectRatio="none" role="img"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${col}" stop-opacity=".2"/><stop offset="1" stop-color="${col}" stop-opacity=".01"/></linearGradient></defs>
+ ${[10,45,80,115].map(y=>`<path d="M0 ${y}H600" stroke="var(--line)" stroke-dasharray="3 4"/>`).join('')}
+ <polygon points="0,120 ${coords} 600,120" fill="url(#${id})"/><polyline points="${coords}" fill="none" stroke="${col}" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+ ${s?.id==='A'?`<path d="M0 ${105-(450-min)/(max-min)*96}h600" stroke="var(--amber)" stroke-width="1" stroke-dasharray="6 5"/>`:''}
+ <circle cx="600" cy="${points.at(-1)[1]}" r="4" fill="${col}" stroke="var(--panel)" stroke-width="2"/></svg>
+ <div class="axis">${dateLabels[idx].map(v=>`<span>${v}</span>`).join('')}</div></figure>`
+}
+function VariantA(o){
+ const a=summary(o),start=series(o)[0],diff=a.total-start,legs=dataLegend(o)
+ return `<div class="overview">
+ <section class="box pad">
+ <div class="spread wrap"><h2>總資產 <small>· TWD</small></h2>${group('period',ranges,period,'tiny','資產圖表期間')}</div>
+ <div class="mnum"><strong class="num">${money(a.total)}</strong><span class="small accent">${diff>=0?'+':''}${money(diff)} 元</span><span class="small">期間變動（曲線示意）</span></div>
+ ${chart(o)}</section>
+ <section class="box pad allocationBox"><div class="spread"><h2>資產配置</h2><small>折合台幣</small></div>
+ <div class="allocation flex">
+ <div class="ring" style="background:conic-gradient(${colors[0]} 0 ${pct(a.tw,a.total)},var(--panel) 0 ${pct(a.tw+a.total*.007,a.total)},${colors[1]} 0 ${pct(a.tw+a.us,a.total)},var(--panel) 0 ${pct(a.tw+a.us+a.total*.007,a.total)},${colors[2]} 0 99.4%,var(--panel) 0)">
+ <div><small>現金水位</small><b>${pct(a.money,a.total)}</b></div></div>
+ <div class="legends">${legs.map(([k,v],i)=>`<div class="legend">${sw(i)}<span>${k}</span><span>${money(v)}</span><b>${pct(v,a.total)}</b></div>`).join('')}</div>
+ </div><div class="divider spread small wrap"><span>台幣現金　<b class="ink">$${money(a.nt)}</b></span><span>美元現金　<b class="ink">US$${money(a.usd)}</b></span></div>
+ </section></div>${holdings(o)}`
+}
+function scopeTools(){return `<div class="flex wrap">${owner==='一起'?`<label class="choice"><input type="checkbox" id="onlyShared" ${onlyShared?'checked':''}>只看共同持股</label>`:''}${group('market',['全部','台股','美股'],market,'','市場篩選')}</div>`}
+function holdings(o,compact=false,comparing=false){
+ const a=summary(o),rows=list(o)
+ return `<section class="box tabbox ${compact?'dense compact':''}"><div class="spread tablehead">
+ <div class="pair"><h2>${comparing?o+' · 持股':'持股明細'}</h2><span class="count">${rows.length} 檔</span></div>
+ ${comparing?'':scopeTools()}</div>
+ <div class="scroller"><table><thead><tr>
+ <th>標的</th><th class="r desktop qty">股數</th>${compact?'':`<th class="r desktop">股價（原幣）</th>`}
+ <th class="r"><button data-act="sort" title="依市值排序">市值 · 台幣 ${order===1?'↓':'↑'}</button></th>
+ <th class="r desktop ${compact?'hideSmall':''}">占總資產</th><th class="desktop ${compact?'hideSmall':''}">買入理由</th><th class="mobileCell">技術狀態</th><th class="arrow" aria-label="詳情"></th></tr></thead>
+ <tbody>${rows.map(s=>`<tr data-open="${s.id}" data-who="${o}" class="${compact&&!comparing&&selected===s.id?'sel':''}">
+ <td><button data-open="${s.id}" data-who="${o}">${symbol(s)}</button></td>
+ <td class="r desktop qty">${fmt(s[o])}</td>
+ ${compact?'':`<td class="r desktop"><small>${s.us?'US$':'NT$'}</small> ${s.price.toFixed(2)}</td>`}
+ <td class="r"><strong>${money(value(s,o))}</strong><small class="mobile" style="justify-content:end">${pct(value(s,o),a.total)}</small></td>
+ <td class="r desktop ${compact?'hideSmall':''}">${compact?'':`<span class="wbar"><i style="width:${pct(value(s,o),a.total)};background:${colors[+s.us]}"></i></span>`}${pct(value(s,o),a.total)}</td>
+ <td class="desktop ${compact?'hideSmall':''}"><span class="reason">${reason(s,o)}</span></td>
+ <td class="mobileCell">${tag(s)}</td><td class="arrow">${icon('right')}</td></tr>`).join('')}</tbody>
+ </table></div>${rows.length?'':'<p class="pad dim">這個篩選範圍沒有持股。</p>'}</section>`
+}
+function VariantB(o){
+ const a=summary(o),rows=list(o)
+ const s=rows.find(s=>s.id===selected)||rows[0]
+ if(s) selected=s.id
+ return `<div class="strip box">${metric('總資產 · TWD',money(a.total),'12/29 試算表快照')}
+ ${metric('現金水位',pct(a.money,a.total),`NT$${money(a.nt)} ＋ US$${money(a.usd)}`)}
+ ${metric('台股市值',money(a.tw),pct(a.tw,a.total)+' 配置')}${metric('美股市值',money(a.us),pct(a.us,a.total)+' 配置')}</div>
+ <div class="split">${holdings(o,true)}<section class="focus box">${s?details(s,o,true):'沒有符合的持股'}</section></div>`
+}
+function treemap(nodes,vertical=true){
+ if(nodes.length===1){
+ const {s,o,w}=nodes[0]
+ return `<button data-open="${s.id}" data-who="${o}" class="leaf" style="--leaf:${s.us?['#365799','#345085','#4469a5'][s.id.charCodeAt(0)%3]:['#197861','#18675a','#24806f','#135946'][(s.id.charCodeAt(0)>>1)%4]};flex:${w} 1 0"><strong>${s.us?s.code:s.name}</strong><span>${pct(w,summary(o).total)}</span></button>`
+ }
+ const total=nodes.reduce((v,n)=>v+n.w,0)
+ let k=1,left=nodes[0].w
+ while(k<nodes.length-1&&Math.abs(left+nodes[k].w-total/2)<Math.abs(left-total/2)){left+=nodes[k++].w}
+ return `<div class="treenode" style="flex:${total} 1 0;flex-direction:${vertical?'row':'column'}">${treemap(nodes.slice(0,k),!vertical)}${treemap(nodes.slice(k),!vertical)}</div>`
+}
+function VariantC(o){
+ const a=summary(o),legs=dataLegend(o)
+ return `<section class="box pad heroC"><div class="stripC"><div><p class="dim">總資產 · TWD</p><div class="num">${money(a.total)}</div></div>
+ <div><div class="spread"><span>現金水位</span><b>${pct(a.money,a.total)}</b></div><p class="dim">NT$${money(a.nt)} ＋ US$${money(a.usd)}</p></div>
+ <div class="stack"><div class="trackbar">${legs.map(([,v],i)=>`<i style="flex:${v};background:${colors[i]}"></i>`).join('')}</div>
+ ${legs.map(([k,v],i)=>`<div class="spread"><div class="flex small">${sw(i)}${k}</div><span>${money(v)}</span><b>${pct(v,a.total)}</b></div>`).join('')}</div></div>
+ <div class="stack"><div class="spread wrap"><h2>持股分布</h2><div class="legendC"><div class="flex">${sw(0)}台股</div><div class="flex">${sw(1)}美股</div><small>標示占總資產比重</small></div></div>
+ <div class="map">${treemap(a.positions.map(s=>({o,s,w:value(s,o)})))}</div></div></section>${holdings(o)}`
+}
+function together(){
+ return `<div class="spread wrap" style="margin-bottom:15px"><div class="small">同一標的並列比較，金額和比重分開計算。</div>${scopeTools()}</div>
+ <div class="grid2">${people.map(o=>{
+ const a=summary(o)
+ return `<section class="box pad stack"><div class="spread"><div class="metric"><span class="kicker">${o} 總資產 · TWD</span><span class="num">${money(a.total)}</span></div>${metric('現金水位',pct(a.money,a.total))}</div>
+ <div class="trackbar">${dataLegend(o).map(([,v],i)=>`<i style="flex:${v};background:${colors[i]}"></i>`).join('')}</div>
+ <div class="spread wrap small">${dataLegend(o).map(([k,v],i)=>`<span class="flex gap4">${sw(i)} ${k} ${pct(v,a.total)}</span>`).join('')}</div>
+ <p class="small">現金　NT$${money(a.nt)} ＋ US$${money(a.usd)}</p></section>`}).join('')}</div>
+ <div class="box tabbox" style="margin-top:16px"><div class="scroller"><table><thead><tr><th>持股明細</th>${people.map(o=>`<th>${o} · 股數與比重</th><th class="desktop">${o} · 買入理由</th>`).join('')}</tr></thead><tbody>
+ ${tickers.filter(s=>people.some(o=>list(o).includes(s))).map(s=>`<tr><td>${symbol(s)}</td>${people.map(o=>`<td>${s[o]?`<button class="accent" data-detail="${s.id}" data-who="${o}"><b>${fmt(s[o])} 股</b><br><small>${pct(value(s,o),summary(o).total)} 〉</small></button>`:'—'}</td><td class="desktop">${s[o]?reason(s,o):'—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`
+}
+const policyNames=['A　全數退出','B　部分減碼，保留核心持股','C　繼續持有']
+const policyHints=['檢查是否依原定條件全數退出。','重新評估非核心部位，減碼股數由你決定。','先追蹤持有理由，保留技術提醒。']
+const moves=[['12/29','CCC','A',1500,1200],['12/29','YA','B',30,35],['12/28','CCC','B',62,62.5],['12/28','YA','I',0,980],['12/27','CCC','K',420,null],['12/27','YA','A',360,360],['12/26','CCC','C',2000,2200]]
+function change(r){
+ const [,,id,a,b]=r
+ if(b===null)return '缺列，待核對'
+ if(b===a)return '股數不變'
+ return `${b>a?'+':'−'}${fmt(Math.abs(b-a))} 股`
+}
+function details(s,o,rail=false){
+ const [thesis,next,fail]=facts(s,o),p=preferences[o+s.id]??1
+ const event=moves.find(r=>r[1]===o&&r[2]===s.id)
+ return `<div class="stack details">
+ <div class="spread detailHead">${symbol(s)}${tag(s)}</div>
+ <div class="spread">${metric(o+' · 持有股數',fmt(s[o]))}${metric('市值 · TWD',money(value(s,o)))}${metric('占總資產',pct(value(s,o),summary(o).total))}</div>
+ <div class="info"><div class="flex" style="margin-bottom:6px"><h3>買入理由</h3><span class="reason">${reason(s,o)}</span></div>
+ <p>${thesis}</p><p class="dim" style="margin-top:6px">下次檢查　${next}</p><p class="dim">失效條件　${fail}</p></div>
+ <div><div class="spread"><h3>技術出場</h3><span>${s.us?'US$':'NT$'} ${s.price.toFixed(2)}</span></div>
+ ${s.status==='行情待確認'?'<p class="note warn" style="margin-top:10px">尚未確認該交易日行情，暫停判讀。</p>':chart(o,s)}
+ <p class="dim" style="margin-top:8px">觀察條件　${s.exit}</p>
+ ${s.id==='A'?'<p class="note warn" style="margin-top:10px">收盤 440，低於支撐 450。請檢查持有計畫，原始理由仍需獨立判斷。</p>':''}</div>
+ <div class="stack divider"><h3>技術條件觸發時的計畫</h3>
+ ${rail?`<div class="spread"><span>${policyNames[p]}</span><button class="btn" data-detail="${s.id}" data-who="${o}">調整計畫</button></div><p class="dim">${policyHints[p]}</p>`:
+ `<div class="stack" style="gap:8px">${policyNames.map((v,i)=>`<label class="rule"><input name="policy" type="radio" value="${i}" data-pref="${o+s.id}" ${p===i?'checked':''}><span>${v}<br><small>${policyHints[i]}</small></span></label>`).join('')}</div>
+ <button class="btn main" data-act="done">完成預覽</button>`}</div>
+ <div class="spread wrap lastline"><span>${event?`最近股數變動　${event[0]}　${change(event)}`:'最近快照無異動'}</span><button class="accent" data-page="logs">查看股數紀錄 →</button></div>
+ <p class="small">此為示意計畫，僅保留在本次預覽，沒有委託或成交。</p>
+ </div>`
+}
+const ideas=[
+ ['K',['事件','產業'],'新產能何時能轉成出貨？'],
+ ['L',['動能','技術面'],'強勢能否延續到突破後？'],
+ ['A',['基本面','產業'],'良率改善是否已反映在毛利？'],
+ ['I',['產業','動能'],'網通升級需求持續多久？'],
+ ['E',['技術面'],'突破後的回測能否守穩？'],
+ ['D',['事件','基本面'],'上市後能否留住付費客戶？']
+]
+function marketPage(){
+ const shortlist=page==='watch'
+ const rows=ideas.filter(([id,cats])=>!shortlist&&(cat==='全部'||cats.includes(cat)))
+ if(shortlist)watch.forEach(id=>rows.push(ideas.find(r=>r[0]===id)||[id,[item(id).c],'追蹤持有假設']))
+ return `<section class="stack"><div class="panelbar">${shortlist?'<h2>我的研究名單</h2>':group('cat',['全部',...reasonTypes],cat,'reasonbar','機會分類')}<span class="dim">虛構公司與訊號 · 尚未驗證</span></div>
+ <div class="ideas">${rows.map(([id,types,title])=>{
+ const s=item(id)
+ return `<article class="box pad idea">
+ <div class="spread">${symbol(s)}<button class="btn" data-watch="${id}">${watch.has(id)?icon('check')+'已關注':icon('add')+'關注'}</button></div>
+ <div class="flex wrap">${types.map(t=>`<span class="reason">${t}</span>`).join('')}</div>
+ <div><h3>${title}</h3><p class="tagline">${s.thesis}</p></div>
+ <div class="info"><p><b>等什麼</b>　${s.next}</p><p><b>看錯的條件</b>　${s.fail}</p></div>
+ <footer class="spread"><small>示例依據 · ${s.source}</small><button class="accent flex" data-idea="${id}">研究 ${icon('arrow')}</button></footer>
+ </article>`
+ }).join('')}</div>
+ ${rows.length?'':'<p class="box pad">關注清單是空的。<button class="accent" data-page="find">前往市場探索 →</button></p>'}
+ </section>`
+}
+function ideaView(s){
+ const owners=(owner==='一起'?people:[owner]).filter(o=>s[o])
+ return `<section class="stack details">${symbol(s)}<div class="flex"><span class="reason">${s.c}</span><span class="small">12/29　${s.source} · 示意內容</span></div>
+ <div class="info"><h3>值得研究的原因</h3><p>${s.thesis}</p></div>
+ <p><b>要確認的條件</b>　${s.next}</p><p><b>相反證據</b>　${s.fail}</p>
+ <div><div class="spread"><h3>技術觀察</h3>${tag(s)}</div>${chart('CCC',s)}<p class="dim">出場規則示例　${s.exit}</p></div>
+ <div class="note warn">例子只展示 AI 如何提出假設。此處未查詢真實財報或新聞，也未經策略驗證。</div>
+ ${owners.map(o=>`<button class="btn" data-detail="${s.id}" data-who="${o}">對照 ${o} 的原始持有理由 ${icon('arrow')}</button>`).join('')}
+ <button class="btn main" data-watch="${s.id}">${watch.has(s.id)?'移出關注清單':'加入關注清單'}</button></section>`
+}
+function historyPage(){
+ const rows=moves.filter(r=>(owner==='一起'||r[1]===owner)&&r[3]!==r[4])
+ return `<section class="stack"><div class="two-blocks">
+ <div class="box pad"><h2>每次同步比對股數</h2><p class="tagline">以帳戶、標的和幣別分開比較。同一帳戶的同一檔股票先加總，再比對淨變化。</p></div>
+ <div class="box pad"><h2>只記錄看得見的變化</h2><p class="tagline">股數相同時無法辨識期間內的買賣。填 0 有明確數量，缺列則保留待核對。沒有成本和損益推算。</p></div></div>
+ <div class="box pad"><div class="spread wrap" style="margin-bottom:12px"><h2>股數異動</h2><span class="small">模擬多次匯入 · 時間為同步時間</span></div>
+ ${rows.map(r=>{
+ const [day,o,id,before,after]=r,k=day+o+id,s=item(id)
+ return `<div class="event smwrap">
+ <div><strong>${day}</strong><div class="meta">${o} · 22:00</div></div>
+ <div>${symbol(s)}</div>
+ <div class="infoTag"><strong class="${after===null?'dim':'accent'}">${change(r)}</strong><div class="meta">${fmt(before)} → ${after===null?'未列出':fmt(after)} 股</div></div>
+ <select aria-label="${o} ${s.name} 異動註記" data-note="${k}">${['待確認','買進','賣出','移轉','拆併股或配股','資料更正'].map(x=>`<option ${annotations[k]===x?'selected':''}>${x}</option>`).join('')}</select>
+ </div>`
+ }).join('')}</div>
+ <p class="small">異動註記只供這次預覽。若不想多做記錄，維持待確認即可。</p></section>`
+}
+let testRule=1
+function lab(){
+ return `<div class="two-blocks"><section class="box pad stack"><h2>比較出場規則</h2><p class="dim">固定同一批進場條件，觀察三種處理方式。</p>
+ ${policyNames.map((n,i)=>`<label class="rule"><input type="radio" name="lab" data-lab="${i}" ${testRule===i?'checked':''}><span>${n}<br><small>${policyHints[i]}</small></span></label>`).join('')}
+ </section><section class="box pad stack"><span class="tag off">尚無驗證結果</span><h2>${policyNames[testRule]}</h2>
+ <div class="info"><b>需要先定義的條件</b><p class="tagline">${['何時觸發全數出場，以及何時允許再次進場。','核心持股占比、每次減碼幅度、剩餘部位何時退出。','追蹤期間、基準及持有理由失效後的處理規則。'][testRule]}</p></div>
+ <p>以規則模擬進場，可比較策略報酬、最大回撤與交易次數。要比較真實績效，仍需實際成交日期、價格與成本。</p>
+ <small>目前僅展示規則設計，沒有執行回測。</small></section></div>`
+}
+function render(){
+ document.body.className='v'+variant
+ const home=page==='home'
+ const name=home?vnames[variants.indexOf(variant)]:navs[page]
+ const byline={find:'AI 主動追蹤基本面、產業、事件、動能與技術面。以下是示意研究清單。',watch:'保留關注原因、等待條件和可能讓你改變看法的資訊。',lab:'驗證規則的能力與個人實際績效分開呈現。',logs:'只看兩次快照之間的股數差異。'}
+ $('#app').innerHTML=`<header class="top"><div class="head"><div class="brand">${logo}</div>
+ <nav aria-label="主選單">${Object.entries(navs).map(([id,label])=>`<button data-page="${id}" class="${page===id?'active':''}" ${page===id?'aria-current="page"':''}>${icon(id)}${label}</button>`).join('')}</nav>
+ <button class="search" data-act="search">${icon('search')}搜尋台美股 <kbd>/</kbd></button></div></header>
+ <div class="work"><main><div class="title">
+ <div class="pair"><div><h1>${name}</h1></div>${home||page==='logs'?ownerSwitch():''}</div>
+ <div class="flex small"><span class="sample">示意資料</span>${home?`<span>12/29 22:00 更新</span><button class="tool" style="padding:5px" data-act="about" aria-label="資料說明">${icon('info')}</button>`:''}</div>
+ </div>
+ ${!home?`<p class="dim" style="margin:-4px 0 18px">${byline[page]}</p>`:''}
+ ${home?(owner==='一起'?together():({A:VariantA,B:VariantB,C:VariantC}[variant])(owner)):page==='logs'?historyPage():page==='lab'?lab():marketPage()}
+ <div class="footnote">${home?'試算表匯率　1 USD = 32 TWD　·　金額已折合台幣，資產變動包含資金進出。<br>':''}互動原型 · 公司、數字與歷史曲線皆為虛構，所有變更只在本次預覽有效。</div>
+ </main></div>`
+ $('#switch').innerHTML=`<div class="switcher" role="group" aria-label="原型切換"><button class="change" data-cycle="-1" aria-label="上一版">${icon('left')}</button><span class="caption">MOCKUP</span>${variants.map((v,i)=>`<button data-variant="${v}" aria-pressed="${variant===v}">${v} ${vnames[i]}</button>`).join('')}<button class="change" data-cycle="1" aria-label="下一版">${icon('right')}</button></div>`
+}
+const dlg=$('#drawer')
+function showDialog(title,content){
+ dlg.innerHTML=`<div class="spread closebar"><h2 id="dialog-title">${title}</h2><button class="tool" data-act="close" aria-label="關閉">${icon('close')}</button></div>${content}`
+ if(!dlg.open)dlg.showModal()
+ dlg.scrollTop=0
+}
+function pickVariant(v){
+ const q=new URL(location.href)
+ q.searchParams.set('variant',v)
+ try{history.replaceState(null,'',q)}catch{location.href=q;return}
+ variant=v
+ if(page!=='home')page='home'
+ render()
+ $('#app').scrollTo(0,0)
+}
+function cycle(d){pickVariant(variants[(variants.indexOf(variant)+d+variants.length)%variants.length])}
+function search(){
+ const q=$('#q').value.trim().toLowerCase()
+ const rows=tickers.filter(s=>(s.name+s.code).toLowerCase().includes(q))
+ $('#hits').innerHTML=rows.map(s=>{
+ const owned=owner!=='一起'&&s[owner]>0
+ return `<button class="listlink spread" ${owned?`data-detail="${s.id}" data-who="${owner}"`:`data-idea="${s.id}"`}>${symbol(s)}<span class="flex small">${owned?owner+' 持有':'個股研究'} ${icon('right')}</span></button>`
+ }).join('')||'<p class="dim pad">找不到符合的示意標的。</p>'
+}
+let timer
+function toast(t){const node=$('#toast');node.textContent=t;node.hidden=false;clearTimeout(timer);timer=setTimeout(()=>node.hidden=true,2200)}
+function searchModal(){
+ showDialog('搜尋台股與美股','<input id="q" aria-label="搜尋台美股" placeholder="輸入示意名稱或代碼" autocomplete="off"><div id="hits"></div>')
+ $('#q').addEventListener('input',search);search();$('#q').focus()
+}
+function update(){
+ const y=$('#app').scrollTop
+ render()
+ $('#app').scrollTo(0,y)
+}
+document.addEventListener('click',e=>{
+ if(e.target===dlg){
+  const r=dlg.getBoundingClientRect()
+  if(e.clientX<r.left||e.clientX>r.right)dlg.close()
+  return
+ }
+ const el=e.target.closest('button,tr[data-open]')
+ if(!el)return
+ const d=el.dataset
+ if(d.variant)return pickVariant(d.variant)
+ if(d.cycle)return cycle(Number(d.cycle))
+ if(d.page){dlg.close();page=d.page;render();$('#app').scrollTo(0,0);return}
+ if(d.owner){owner=d.owner;return update()}
+ if(d.market){market=d.market;return update()}
+ if(d.period){period=d.period;return update()}
+ if(d.cat){cat=d.cat;return update()}
+ if(d.open||d.detail){
+  selected=d.open||d.detail
+  if(d.open&&variant==='B'&&window.innerWidth>960)return update()
+  return showDialog(d.who+' · 持股檢視',details(item(selected),d.who))
+ }
+ if(d.idea)return showDialog('個股研究',ideaView(item(d.idea)))
+ if(d.watch){const have=watch.has(d.watch);if(have)watch.delete(d.watch);else watch.add(d.watch);dlg.close();update();toast(have?'已移出關注清單':'已加入關注清單');return}
+ if(d.act==='sort'){order=-order;return update()}
+ if(d.act==='search')return searchModal()
+ if(d.act==='close'||d.act==='done'){dlg.close();if(d.act==='done')toast('已套用至本次預覽');return}
+ if(d.act==='about')showDialog('資料與時間',`<section class="stack"><p>此原型完全離線。12/29 22:00 為示意同步時間，無法代表各市場的最後成交時間。</p><p>正式服務保留每日台灣時間 22:00 同步及手動更新。股數紀錄只保存每次看到的部位數量，不推算成本。</p><div class="info">首頁使用虛構的資產曲線，實際建立曲線需要另留每日資產總額。只保存股數時，曲線會先隱藏。</div><p>行情無法確認時保留上次可用的持股資料，暫停技術判斷。</p></section>`)
+})
+document.addEventListener('change',e=>{
+ const d=e.target.dataset
+ if(e.target.id==='onlyShared'){onlyShared=e.target.checked;return update()}
+ if(d.pref)preferences[d.pref]=Number(e.target.value)
+ if(d.note){annotations[d.note]=e.target.value;toast('已記在這次預覽中')}
+ if(d.lab!==undefined){testRule=Number(d.lab);update()}
+})
+dlg.addEventListener('close',()=>{if(page==='home'&&variant==='B')update()})
+document.addEventListener('keydown',e=>{
+ if(dlg.open||e.target.closest('input,select,textarea,[contenteditable="true"]')||e.ctrlKey||e.altKey||e.metaKey)return
+ if(e.key==='/' ){e.preventDefault();searchModal()}
+ if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();cycle(e.key==='ArrowRight'?1:-1)}
+})
+render()
+</script></body></html>

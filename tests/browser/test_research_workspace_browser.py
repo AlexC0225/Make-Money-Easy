@@ -25,6 +25,8 @@ def test_two_primary_destinations_and_stock_research_stays_in_workspace(client, 
     expect(primary.get_by_role('link')).to_have_count(2)
     expect(primary.get_by_role('link', name='股票研究', exact=True)).to_be_visible()
     expect(primary.get_by_role('link', name='我的投資', exact=True)).to_be_visible()
+    expect(page.get_by_label('候選策略', exact=True)).to_have_value('tw_trend_strength_long')
+    page.get_by_label('候選策略', exact=True).select_option('connors_rsi2_long')
     page.get_by_role('button', name='更新精選清單', exact=True).click()
     row = page.get_by_role('article', name='股票 2330 研究詳情', exact=True)
     expect(row).to_be_visible()

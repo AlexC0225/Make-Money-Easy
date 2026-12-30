@@ -1,10 +1,12 @@
 ﻿import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CandlestickChart, RefreshCw, Wallet } from 'lucide-react'
+import { researchStrategy } from '../lib/researchStrategy'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { api } from '../api'
-import { KLineChart } from '../components/KLineChart'
+import { TechnicalReviewPanel } from '../components/TechnicalReviewPanel'
+import { getTechnicals } from '../lib/technicals'
 import { Panel } from '../components/Panel'
 import { AutomationConfigEditor } from '../components/AutomationConfigEditor'
 import { PositionTable } from '../components/PositionTable'
@@ -27,13 +29,6 @@ function describeQuoteSource(source?: 'realtime' | 'cache' | 'unavailable') {
   }
 }
 
-function toDateInputValue(input: Date) {
-  const year = input.getFullYear()
-  const month = String(input.getMonth() + 1).padStart(2, '0')
-  const day = String(input.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
 export function DashboardPage({ section = 'all', onSymbolSelected }: {
   section?: 'all' | 'market' | 'portfolio'; onSymbolSelected?: (code: string) => void
 }) {
@@ -45,12 +40,9 @@ export function DashboardPage({ section = 'all', onSymbolSelected }: {
   const [resolvedStockCode, setResolvedStockCode] = useState<string | null>(null)
   const [activeSymbol, setActiveSymbol] = useState<string | null>(linkedSymbol)
   const [quoteThrottleMessage, setQuoteThrottleMessage] = useState<string | null>(null)
-  const [chartStart, setChartStart] = useState(() => {
-    const today = new Date()
-    const start = new Date(today.getFullYear() - 1, today.getMonth(), today.getDate())
-    return toDateInputValue(start)
-  })
-  const [chartEnd, setChartEnd] = useState(() => toDateInputValue(new Date()))
+  const [chartStart, setChartStart] = useState('')
+  const [chartEnd, setChartEnd] = useState('')
+  const chartStrategy = researchStrategy(searchParams, section === 'market')
   const [autoRefreshQuote, setAutoRefreshQuote] = useState(true)
   const normalizedSymbol = (resolvedStockCode ?? symbolInput).trim().toUpperCase()
   const isSymbolReady = normalizedSymbol.length >= 4
@@ -139,7 +131,6 @@ export function DashboardPage({ section = 'all', onSymbolSelected }: {
   const strategyCatalogQuery = useQuery({
     queryKey: ['strategy-catalog'],
     queryFn: api.listStrategies,
-    enabled: section !== 'market',
   })
 
   const automationConfigQuery = useQuery({
@@ -169,11 +160,11 @@ export function DashboardPage({ section = 'all', onSymbolSelected }: {
   })
 
   const historyQuery = useQuery({
-    queryKey: ['history-range', activeSymbol, chartStart, chartEnd],
-    queryFn: () => api.getHistoryRange(activeSymbol!, chartStart, chartEnd),
-    enabled: activeSymbol !== null && section !== 'portfolio',
-    staleTime: 60_000,
-    refetchOnWindowFocus: false,
+    queryKey: ['technical-review', activeUserId, activeSymbol, chartStrategy, chartStart, chartEnd],
+    queryFn: () => getTechnicals(activeSymbol!, chartStrategy, chartStart, chartEnd),
+    enabled: activeSymbol !== null && activeUserId !== null && section !== 'portfolio',
+    staleTime: 30_000,
+    refetchInterval: chartEnd ? false : 60_000,
     retry: false,
   })
 
@@ -306,6 +297,8 @@ export function DashboardPage({ section = 'all', onSymbolSelected }: {
             </div>
 
             <div className="inline-actions">
+              {chartStart || chartEnd ? <button type="button" className="ghost-button"
+                onClick={() => { setChartStart(''); setChartEnd('') }}>回到最新日線</button> : null}
               <button className="ghost-button" type="button" onClick={refreshMarketView}>
                 <RefreshCw size={16} />
                 重新整理報價
@@ -329,6 +322,11 @@ export function DashboardPage({ section = 'all', onSymbolSelected }: {
               </div>
             ) : null}
 
+            {activeSymbol ? <TechnicalReviewPanel key={`${activeSymbol}:${chartStrategy}:${chartStart}:${chartEnd}`}
+              code={activeSymbol} review={historyQuery.data} error={historyQuery.error?.message}
+              strategy={chartStrategy} strategies={strategyCatalogQuery.data ?? []} />
+              : <p className="muted-text">選擇股票或按「重新整理報價」查看日線。日期留白時顯示最近 252 個交易日。</p>}
+            {strategyCatalogQuery.error && <p role="alert">{strategyCatalogQuery.error.message}</p>}
             {quoteQuery.data ? (
               <div className="quote-card quote-card--inline">
                 <div>
@@ -352,16 +350,13 @@ export function DashboardPage({ section = 'all', onSymbolSelected }: {
 
             {quoteThrottleMessage ? <p className="muted-text">{quoteThrottleMessage}</p> : null}
             {quoteQuery.data?.warning_message ? <p className="muted-text">{quoteQuery.data.warning_message}</p> : null}
-            {historyQuery.isPending ? <p className="muted-text">正在讀取 K 線資料...</p> : null}
-            {historyQuery.data ? <KLineChart data={historyQuery.data.prices} /> : null}
-            {historyQuery.isSuccess && !historyQuery.data ? <div className="empty-card">這個區間目前沒有可顯示的歷史資料。</div> : null}
             {quoteQuery.error ? <p className="error-text">{quoteQuery.error.message}</p> : null}
-            {historyQuery.error ? <p className="error-text">{historyQuery.error.message}</p> : null}
           </div>
         </Panel> : null}
 
         {section !== 'market' ?
         <Panel title={section === 'portfolio' ? '模擬策略計畫' : '工作臺執行策略'} subtitle="Auto Execution">
+          <p className="muted-text">改策略會影響新進場。可確認來源的模擬部位沿用原進場策略，版本不相容時暫停自動退出。匯入或混合部位若無進場紀錄，依目前計畫評估。</p>
           {section === 'portfolio' && automationConfigQuery.data ? <>
             <p>{strategyCatalogQuery.data?.find((strategy) => strategy.name === automationConfigQuery.data.strategy_name)?.title ?? automationConfigQuery.data.strategy_name} · {automationConfigQuery.data.enabled ? '已啟用' : '已暫停'} · 最多持有 {automationConfigQuery.data.max_open_positions} 檔</p>
             {!automationConfigQuery.data.policy_compatible ? <p role="alert">計畫政策已更新，請展開設定檢視並重新儲存後執行。</p> : null}
@@ -384,10 +379,11 @@ export function DashboardPage({ section = 'all', onSymbolSelected }: {
               >
                 {runAutomationNowMutation.isPending ? '手動執行中...' : '手動執行計畫'}
               </button>
-              <Link to="/research?view=backtest" className="ghost-button">
-                驗證策略回測
-              </Link>
+              {automationConfigQuery.data && <Link
+                to={`/research?view=backtest&candidate_strategy=${encodeURIComponent(automationConfigQuery.data.strategy_name)}`}
+                className="ghost-button">檢視此策略回測</Link>}
             </div>
+            <p className="muted-text">回測僅帶入已生效的策略。請另確認股票池、資金與部位設定。回測使用次日開盤價，模擬交易使用執行時報價。</p>
 
             {automationConfigQuery.error ? <p className="error-text">{automationConfigQuery.error.message}</p> : null}
             {runAutomationNowMutation.error ? <p className="error-text">{runAutomationNowMutation.error.message}</p> : null}

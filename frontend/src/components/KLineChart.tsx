@@ -1,199 +1,173 @@
-import {
-  Area,
-  Bar,
-  Brush,
-  CartesianGrid,
-  ComposedChart,
-  Legend,
-  Line,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowLeft, ArrowRight } from 'lucide-react'
+import { price, type TechnicalBar, type TechnicalReview } from '../lib/technicals'
 
-import type { HistoricalPrice } from '../types/api'
-import { formatNumber } from '../lib/format'
+const averages = {
+  ma5: '#c17426', ma10: 'var(--ma10,#39586b)', ma20: '#416eb0',
+  ma60: '#8a579d', ma120: 'var(--ma120,#287663)', ma200: 'var(--ma200,#685b49)',
+}
+type Average = keyof typeof averages
+const averageKeys = Object.keys(averages) as Average[]
+const timeframes = [20, 60, 120, 0]
+const formatVolume = (n: number | null) => n == null ? '—' : n.toLocaleString('zh-TW')
 
-type KLineChartProps = {
-  data: HistoricalPrice[]
+function isCandle(bar: TechnicalBar) {
+  const { open_price: open, close_price: close, low_price: low, high_price: high } = bar
+  return open != null && close != null && high != null && low != null && low > 0 &&
+    low <= Math.min(open, close) && high >= Math.max(open, close)
 }
 
-type MarketChartRow = {
-  date: string
-  open: number
-  high: number
-  low: number
-  close: number
-  volume: number
+function seriesPath(bars: TechnicalBar[], key: Average | 'volume_ma20', x: (i: number) => number, y: (price: number) => number) {
+  let line = ''
+  let penDown = false
+  bars.forEach((bar, index) => {
+    const value = bar[key]
+    if (value == null) {
+      penDown = false
+    } else {
+      line += `${penDown ? 'L' : 'M'}${x(index).toFixed(2)},${y(value).toFixed(2)} `
+      penDown = true
+    }
+  })
+  return line
 }
 
-type MarketTooltipProps = {
-  active?: boolean
-  payload?: Array<{ payload: MarketChartRow }>
-}
+export function KLineChart({ review }: { review: TechnicalReview }) {
+  const { entry, holding, bars, strategy } = review
+  const frame = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(800)
+  useEffect(() => {
+    const observer = new ResizeObserver(([item]) => setWidth(Math.max(180, item.contentRect.width)))
+    if (frame.current) observer.observe(frame.current)
+    return () => observer.disconnect()
+  }, [])
+  const [period, setPeriod] = useState(60)
+  const [offset, setOffset] = useState(0)
+  const [cursor, setCursor] = useState<number | null>(null)
+  const [active, setActive] = useState<Average[]>(() => {
+    if (strategy === 'connors_rsi2_long') return ['ma20', 'ma200']
+    if (strategy === 'tw_momentum_breakout_long') return ['ma10', 'ma20', 'ma60']
+    if (strategy === 'tw_daily_open_momentum_long') return ['ma20', 'ma60', 'ma120']
+    return ['ma20', 'ma60']
+  })
 
-function formatPrice(value: number) {
-  return new Intl.NumberFormat('zh-TW', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  }).format(value)
-}
+  const count = period || bars.length
+  const maxOffset = Math.max(0, bars.length - count)
+  const end = bars.length - Math.min(maxOffset, offset)
+  const rows = bars.slice(Math.max(0, end - count), end)
+  const index = Math.min(cursor ?? rows.length - 1, rows.length - 1)
+  const bar = rows[index]
+  const assessment = holding ?? entry
+  // Price lines only apply to the last analysed day. Hide them during historical panning.
+  const levels = end < bars.length ? [] : [
+    { title: entry?.trigger_label, value: entry?.trigger, colour: '#9e600c' },
+    { title: assessment?.structure_label, value: assessment?.structure_level, colour: '#416eb0' },
+    { title: holding ? '持倉保護價' : '試算保護價', value: assessment?.protective_stop, colour: '#b44033' },
+    { title: '進場參考價', value: holding?.entry_price, colour: 'var(--dim,#4b5752)' },
+  ].filter((level, i, all) => level.value != null && level.value > 0 && all.findIndex(item => item.value === level.value) === i)
+  const validRows = rows.filter(isCandle)
+  const prices = [
+    ...validRows.flatMap(item => [item.low_price!, item.high_price!]),
+    ...rows.flatMap(item => active.map(key => item[key])).filter((value): value is number => value != null),
+    ...levels.map(item => item.value!),
+  ]
+  const low = prices.length ? Math.min(...prices) : 0
+  const high = prices.length ? Math.max(...prices) : 1
+  const padding = Math.max((high - low) * .075, high * .003)
+  const span = high - low + 2 * padding
+  const maxVolume = Math.max(1, ...rows.flatMap(item => [item.volume ?? 0, item.volume_ma20 ?? 0]))
+  const narrow = width < 560
+  const left = 6
+  const right = width - (narrow ? 54 : 68)
+  const top = 14
+  const bottom = narrow ? 217 : 270
+  const volumeTop = bottom + 24
+  const baseline = volumeTop + (narrow ? 56 : 74)
+  const height = baseline + 29
+  const step = (right - left) / Math.max(1, rows.length)
+  const x = (i: number) => left + (i + .5) * step
+  const y = (p: number) => top + (high + padding - p) * (bottom - top) / span
+  const volY = (amount: number) => baseline - (baseline - volumeTop) * amount / maxVolume
+  const body = Math.max(.8, Math.min(step * .68, 18))
+  const tickCount = Math.max(1, Math.min(rows.length, Math.floor((right - left) / 88)))
+  const ticks = Array.from({ length: tickCount }, (_, i) => Math.floor(i * (rows.length - 1) / Math.max(1, tickCount - 1)))
+  const scrollTo = (newOffset: number) => { setCursor(null); setOffset(Math.min(maxOffset, Math.max(0, newOffset))) }
 
-function formatAxisDate(value: string) {
-  return value.replace(/-/g, '/').slice(2)
-}
-
-function MarketTooltip({ active, payload }: MarketTooltipProps) {
-  if (!active || !payload?.length) {
-    return null
-  }
-
-  const row = payload[0].payload
-
-  return (
-    <div className="chart-tooltip">
-      <strong>{row.date}</strong>
-      <p>收盤 {formatPrice(row.close)}</p>
-      <p>開盤 {formatPrice(row.open)}</p>
-      <p>最高 {formatPrice(row.high)}</p>
-      <p>最低 {formatPrice(row.low)}</p>
-      <p>成交量 {formatNumber(row.volume)}</p>
+  return <div className="daily-chart" ref={frame}>
+    <div className="daily-chart__controls">
+      <div role="group" aria-label="顯示交易日數" className="daily-chart__switch">
+        {timeframes.map(days => <button type="button" aria-pressed={period === days} key={days}
+          onClick={() => { setPeriod(days); setOffset(0); setCursor(null) }}>{days ? `${days} 日` : '全部'}</button>)}
+      </div>
+      <span>紅 K 收高於開・綠 K 收低於開 · {rows[0]?.trade_date} — {rows.at(-1)?.trade_date}</span>
     </div>
-  )
-}
-
-export function KLineChart({ data }: KLineChartProps) {
-  const rows = data
-    .map((item) => {
-      const open = item.open_price ?? item.close_price
-      const high = item.high_price ?? item.close_price
-      const low = item.low_price ?? item.close_price
-      const close = item.close_price ?? item.open_price
-
-      if (open === null || high === null || low === null || close === null) {
-        return null
-      }
-
-      return {
-        date: item.trade_date,
-        open,
-        high,
-        low,
-        close,
-        volume: item.volume ?? 0,
-      }
-    })
-    .filter((item): item is MarketChartRow => item !== null)
-    .sort((left, right) => left.date.localeCompare(right.date))
-
-  if (rows.length === 0) {
-    return <div className="empty-card">目前沒有可繪製的行情資料。</div>
-  }
-
-  const latest = rows[rows.length - 1]
-  const highest = Math.max(...rows.map((item) => item.high))
-  const lowest = Math.min(...rows.map((item) => item.low))
-  const priceMin = Math.floor(lowest * 0.98)
-  const priceMax = Math.ceil(highest * 1.02)
-
-  return (
-    <div className="kline-card">
-      <div className="chart-header">
-        <div>
-          <strong>互動行情圖</strong>
-          <p>可滑鼠查看明細，並用底部區間刷選快速縮放時間範圍。</p>
-        </div>
-      </div>
-
-      <div className="chart-summary-grid">
-        <article className="chart-summary-card">
-          <span>最新收盤</span>
-          <strong>{formatPrice(latest.close)}</strong>
-        </article>
-        <article className="chart-summary-card">
-          <span>區間最高</span>
-          <strong>{formatPrice(highest)}</strong>
-        </article>
-        <article className="chart-summary-card">
-          <span>區間最低</span>
-          <strong>{formatPrice(lowest)}</strong>
-        </article>
-        <article className="chart-summary-card">
-          <span>最新量能</span>
-          <strong>{formatNumber(latest.volume)}</strong>
-        </article>
-      </div>
-
-      <div className="chart-surface">
-        <ResponsiveContainer width="100%" height={380}>
-          <ComposedChart data={rows} margin={{ top: 12, right: 16, bottom: 24, left: 0 }}>
-            <defs>
-              <linearGradient id="marketCloseFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#0c7c59" stopOpacity={0.22} />
-                <stop offset="100%" stopColor="#0c7c59" stopOpacity={0.02} />
-              </linearGradient>
-            </defs>
-
-            <CartesianGrid stroke="rgba(16, 46, 42, 0.08)" strokeDasharray="4 4" vertical={false} />
-            <XAxis
-              dataKey="date"
-              minTickGap={36}
-              tickFormatter={formatAxisDate}
-              tick={{ fill: '#5b756f', fontSize: 12 }}
-              tickLine={false}
-              axisLine={false}
-            />
-            <YAxis
-              yAxisId="price"
-              domain={[priceMin, priceMax]}
-              tickFormatter={(value: number) => formatPrice(value)}
-              tick={{ fill: '#5b756f', fontSize: 12 }}
-              tickLine={false}
-              axisLine={false}
-              width={72}
-            />
-            <YAxis yAxisId="volume" hide domain={[0, 'dataMax']} />
-            <Tooltip content={<MarketTooltip />} cursor={{ stroke: 'rgba(17, 49, 45, 0.18)', strokeWidth: 1 }} />
-            <Legend wrapperStyle={{ fontSize: '12px' }} />
-            <Bar
-              yAxisId="volume"
-              dataKey="volume"
-              name="成交量"
-              barSize={10}
-              fill="rgba(17, 49, 45, 0.16)"
-              radius={[6, 6, 0, 0]}
-            />
-            <Area
-              yAxisId="price"
-              type="monotone"
-              dataKey="close"
-              name="收盤價"
-              legendType="none"
-              stroke="none"
-              fill="url(#marketCloseFill)"
-            />
-            <Line
-              yAxisId="price"
-              type="monotone"
-              dataKey="close"
-              name="收盤價"
-              stroke="#11312d"
-              strokeWidth={3}
-              dot={false}
-              activeDot={{ r: 5, fill: '#11312d', stroke: '#fffaf1', strokeWidth: 2 }}
-            />
-            <Brush
-              dataKey="date"
-              height={28}
-              stroke="#5f7b74"
-              travellerWidth={10}
-              fill="rgba(17, 49, 45, 0.05)"
-              tickFormatter={formatAxisDate}
-            />
-          </ComposedChart>
-        </ResponsiveContainer>
-      </div>
+    <div className="daily-chart__legend" role="group" aria-label="切換均線">
+      {averageKeys.map(key => <button type="button" key={key} aria-pressed={active.includes(key)}
+        disabled={!rows.some(row => row[key] != null)}
+        onClick={() => setActive(current => current.includes(key) ? current.filter(item => item !== key) : [...current, key])}>
+        <i style={{ background: averages[key] }} />{key.toUpperCase()} {active.includes(key) && price(bar?.[key])}
+      </button>)}
     </div>
-  )
+    {bar && <div className="daily-chart__quote" aria-label="游標行情">
+      <strong>{bar.trade_date}</strong>
+      <span>開 {price(bar.open_price)}</span><span>高 {price(bar.high_price)}</span>
+      <span>低 {price(bar.low_price)}</span><span>收 {price(bar.close_price)}</span>
+      <span>量 {formatVolume(bar.volume)} 股</span>
+      <span><i style={{ background: '#967440' }} /> <span>20 日均量</span> {formatVolume(bar.volume_ma20)}</span>
+    </div>}
+    {validRows.length ? <svg role="img" aria-label="日 K 線與成交量" tabIndex={0} width="100%" height={height}
+      aria-describedby="chart-keyboard-help"
+      onPointerMove={event => setCursor(Math.max(0, Math.floor((event.clientX - event.currentTarget.getBoundingClientRect().left - left) / step)))}
+      onPointerLeave={() => setCursor(null)}
+      onKeyDown={event => {
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+          event.preventDefault()
+          setCursor(Math.min(rows.length - 1, Math.max(0, index + (event.key === 'ArrowLeft' ? -1 : 1))))
+        }
+      }}>
+      {Array.from({ length: 5 }, (_, i) => {
+        const value = high + padding - span * i / 4
+        return <g key={i}><line x1={left} x2={right} y1={y(value)} y2={y(value)} stroke="var(--axis,#dbe4df)" />
+          <text textAnchor="end" x={width - 2} y={y(value) + 4}>{price(value)}</text></g>
+      })}
+      {ticks.map((i, n) => <g key={i}>
+        <line x1={x(i)} x2={x(i)} y1={top} y2={baseline} stroke="var(--line,#e8ede9)" />
+        <text x={x(i)} y={baseline + 20} textAnchor={!n ? 'start' : n === ticks.length - 1 ? 'end' : 'middle'}>
+          {rows[i]?.trade_date.slice(period || rows.length < 240 ? 5 : 2).replaceAll('-', '/')}
+        </text>
+      </g>)}
+      <line x1={left} x2={right} y1={baseline} y2={baseline} stroke="var(--axis,#dbe4df)" />
+      <text textAnchor="end" x={width - 2} y={volumeTop + 8}>成交量</text>
+      {rows.map((item, i) => {
+        if (!isCandle(item)) return <text key={item.trade_date} x={x(i)} y={bottom} textAnchor="middle">×</text>
+        const open = item.open_price!
+        const close = item.close_price!
+        const colour = close > open ? 'var(--rise,#c3473d)' : close < open ? 'var(--fall,#0b805e)' : '#657872'
+        return <g key={item.trade_date} data-candle={item.trade_date} fill={colour}>
+          <line x1={x(i)} x2={x(i)} y1={y(item.high_price!)} y2={y(item.low_price!)} stroke={colour} />
+          <rect x={x(i) - body / 2} y={y(Math.max(open, close))} width={body} height={Math.max(1.3, Math.abs(y(open) - y(close)))} />
+          {item.volume != null && <rect x={x(i) - body / 2} y={volY(item.volume)} width={body} height={baseline - volY(item.volume)} opacity=".63" />}
+        </g>
+      })}
+      {active.map(key => <path key={key} d={seriesPath(rows, key, x, y)} fill="none" stroke={averages[key]} strokeWidth="1.65" />)}
+      <path d={seriesPath(rows, 'volume_ma20', x, volY)} fill="none" stroke="#967440" strokeWidth="1.5" />
+      {levels.map(level => <line key={level.title} x1={left} x2={right} y1={y(level.value!)} y2={y(level.value!)}
+        stroke={level.colour} strokeWidth="1.5" strokeDasharray="5 4" />)}
+      {cursor != null && <g>
+        <line x1={x(index)} x2={x(index)} y1={top} y2={baseline} stroke="var(--ink,#25423c)" strokeDasharray="2 3" />
+        {bar?.close_price != null && <circle cx={x(index)} cy={y(bar.close_price)} r={4} fill="var(--ink,#25423c)" stroke="white" />}
+      </g>}
+    </svg> : <p className="empty-card">這段期間沒有完整的日 K 線。</p>}
+    {levels.length > 0 && <div className="daily-chart__levels">{levels.map(level =>
+      <span key={level.title} style={{ color: level.colour }}><i />{level.title} <strong>{price(level.value)}</strong></span>
+    )}</div>}
+    {maxOffset > 0 && <div className="daily-chart__pan">
+      <button type="button" disabled={offset >= maxOffset} onClick={() => scrollTo(offset + count)} aria-label="較早行情"><ArrowLeft size={16} /></button>
+      <input type="range" aria-label="移動日線區間" min={0} max={maxOffset} value={Math.max(0, maxOffset - offset)}
+        onChange={event => scrollTo(maxOffset - Number(event.currentTarget.value))} />
+      <button type="button" disabled={!offset} onClick={() => scrollTo(offset - count)} aria-label="較新行情"><ArrowRight size={16} /></button>
+    </div>}
+    <small id="chart-keyboard-help">在圖上移動游標，或聚焦後用 ← → 逐日檢視。{offset ? '回到最新區間可查看價位線。' : '虛線為分析日價位。'}
+      {validRows.length !== rows.length && ' × 表示當日價量不完整，未補價。'}</small>
+  </div>
 }

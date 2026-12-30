@@ -20,6 +20,7 @@ from app.schemas.strategy import StrategyDefinitionRead, StrategyExecutionRead, 
 from app.services.order_service import OrderService, TradingServiceError
 from app.services.account_lock import lock_account
 from app.services.daily_data_readiness import DailyDataReadiness
+from app.services.holding_strategy import implementation_id, resolve_holding_strategy
 from app.services import daily_data_readiness
 from app.services.position_sizing_service import (
     POSITION_SIZING_FIXED_SHARES,
@@ -31,6 +32,7 @@ from app.strategies.hybrid_tw_strategy import HybridTwStrategy
 from app.strategies.larry_connors_rsi2_strategy import LarryConnorsRsi2LongStrategy
 from app.strategies.tw_daily_open_momentum_strategy import TaiwanDailyOpenMomentumLongStrategy
 from app.strategies.tw_momentum_breakout_strategy import TaiwanMomentumBreakoutLongStrategy
+from app.strategies.structure_strategy import StructureStrategy
 
 
 class StrategyServiceError(Exception):
@@ -47,6 +49,7 @@ class StrategyService:
             LarryConnorsRsi2LongStrategy.name: LarryConnorsRsi2LongStrategy(),
             TaiwanDailyOpenMomentumLongStrategy.name: TaiwanDailyOpenMomentumLongStrategy(),
             TaiwanMomentumBreakoutLongStrategy.name: TaiwanMomentumBreakoutLongStrategy(),
+            **StructureStrategy.catalog(),
         }
 
     def list_strategy_definitions(self) -> list[StrategyDefinitionRead]:
@@ -70,6 +73,28 @@ class StrategyService:
         if strategy is None:
             raise StrategyServiceError(f"Unknown strategy: {strategy_name}")
         return strategy
+
+    @staticmethod
+    def holding_readiness(strategy, prices, position, readiness):
+        """A long-running position can need more than the entry lookback."""
+        if not isinstance(strategy, StructureStrategy) or not readiness.ready or not position:
+            return readiness
+        date = position.get('entry_date')
+        eligible = [bar for bar in prices if bar.trade_date <= readiness.expected_data_date]
+        index = next((i for i, bar in enumerate(eligible) if bar.trade_date == date), None)
+        if index is None or index < strategy.signal_history_days or not position.get('entry_price'):
+            return readiness.model_copy(update={
+                'ready': False, 'status': 'incomplete', 'retryable': True,
+                'reason': '缺少進場日期、成本或對應的收盤行情，無法還原進場結構，請人工評估。',
+            })
+        needed = len(eligible) - index + strategy.signal_history_days
+        if needed <= strategy.minimum_required_history:
+            return readiness
+        extended = DailyDataReadiness().assess(
+            eligible, minimum_history=needed, for_execution=True, now=readiness.checked_at)
+        if not extended.ready:
+            return extended.model_copy(update={'reason': '持倉期間資料不足。' + extended.reason + ' 請人工評估。'})
+        return extended
 
     def run_strategy(
         self,
@@ -102,6 +127,16 @@ class StrategyService:
             return self._serialize_signal_run(self.session.get(StrategyRun, result['signal_id']))
         if execute_trade and lock_account(self.session, user_id) is None:
             raise StrategyServiceError('找不到交易帳戶。')
+        # Execution identity follows the caller's request even after a sale
+        # clears entry_trade_id. StrategyRun records the rule actually used.
+        requested = strategy
+        position_context = self.get_position_context(user_id=user_id, stock_id=stock.id)
+        origin = None
+        if execute_trade and position_context:
+            origin = resolve_holding_strategy(self.session, user_id, stock.id, requested, self.strategies)
+            if origin.source == 'entry':
+                strategy_name = origin.strategy_name
+                strategy = self.get_strategy(strategy_name)
         prices = self.stock_repository.get_daily_prices(stock.id)
         readiness = DailyDataReadiness().assess(prices, minimum_history=strategy.minimum_required_history, for_execution=True)
 
@@ -112,8 +147,8 @@ class StrategyService:
         if execute_trade and user_id is not None:
             identity = {
                 'policy': 'daily_paper_execution_v1', 'owner_id': user_id, 'code': code,
-                'strategy': strategy_name, 'version': strategy.version,
-                'analysis_context': strategy.analysis_context,
+                'strategy': requested.name, 'version': requested.version,
+                'analysis_context': requested.analysis_context,
                 'signal_data_date': readiness.expected_data_date.isoformat() if readiness.expected_data_date else None,
                 'session_date': daily_data_readiness.market_now().astimezone(ZoneInfo('Asia/Taipei')).date().isoformat(),
                 'position_sizing_mode': position_sizing_mode, 'buy_quantity': buy_quantity,
@@ -125,6 +160,8 @@ class StrategyService:
             previous = self.session.scalar(select(StrategyRun).where(
                 StrategyRun.owner_id == user_id, StrategyRun.execution_key == execution_key,
             ).order_by(StrategyRun.execution_attempt.desc()).limit(1))
+            if previous is None and origin and origin.same_opening_request(identity):
+                previous = origin.opening_run
             if previous is not None and (previous.snapshot_json.get('execution_result') or {}).get('status') in ('APPLIED', 'SKIPPED'):
                 previous.replay_count += 1
                 self.session.flush()
@@ -136,7 +173,10 @@ class StrategyService:
                 retry_of_id = previous.id
 
         scope = 'personal' if user_id is not None else 'market'
-        position_context = self._build_position_context(user_id=user_id, stock_id=stock.id) if user_id is not None else None
+        readiness = self.holding_readiness(strategy, prices, position_context, readiness)
+        if origin and origin.source == 'blocked':
+            readiness = readiness.model_copy(update={
+                'ready': False, 'status': 'unknown', 'retryable': False, 'reason': origin.note})
         portfolio_context = None
         if user_id is not None:
             account = self.session.scalar(select(Account).where(Account.user_id == user_id))
@@ -155,12 +195,15 @@ class StrategyService:
             ) if execute_trade else None
             row = StrategyRun(
                 execution_key=execution_key, execution_attempt=execution_attempt, retry_of_id=retry_of_id,
-                strategy_version=strategy.version, analysis_context=strategy.analysis_context, analysis_batch_id=analysis_batch_id,
+                strategy_version=origin.version if origin else strategy.version,
+                analysis_context=strategy.analysis_context, analysis_batch_id=analysis_batch_id,
                 scope=scope, owner_id=user_id, portfolio_context=portfolio_context,
-                strategy_name=strategy_name, stock_id=stock.id, signal='BLOCKED', signal_reason=readiness.reason,
+                strategy_name=origin.strategy_name if origin else strategy_name,
+                stock_id=stock.id, signal='BLOCKED', signal_reason=readiness.reason,
                 signal_time=daily_data_readiness.market_now().astimezone(timezone.utc),
                 snapshot_json={
                     'execution_context': identity,
+                    'holding_strategy': origin.describe() if origin else None,
                     'data_readiness': readiness.model_dump(mode='json'), 'signal_time_storage': 'utc_v1',
                     'execution_result': blocked_execution.model_dump(mode='json') if blocked_execution else None,
                 },
@@ -179,6 +222,7 @@ class StrategyService:
 
         snapshot = {
             'execution_context': identity,
+            'holding_strategy': origin.describe() if origin else None,
             'entry_allocation': entry_allocation,
             'signal_time_storage': 'utc_v1',
             'data_readiness': readiness.model_dump(mode='json'),
@@ -241,6 +285,8 @@ class StrategyService:
                 )
             strategy_run.snapshot_json = {
                 **strategy_run.snapshot_json,
+                **({'entry_implementation': implementation_id(strategy)}
+                   if execution.applied and execution.action == 'BUY' else {}),
                 "execution_status": execution.status,
                 "execution_action": execution.action,
                 "execution_quantity": execution.quantity,
@@ -466,7 +512,7 @@ class StrategyService:
                 quote_evidence=getattr(exc, 'quote_evidence', None),
             )
 
-    def _build_position_context(self, user_id: int, stock_id: int) -> dict | None:
+    def get_position_context(self, user_id: int, stock_id: int) -> dict | None:
         position = self.session.scalar(
             select(Position).where(Position.user_id == user_id, Position.stock_id == stock_id)
         )

@@ -68,6 +68,11 @@ REVISIONS = (
     ("0026_minute_sync_jobs", "minute_sync_jobs", ()),
     ("0027_minute_snapshots", "minute_snapshots", ()),
     ("0028_research_exclusions", "research_exclusions", ()),
+    ("0029_strategy_validation_jobs", "strategy_validation_jobs", ()),
+    ("0030_market_report_months", "market_report_months", ()),
+    ("0031_market_report_days", "market_report_days", ()),
+    ("0032_trade_decisions", "trade_decisions", ()),
+    ("0033_candidate_price_slices", "candidate_price_slices", ()),
 )
 
 

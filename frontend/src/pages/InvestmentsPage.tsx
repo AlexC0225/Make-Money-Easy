@@ -1,13 +1,29 @@
 import { DashboardPage } from './DashboardPage'
 import { StrategySignalsPage } from './StrategySignalsPage'
 import { SetupPage } from './SetupPage'
+import { Link, useSearchParams } from 'react-router-dom'
+import { TradeJournal } from '../components/TradeJournal'
+import { PersonalAssets } from '../components/PersonalAssets'
+import { ShareHistory } from '../components/ShareHistory'
+import { useSession } from '../lib/session'
+import { HoldingResearchPage } from './HoldingResearchPage'
 
 export function InvestmentsPage() {
+  const [params] = useSearchParams()
+  const { localPersonalMode } = useSession()
+  const journal = params.get('view') === 'journal'
+  if (localPersonalMode && params.get('view') === 'holding') return <HoldingResearchPage />
+  if (localPersonalMode && params.get('view') === 'history') return <ShareHistory />
+  if (localPersonalMode && !journal && params.get('view') !== 'paper') return <PersonalAssets />
   return <div className="page-grid investment-workspace">
     <section className="hero-strip"><div><p className="hero-kicker">個人投資工作區</p><h2>我的投資</h2>
-      <p>管理資產、持倉、模擬計畫與執行結果。既有持倉持續監控，新入場只採用通過資格的精選。</p></div></section>
-    <DashboardPage section="portfolio" />
+      <p>{localPersonalMode ? '查看台美股持有明細與現金水位。試算表資產、模擬帳戶及個人日誌分開管理。' : '管理資產、持倉、模擬計畫與執行結果。既有持倉持續監控，新入場只採用通過資格的精選。'}</p></div></section>
+    <nav className="workspace-tabs" aria-label="投資紀錄">
+      <Link className={journal ? 'workspace-tab' : 'workspace-tab active'} to={localPersonalMode ? '/investments?view=paper' : '/investments'}>持倉與模擬</Link>
+      <Link className={journal ? 'workspace-tab active' : 'workspace-tab'} to="/investments?view=journal">交易日誌</Link>
+    </nav>
+    {journal ? <TradeJournal /> : <><DashboardPage section="portfolio" />
     <details className="workspace-details"><summary>資金與持倉設定</summary><SetupPage section="portfolio" /></details>
-    <StrategySignalsPage section="personal" />
+    <StrategySignalsPage section="personal" /></>}
   </div>
 }

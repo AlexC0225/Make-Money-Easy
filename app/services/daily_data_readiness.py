@@ -16,6 +16,12 @@ def source_time(value: datetime | None, now: datetime) -> datetime | None:
     return (value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value).astimezone(now.tzinfo)
 
 
+def confirmed_daily_source(bar, now: datetime) -> bool:
+    fetched = source_time(bar.source_fetched_at, now)
+    cutoff = datetime.combine(bar.trade_date, DailyDataReadiness.SOURCE_EXPECTED_TIME, now.tzinfo)
+    return fetched is not None and cutoff <= fetched <= now
+
+
 class DailyDataReadiness:
     CLOSE_TIME = time(13, 30)
     SOURCE_EXPECTED_TIME = time(18)

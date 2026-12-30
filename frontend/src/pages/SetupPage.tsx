@@ -9,6 +9,7 @@ import { Panel } from '../components/Panel'
 import { DailyDataStatus } from '../components/DailyDataStatus'
 import { PositionEditor } from '../components/PositionEditor'
 import { formatCurrency } from '../lib/format'
+import { useSession } from '../lib/session'
 import {
   clearActiveSyncRun,
   clearActiveUserId,
@@ -116,6 +117,7 @@ function isSyncLookupGracePeriod(activeSyncRun: ActiveSyncRun | null) {
 }
 
 export function SetupPage({ section = 'all' }: { section?: 'all' | 'portfolio' | 'data' }) {
+  const { localPersonalMode } = useSession()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [activeUserId, setActiveUserIdState] = useState<number | null>(() => getActiveUserId())
@@ -263,10 +265,16 @@ export function SetupPage({ section = 'all' }: { section?: 'all' | 'portfolio' |
     ? Math.max(0, Math.floor(((syncProgressQuery.data?.finished_at ? new Date(syncProgressQuery.data.finished_at).getTime() : clockNow) - new Date(activeSyncRun.started_at).getTime()) / 1000))
     : 0
 
+  const waitingForAccount = localPersonalMode && (!hydrated || !userQuery.data || !positionsQuery.data)
+
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (waitingForAccount) return
     bootstrapMutation.mutate({
       ...form,
+      ...(localPersonalMode && userQuery.data ? {
+        user_id: userQuery.data.id, username: userQuery.data.username, email: userQuery.data.email,
+      } : {}),
       positions: positions.filter((position) => position.code.trim().length > 0),
     })
   }
@@ -410,7 +418,7 @@ export function SetupPage({ section = 'all' }: { section?: 'all' | 'portfolio' |
         title="工作區"
         subtitle="基礎設定"
         action={
-          activeUserId ? (
+          activeUserId && !localPersonalMode ? (
             <button className="ghost-button" type="button" onClick={resetWorkspace}>
               <RefreshCcw size={16} />
               重設工作區
@@ -436,27 +444,34 @@ export function SetupPage({ section = 'all' }: { section?: 'all' | 'portfolio' |
           </article>
         </div>
 
-        <form className="setup-form" onSubmit={handleSubmit}>
+        {waitingForAccount ? (
+          userQuery.isError || positionsQuery.isError ? <p role="alert">
+            無法讀取模擬資金與持倉。
+            <button type="button" onClick={() => { void userQuery.refetch(); void positionsQuery.refetch() }}>重試</button>
+          </p> : <p role="status">正在讀取模擬資金與持倉…</p>
+        ) : <form className="setup-form" onSubmit={handleSubmit}>
           <div className="form-grid">
-            <label>
-              使用者名稱
-              <input
-                value={form.username}
-                onChange={(event) => setForm((current) => ({ ...current, username: event.target.value }))}
-                placeholder="alex"
-                required
-              />
-            </label>
-            <label>
-              電子郵件
-              <input
-                type="email"
-                value={form.email}
-                onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))}
-                placeholder="alex@example.com"
-                required
-              />
-            </label>
+            {!localPersonalMode && <>
+              <label>
+                使用者名稱
+                <input
+                  value={form.username}
+                  onChange={(event) => setForm((current) => ({ ...current, username: event.target.value }))}
+                  placeholder="alex"
+                  required
+                />
+              </label>
+              <label>
+                電子郵件
+                <input
+                  type="email"
+                  value={form.email}
+                  onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))}
+                  placeholder="alex@example.com"
+                  required
+                />
+              </label>
+            </>}
             <label>
               初始資金
               <input
@@ -505,13 +520,14 @@ export function SetupPage({ section = 'all' }: { section?: 'all' | 'portfolio' |
               新增持倉
             </button>
           </div>
-        </form>
+        </form>}
       </Panel> : null}
 
       {section !== 'portfolio' ? <>
       <SyncJobHistory />
       <Panel title="資料同步" subtitle="Market Data">
         <div className="stack-form">
+          <p>上市股票由排程分批補齊近五年日線與指標暖機資料。下方為手動維護，指定股票回測時也能直接選「自動補齊並檢查」。</p>
           {showSyncProgressCard ? (
             <div className="setup-progress-card" aria-live="polite">
               <div className="setup-progress-head">
@@ -656,7 +672,7 @@ export function SetupPage({ section = 'all' }: { section?: 'all' | 'portfolio' |
                 <article className="setup-summary-card">
                   <span>模式</span>
                   <strong>{syncSelectionMode === 'custom' ? '手動' : '預設'}</strong>
-                  <p>{syncSelectionMode === 'custom' ? '只同步手動輸入的代碼。' : '同步目前預設同步池。'}</p>
+                  <p>{syncSelectionMode === 'custom' ? '同步手動輸入的代碼及既有持倉。' : '同步目前預設同步池。'}</p>
                 </article>
                 <article className="setup-summary-card">
                   <span>標的數</span>

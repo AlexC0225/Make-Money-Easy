@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="zh-Hant">
+<!-- C 版配色與排版研究，依 ?variant=1、2、3 切換，所有資料都是虛構範例。 -->
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>資產配置 · C 版配色預覽 | MME</title>
+
+<style>
+*{box-sizing:border-box}
+:root{
+ --bg:#121315;--panel:#191a1e;--ink:#f3f1ed;--dim:#b2b1b1;--subtle:#97999f;--line:#2e3035;--line2:#40434a;
+ --soft:#212328;--accent:#f3ba72;--accText:#19120e;--t:#dcad71;--u:#819bc6;--cash:#4b4d54;
+ --tt:#21170c;--ut:#101b2e;--ct:#fff;--cashKey:#a2a4ae;--alert:#ffac77;
+ --nums:"Segoe UI Variable Text","Segoe UI",Arial,sans-serif;--ui:"Segoe UI Variable Text","Segoe UI","PingFang TC","Microsoft JhengHei UI",sans-serif;
+ --size:42px;--gap:3px;--radius:3px;
+ font:14px/1.48 var(--ui);color-scheme:dark
+}
+:root[data-theme="2"]{
+ --bg:#101421;--panel:#171c2b;--ink:#edf0ff;--dim:#b2b9ce;--subtle:#929cb6;--line:#292f41;--line2:#39435b;
+ --soft:#1d2438;--accent:#b5bbff;--accText:#121536;--t:#4d63bf;--u:#875c9f;--cash:#3b425b;
+ --tt:#fff;--ut:#fff;--ct:#f9f8ff;--cashKey:#a1aac7;--alert:#ffbf93;--radius:6px
+}
+:root[data-theme="3"]{
+ --bg:#f8f6f1;--panel:#fffefa;--ink:#1e2432;--dim:#4c5665;--subtle:#636972;--line:#dcdad3;--line2:#bab7b0;
+ --soft:#ebe9e3;--accent:#244d9b;--accText:#fff;--t:#294d89;--u:#a65140;--cash:#d8d3c9;
+ --tt:#fff;--ut:#fff;--ct:#37322c;--cashKey:#989285;--alert:#aa3b1d;--radius:1px;
+ color-scheme:light
+}
+body{margin:0;background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums lining-nums;-webkit-font-smoothing:antialiased}
+#app{height:calc(100dvh - 61px);overflow-y:auto;scrollbar-color:var(--line2) var(--bg)}
+h1,h2,h3,p,ul,figure{margin:0}h1{font-weight:650;font-size:23px;letter-spacing:-.4px}h2{font-size:17px}h3{font-size:15px}
+button,select,input,textarea{font:inherit;color:inherit;font-variant-numeric:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;transition:color .12s,background-color .12s}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input,select,textarea{background:var(--panel);border:1px solid var(--line2);border-radius:5px;padding:8px;min-width:0}
+button,summary,select{touch-action:manipulation}input{accent-color:var(--accent)}
+small,.small{font-size:12px;color:var(--dim)}.dim{color:var(--dim)}.ink{color:var(--ink)}.accent{color:var(--accent)}
+.flex,.pair,.spread,.title,.brand,nav,.btn,.group,.mnum,.symbol,.tag,.tool,.search,.acct,.asof,.brandLine,.legend,.filter,.tabTools,.hint{display:flex;align-items:center;gap:10px}
+.spread,.title{justify-content:space-between}.wrap,.title{flex-wrap:wrap}.gap4{gap:4px}.gap16{gap:16px}.gap24{gap:24px}
+.stack{display:grid;gap:16px;align-content:start;min-width:0}.icon{width:17px;height:17px;display:inline-block;flex:none;vertical-align:middle}
+.top{border-bottom:1px solid var(--line)}
+.head,main{width:min(calc(100% - clamp(64px,10vw,192px)),1552px);margin:auto}
+.head{height:61px;gap:clamp(26px,4.5vw,90px);display:flex;align-items:center}
+.brand{font-size:21px;font-weight:740;letter-spacing:-1.1px;gap:9px;line-height:1}.brand svg{width:30px;height:24px;color:var(--accent)}
+nav{height:100%;gap:clamp(21px,2.4vw,44px)}nav button{position:relative;white-space:nowrap;height:100%;color:var(--dim);font-weight:520;line-height:22px;letter-spacing:.2px}
+nav button:hover,.search:hover,.tool:hover,.filter:hover,.asof:hover,.group button:hover,.tabTools button:hover,th button:hover{color:var(--ink)}
+nav button.active{color:var(--ink);font-weight:650}
+nav button.active:after{content:'';height:2px;position:absolute;inset:auto 0 -1px;background:var(--accent)}
+.search{margin-left:auto;border:1px solid var(--line2);color:var(--dim);padding:6px 9px;border-radius:6px;width:clamp(155px,15vw,235px);font-size:13px;gap:8px}
+.search .icon{width:15px;height:15px}
+kbd{margin-left:auto;font:12px 'Segoe UI';border:1px solid var(--line2);border-radius:3px;padding:0 5px;background:var(--soft)}
+main{padding:23px 0 26px}
+.title{gap:12px;margin-bottom:21px}
+.acct{gap:24px}
+.asof{font-size:12px;color:var(--subtle);gap:9px}
+.asof .icon{width:15px;height:15px}
+.group{gap:2px;border-radius:6px;padding:3px;max-width:100%;width:fit-content;background:var(--soft)}
+.group button{padding:3px 14px;font-size:13px;white-space:nowrap;color:var(--dim);font-weight:550;line-height:21px;border-radius:4px}
+.group button[aria-pressed=true]{color:var(--ink);background:var(--line2)}
+[data-theme="3"] .group button[aria-pressed=true]{background:var(--panel);box-shadow:0 1px 2px #261c0417}
+.tool,.btn{border:1px solid var(--line2);border-radius:5px;justify-content:center;padding:7px 12px;font-weight:550;font-size:13px;white-space:nowrap}
+.btn:hover,.tool:hover{background:var(--soft)}.btn.main{background:var(--accent);color:var(--accText);border-color:transparent}.btn.main:hover{filter:brightness(1.1)}
+.hero{display:grid;grid-template-columns:clamp(302px,25vw,392px) minmax(0,1fr);gap:clamp(32px,3.4vw,76px)}
+.balance{min-width:0;align-self:stretch;display:flex;flex-direction:column;justify-content:space-between;gap:18px;padding:2px 0}
+.kicker{font-size:13px;color:var(--dim);font-weight:510}
+.gross{display:flex;align-items:baseline;gap:10px;line-height:1.23;margin-top:3px}
+.gross strong{letter-spacing:-1.5px;font-weight:600;font-size:clamp(36px,3.1vw,48px);font-family:var(--nums)}
+.gross em{font-style:normal;font-size:14px;font-weight:570;color:var(--dim)}
+[data-theme="3"] .gross strong{font-family:Georgia,"Times New Roman",serif;font-weight:normal}
+.legend{font-size:14px;display:grid;grid-template-columns:9px 1fr auto 62px;gap:12px;align-items:center;line-height:2.24}
+.legend b,.legend span:nth-child(3){text-align:right;font-weight:550}.legend b{color:var(--dim)}
+.sw{width:9px;height:9px;border-radius:1px;display:inline-block;flex:none}
+.tw{background:var(--t);color:var(--tt)}.us{background:var(--u);color:var(--ut)}.cash{background:var(--cash);color:var(--ct)}
+.sw.cash{background:var(--cashKey)}
+.cashLine{border-top:1px solid var(--line);padding-top:13px;font-size:12px;color:var(--dim);display:flex;justify-content:space-between;gap:8px}
+.cashLine strong{font-weight:600;color:var(--ink);font-size:14px;margin-left:4px}
+.board{display:flex;gap:var(--gap);height:clamp(238px,18vw,306px);min-width:0}
+.node{min-height:0;min-width:0;display:flex;gap:var(--gap);flex:var(--part) 1 0}
+.vert{flex-direction:column}.horiz{flex-direction:row}
+.tile{flex:var(--part) 1 0;border-radius:var(--radius);min-width:0;min-height:0;position:relative;overflow:hidden;
+ display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;line-height:1.25;container-type:inline-size;
+ transition:filter .12s,box-shadow .15s}
+.tile .short{display:none}
+@container(max-width:64px){.tile.tw .full{display:none}.tile.tw .short{display:block}}
+.tile b,.tile span{font-size:clamp(13px,11cqi,17px);font-weight:625;letter-spacing:.1px;max-width:98%;white-space:nowrap}
+.tile span{font-size:clamp(13px,9cqi,15px);font-weight:500;letter-spacing:0}
+.tile.big{gap:5px}.tile.big b{font-size:clamp(17px,11cqi,22px)}.tile.big span{font-size:clamp(14px,9cqi,18px);letter-spacing:-.2px}
+.tile.cash b{font-size:clamp(12px,13cqi,17px)}
+.tile small{color:inherit;opacity:.9;font-size:12px}
+.tile:focus-visible{outline-offset:-4px;outline:2px solid currentColor}
+.tile.lit,.tile:hover{filter:brightness(1.13);box-shadow:inset 0 0 0 2px currentColor}
+#tip{position:fixed;z-index:6;pointer-events:none;color:var(--ink);font-size:13px;background:var(--panel);border:1px solid var(--line2);box-shadow:0 4px 22px #07091a25;padding:10px 13px;border-radius:5px}
+#tip small{display:block;margin-top:3px}
+.fold{display:none}
+.tablehead{margin:23px 0 11px;padding:0;gap:10px;flex-wrap:wrap}
+.count{font-weight:450;font-size:13px;color:var(--subtle)}
+.tabTools{gap:16px;font-size:13px;flex-wrap:wrap;color:var(--dim)}
+.filter{color:var(--dim);gap:5px;font-size:13px}
+.filter[aria-pressed=true]{color:var(--accent)}.filter .icon{height:15px;width:15px}
+.tabTools .group{background:none;padding:0;gap:18px;border-radius:0}.tabTools .group button{padding:2px 0;border-radius:0;font-weight:500}
+.tabTools .group button[aria-pressed=true]{color:var(--accent);background:none;box-shadow:none;font-weight:600}
+.sep{height:14px;width:1px;background:var(--line2)}
+.scroller{overflow-x:auto}
+table{border-collapse:collapse;text-align:left;white-space:nowrap;width:100%}
+th{font-weight:500;font-size:12px;color:var(--dim);background:var(--panel);height:36px;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2)}
+td,th{padding:0 14px}
+td{height:var(--size);font-size:14px;border-bottom:1px solid var(--line)}
+td:first-child,th:first-child{padding-left:10px}
+td:last-child,th:last-child{padding-right:10px}
+tbody tr[data-open]{cursor:pointer}
+tbody tr.lit,tbody tr[data-open]:hover,tbody tr:focus-within{background:var(--soft)}
+.r{text-align:right}.amt{font-weight:600}.ccy{font-size:11px;color:var(--subtle);padding-right:6px}
+.symbol{text-align:left;line-height:1.34;gap:8px}.symbol b{display:inline-block;font-size:14px;font-weight:600}
+.symbol small,td.code{font-family:var(--nums);font-size:13px;letter-spacing:.1px;color:var(--dim)}
+.symbol .sw{width:5px;height:14px;border-radius:1px;margin-right:3px}
+.rationale{color:var(--dim);font-size:13px}
+.tag{font-size:13px;color:var(--dim);gap:5px}.tag .icon{width:15px;height:15px}.tag.warn{color:var(--alert)}.tag.off{color:var(--subtle)}
+.arrow{color:var(--subtle);width:20px}.arrow .icon{width:15px}
+.footnote{font-size:12px;color:var(--subtle);margin:24px 0 0}
+.tabbox .hideWide,.mobile{display:none}
+.paired,.two-blocks,.gridNotes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+.paired>section{border-top:1px solid var(--line2);padding:14px 0;display:grid;gap:10px}.paired .gross strong{font-size:32px}
+.paired .meter{display:flex;height:9px;gap:2px;margin:7px 0 0}.paired .meter i{height:100%}
+.choice{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:13px}
+
+.info{padding:14px 16px;border-radius:5px;background:var(--soft);line-height:1.7}
+.note{border-radius:9px;padding:11px 14px;font-size:13px;line-height:1.55}
+.bordered{border:1px solid var(--line);border-radius:5px;padding:15px}.details p,.idea p{line-height:1.72;font-size:13.5px}
+.detailHead .symbol b{font-size:18px}.detailHead .coin{width:42px;height:42px;font-size:16px}
+.detailHead{margin-bottom:5px}
+.subline{display:flex;align-items:center;margin:6px 0 0;gap:7px}
+.gridNotes{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.gridNotes .info{display:grid;gap:6px}
+.lastline{padding:12px 0 0;border-top:1px solid var(--line);font-size:12px;color:var(--dim)}
+.event{display:flex;gap:16px;align-items:center;padding:14px 0}.event+.event{border-top:1px solid var(--line)}
+.event>div{flex:1}.event .meta{font-size:12px;color:var(--dim)}
+.rule{display:flex;align-items:flex-start;gap:10px;cursor:pointer;padding:12px 13px;border:1px solid var(--line);border-radius:5px}
+.rule input{margin:4px 2px;accent-color:var(--accent)}.rule:has(:checked){background:var(--soft);border-color:var(--accent)}
+.reasonbar{display:flex;gap:6px;flex-wrap:wrap}.reasonbar button{border-radius:8px;border:1px solid var(--line);font-size:13px;padding:6px 12px;background:var(--panel)}
+.reasonbar button[aria-pressed=true]{background:var(--soft);color:var(--accent);border-color:var(--accent);font-weight:600}
+dialog{width:min(540px,100vw);height:100dvh;max-width:100%;max-height:100%;margin:0 0 0 auto;background:var(--panel);border:0;padding:0 25px 28px;color:var(--ink);box-shadow:-10px 0 90px #00162922;overscroll-behavior:contain}
+dialog::backdrop{background:#0d1a2e61;backdrop-filter:blur(2px)}
+dialog .closebar{position:sticky;top:0;background:var(--panel);padding:18px 0 14px;z-index:5;margin-bottom:18px;border-bottom:1px solid var(--line)}
+.closebar .tool{padding:7px}body:has(dialog[open]){overflow:hidden}
+.listlink{padding:12px 0;border-bottom:1px solid var(--line);width:100%;text-align:left}
+.panelbar{display:flex;align-items:center;justify-content:space-between;font-size:13px;flex-wrap:wrap;gap:10px}
+.panelbar a{color:var(--accent)}.review{color:var(--dim);font-size:13px}
+.tagline{color:var(--dim);font-size:13px;margin-top:3px;line-height:1.6}.searchbar{display:flex;gap:6px;align-items:center}#q{width:100%;font-size:16px}
+.idea{display:grid;gap:15px}.idea h3{font-size:16px}.ideas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.idea footer{align-self:end}.idea .reasonbar{gap:6px}
+
+.box{background:var(--panel);border:1px solid var(--line);border-radius:7px;min-width:0}.pad{padding:21px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+.box.tabbox{border:0;background:none}.box.tabbox td{padding:9px 14px}.box.tabbox .symbol small{display:none}
+.metric{display:grid;gap:5px}.metric b,.num{font-size:21px;font-weight:600}
+.trackbar{height:8px;display:flex;gap:2px}.trackbar i{height:100%}
+.trend svg{width:100%;height:112px;display:block;margin:12px 0 4px;overflow:visible}
+.axis{display:flex;justify-content:space-between;color:var(--dim);font-size:11px}
+.divider{border-top:1px solid var(--line);padding-top:14px}.reason{color:var(--accent);font-size:13px}
+.note.warn{color:var(--alert);background:var(--soft);border-left:2px solid var(--alert);border-radius:0}
+.group.reasonbar{background:none;gap:4px;padding:0}.group.reasonbar button{background:none;border-color:transparent;font-size:13px}
+.group.reasonbar button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+.ideas .symbol,.event .symbol,.detailHead .symbol,.listlink .symbol{flex-wrap:wrap}
+.event .meta{white-space:nowrap}
+#switch{position:fixed;bottom:7px;left:50%;transform:translateX(-50%);z-index:10;white-space:nowrap}
+.switcher{display:flex;align-items:center;gap:3px;padding:4px;border-radius:10px;background:var(--panel);border:1px solid var(--line2);box-shadow:0 4px 18px #1313290d;font-size:13px;white-space:nowrap}
+.switcher button{color:var(--dim);font-weight:500;min-height:34px;padding:0 11px;border-radius:6px;display:flex;gap:8px;align-items:center;justify-content:center}
+.switcher button[aria-pressed=true]{background:var(--soft);color:var(--ink);font-weight:650}
+.switcher button:hover{background:var(--soft);color:var(--ink)}
+.switcher .change{padding:0 4px;width:28px}.caption{font-size:12px;color:var(--dim);border-right:1px solid var(--line2);padding:0 11px 0 1px}
+.swatch{display:flex;width:20px;height:14px;overflow:hidden;border-radius:3px;transform:skewX(-10deg);border:1px solid #8885}
+.swatch i{flex:1}
+#toast{position:fixed;top:18px;z-index:20;background:var(--ink);color:var(--panel);left:50%;transform:translateX(-50%);padding:12px 18px;max-width:96vw;border-radius:5px}
+[hidden]{display:none!important}
+@media(min-width:1800px){.head,main{width:88%;max-width:1890px}.hero{grid-template-columns:26% 1fr}.board{height:clamp(280px,17vw,350px)}.balance{gap:20px}.legend{font-size:16px}.gross strong{font-size:50px}.tabbox td{font-size:15px;height:47px}}
+@media(max-width:1120px){.head,main{width:94%}.hero{gap:25px;grid-template-columns:275px 1fr}
+ .gross strong{font-size:35px}.legend{gap:10px}.cashLine{font-size:12px}.cashLine strong{margin-left:0;font-size:13px}.board{height:226px}
+ td,th{padding:0 9px}.arrow{width:18px}.tabTools{gap:13px}.ideas{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .head{gap:28px}nav{gap:22px}
+}
+@media(max-width:960px){.head,main{width:95%}.search{width:auto;background:transparent;border:0;padding:8px 0 8px 8px;font-size:0;gap:0}.search kbd{display:none}
+ .search .icon{width:19px;height:19px}td,th{padding:0 8px}.hideMid{display:none}
+ .board{height:231px}.hero{grid-template-columns:260px 1fr;gap:20px}.legend{line-height:2.15}.cashLine{flex-wrap:wrap}.tile.big b{font-size:15px}
+ .tile b{font-size:12px}.tile span{font-size:11px}.tile.big span{font-size:14px}.tile label{font-size:13px}
+}
+@media(max-width:800px){.box.tabbox td,.box.tabbox th{padding:10px}
+ .grid2,.two-blocks,.ideas{grid-template-columns:1fr;gap:12px}.head,main{width:calc(100% - 32px)}.head{height:auto;gap:3px;flex-wrap:wrap;padding-top:8px}
+ .brand{font-size:19px}.brand svg{width:26px}.search{width:auto;gap:6px;font-size:12px}.search .icon{width:16px;height:16px}
+ nav{order:3;flex:1 1 100%;justify-content:space-between;gap:2px;height:38px}nav button{font-size:13px}
+ .hero{display:flex;flex-direction:column;gap:12px}.balance{gap:13px;padding:0}.gross strong{font-size:34px}.gross{gap:7px;margin:0}
+ .gross em{font-size:12px}.balance .balanceTop{display:flex;justify-content:space-between;align-items:center}
+ .legends{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.legend{font-size:12px;line-height:1.4;grid-template-columns:7px auto 1fr;gap:4px}
+ .legend b{font-size:11px;white-space:nowrap;text-align:left}.legend .sw{height:7px;width:7px}.legend span:nth-child(3){order:4;grid-column:1/-1;font-size:15px;text-align:left}
+ .cashLine{border:0;padding:0}.desktop,.qty,.arrow{display:none!important}
+ .mobile{display:block}.fold{display:flex;font-size:12px;align-items:center;color:var(--dim);gap:3px;padding:7px 0}
+ .fold[aria-expanded=true] svg{transform:rotate(180deg)}
+ h1{font-size:19px}.acct{gap:12px}.asof{gap:4px;font-size:11px}
+ .owner button{padding:3px 11px;font-size:12px}.title{gap:8px;margin-bottom:14px}
+ .board{height:clamp(198px,55vw,262px);--gap:2px}.tile{border-radius:2px;gap:1px}
+ .tile.big b,.tile b{font-size:12px;max-width:98%}.tile.big span,.tile span{font-size:11px}.tile.cash b{font-size:12px}
+ .tablehead{margin:20px 0 9px}h2{font-size:16px}.tabTools,.tabTools .group{gap:12px}.tabTools .group button,.filter{font-size:12px}
+ .tablehead .pair{gap:6px}td,th,td:first-child,th:first-child,td:last-child,th:last-child{padding:0 5px;font-size:13px}td:first-child,th:first-child{padding-left:1px}td:last-child,th:last-child{padding-right:1px}
+ th{font-size:11px;height:31px}td{height:51px}.symbol{gap:5px}.symbol b{font-size:13px}.symbol small{font-size:11px}.symbol .sw{width:3px;height:13px}
+ .tabbox td.mobileStatus,.tabbox th.mobileStatus{text-align:right;padding-right:1px}.mobileStatus .tag{justify-content:flex-end}.tag{font-size:12px;gap:4px}.tag .icon{width:14px}.tag.off{font-size:11px}
+ .mobileInfo{padding-top:1px;font-size:11px;font-weight:450;color:var(--subtle)}td:last-child .tag{justify-content:flex-start}
+ .switcher button{font-size:12px;gap:5px;padding:0 7px}.switcher .change{width:22px}.caption{display:none}.swatch{width:16px;height:12px}
+ .event{gap:7px}.event .symbol small{display:none}.event select{font-size:12px;max-width:94px;padding:6px}.event .meta{font-size:11px;white-space:normal}.event .infoTag{flex:1.3}
+ dialog{padding:0 17px 24px}.smwrap{flex-wrap:wrap}.box.pad{padding:14px}.reasonbar{flex-wrap:wrap}
+ .detailHead .symbol b{font-size:16px}.details .metric b{font-size:18px}
+}
+@media(max-width:520px){.acct{width:100%;justify-content:space-between}.title{gap:5px}.asof{font-size:11px}.swatch{width:14px}
+ .tile b{font-size:12px}.tile.big b{font-size:13px}.tile span{font-size:11px}
+ .tabTools,.tabTools .group{gap:9px}.tabTools .sep{height:12px}.filter .icon{display:none}
+ .tag.warn{font-size:11px}.tag.warn .icon{display:none}.symbol .sw{display:none}
+}
+@media(max-width:380px){.head,main{width:calc(100% - 24px)}.legend{font-size:11px;gap:3px}.legend b{font-size:10px}.legend span:nth-child(3){font-size:14px}
+ .switcher button{padding:0 5px;font-size:11px}.switcher{gap:0}.swatch{width:12px}
+ .hero{gap:10px}.tile b,.tile.big b{font-size:11px}.tile span,.tile.big span{font-size:10.5px}.tabTools .group{gap:7px}
+ nav button{font-size:12px}.tag{font-size:11px}.tabbox td,.symbol b{font-size:12px}.event select{max-width:73px}.tablehead h2{font-size:14px}.count{font-size:11px}.box.tabbox td,.box.tabbox th{padding:7px 4px}
+}
+@container(max-width:37px){.tile.us b{font-size:10px}.tile.us span{font-size:10px}}
+@media(min-width:801px) and (max-height:860px){.head{height:53px}main{padding-top:15px}.title{margin-bottom:12px}.tablehead{margin:18px 0 7px}.board{height:210px}.balance{gap:10px}.legend{line-height:1.85}.gross strong{font-size:35px}.tabbox td{height:37px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+</style>
+</head>
+<body>
+<div id="tip" hidden></div><div id="app"></div><div class="float" id="switch"></div>
+<dialog id="drawer" aria-labelledby="dialog-title"></dialog><div id="toast" role="status" hidden></div>
+<script>
+
+'use strict'
+const $=s=>document.querySelector(s), fmt=(n,d=3)=>n.toLocaleString('en-US',{maximumFractionDigits:d}), money=n=>fmt(n,0), pct=(n,t)=>(n/t*100).toFixed(1)+'%'
+const paths={
+ alert:"M12 3L2 21H22L12 3M12 9v5M12 17h.01",clock:"M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2",filter:"M3 6h18M6 12h12M9 18h6",
+ home:'M4 3h6v10H4zM14 3h6v6h-6zM4 17h6v4H4zM14 13h6v8h-6z',
+ find:'M4 13l5-5 5 5 7-8M15 5h6v6M4 19h17',
+ watch:'M6 3h12v18l-6-4-6 4z', lab:'M8 3h8M10 3v7L4 20h16l-6-10V3M8 14h8', logs:'M4 5v5h5M4.2 10A8.5 8.5 0 1 1 5 17M12 7v5l3 2',
+ loop:'M20 7v5h-5M20 12a8 8 0 1 0-2 5',
+ search:'M17 17l4 4M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0',
+ right:'M9 5l7 7-7 7',left:'M15 5l-7 7 7 7',close:'M5 5l14 14M19 5L5 19',down:'M6 9l6 6 6-6', sort:'M8 4v16l-4-4M8 20l4-4M16 20V4l4 4M16 4l-4 4',
+ info:'M12 11v5M12 8h.02M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0',check:'M4 12l5 5L20 6',
+ add:'M5 12h14M12 5v14',arrow:'M4 12h16M14 6l6 6-6 6'
+}
+const icon=n=>`<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="${paths[n]}"/></svg>`
+
+const variants=['1','2','3'],vnames=['炭黑琥珀','午夜霧紫','暖白墨藍']
+const swatches=[['#dcad71','#819bc6'],['#4d63bf','#875c9f'],['#294d89','#a65140']]
+const logo=`<svg viewBox="0 0 32 26" fill="currentColor" aria-hidden="true"><path d="M1 23V12L8 5v18zm11 0V8l7-7v22zm11 0V12l7-7v18z"/></svg> MME`
+let collapsed=false, attention=false,sort='value'
+const code=s=>s.us?s.code:s.name
+const kind=s=>s.us?'us':'tw'
+const symbol=s=>`<span class="symbol"><i class="sw ${kind(s)}"></i><b>${s.name}</b><small>${s.code}</small></span>`
+const tag=s=>`<span class="tag ${s.status==='行情待確認'?'off':s.status==='趨勢正常'?'':'warn'}">${s.status==='行情待確認'?icon('clock'):s.status==='趨勢正常'?'':icon('alert')}${s.id==='A'?'跌破支撐':s.status}</span>`
+const colors=['var(--t)','var(--u)','var(--cash)']
+const sw=i=>`<i class="sw ${['tw','us','cash'][i]}"></i>`
+function tools(compare=false){
+ return `<div class="tabTools">${compare?`<label class="choice"><input type="checkbox" id="onlyShared" ${onlyShared?'checked':''}>只看共同持股</label>`:''}
+ ${group('market',['全部','台股','美股'],market,'','市場篩選')}
+ ${compare?'':`<span class="sep"></span><button class="filter" data-act="review" aria-pressed="${attention}">${icon('filter')}${attention?'取消篩選':'需留意'}</button>`}
+ </div>`
+}
+function allPositions(o){
+ const a=summary(o)
+ const rows=list(o).filter(s=>!attention||s.status!=='趨勢正常')
+ const read=s=>sort==='shares'?s[o]:value(s,o)
+ rows.sort((a,b)=>order*(read(b)-read(a)))
+ const col=(id,txt,cls='')=>`<th class="r ${cls}" aria-sort="${sort!==id?'none':order===1?'descending':'ascending'}"><button data-sort="${id}">${txt}${sort===id?(order===1?' ↓':' ↑'):''}</button></th>`
+ return `<section class="tabbox"><div class="spread tablehead"><div class="pair"><h2>持股明細</h2><span class="count">${rows.length} 檔</span></div>${tools()}</div>
+ <div class="scroller"><table aria-label="持股明細"><thead><tr>
+ <th>標的</th><th class="desktop">代碼</th>${col('shares','股數','desktop')}<th class="r desktop">原幣股價</th>
+ ${col('value','市值 · TWD')}<th class="r desktop">占總資產</th><th class="desktop">買入理由</th><th class="mobileStatus">技術狀態</th><th class="arrow" aria-label="詳情"></th>
+ </tr></thead><tbody>${rows.map(s=>`<tr data-open="${s.id}" data-who="${o}" data-ref="${s.id}">
+ <td><button data-open="${s.id}" data-who="${o}" class="symbol"><i class="sw ${kind(s)}"></i><span><b>${s.name}</b><span class="mobile mobileInfo">${s.code} · ${fmt(s[o])} 股</span></span></button></td>
+ <td class="code desktop">${s.code}</td>
+ <td class="r desktop">${fmt(s[o])}</td>
+ <td class="r desktop"><span class="ccy">${s.us?'USD':'TWD'}</span>${s.price.toFixed(2)}</td>
+ <td class="r amt">${money(value(s,o))}<span class="mobile mobileInfo">${pct(value(s,o),a.total)}</span></td>
+ <td class="r desktop">${pct(value(s,o),a.total)}</td>
+ <td class="desktop rationale">${reason(s,o)}</td><td class="mobileStatus">${tag(s)}</td>
+ <td class="arrow">${icon('right')}</td></tr>`).join('')}</tbody></table></div>
+ ${rows.length?'':'<p class="pad dim">沒有符合這組篩選條件的持股。</p>'}</section>`
+}
+function board(o){
+ const a=summary(o),tw=a.positions.filter(s=>!s.us),us=a.positions.filter(s=>s.us)
+ const node=(w,dir,html)=>`<div class="node ${dir}" style="--part:${w}">${html}</div>`
+ function tile(s){
+  const w=value(s,o),ratio=pct(w,a.total)
+  return `<button class="tile ${kind(s)} ${w/a.total>=.135?'big':''}" data-open="${s.id}" data-ref="${s.id}" data-who="${o}" style="--part:${w}" aria-label="${s.name}，占總資產 ${ratio}"><b class="full">${code(s)}</b><b class="short" aria-hidden="true">${s.us?s.code:s.name.slice(0,2)}</b><span>${ratio}</span></button>`
+ }
+ const cashTile=`<button data-act="cash" data-ref="cash" class="tile cash" style="--part:${a.money}"><b>現金</b><span>${pct(a.money,a.total)}</span></button>`
+ function rec(seq,dir){
+  if(seq.length===1)return tile(seq[0])
+  const sum=seq.reduce((v,s)=>v+value(s,o),0)
+  let n=1,v=value(seq[0],o)
+  while(n<seq.length-1&&Math.abs(v+value(seq[n],o)-sum/2)<Math.abs(v-sum/2))v+=value(seq[n++],o)
+  const next=dir==='vert'?'horiz':'vert'
+  return node(sum,dir,rec(seq.slice(0,n),next)+rec(seq.slice(n),next))
+ }
+ const small=window.matchMedia('(max-width: 640px)').matches
+ const top=us.slice(0,2),bottom=us.slice(2)
+ const compactUS=bottom.length===2?node(a.us,'vert',rec(top,'horiz')+rec(bottom,'horiz')):rec(us,'horiz')
+ const html=small?rec(tw,'vert')+node(a.money+a.us,'vert',compactUS+cashTile):rec(tw,'horiz')+(innerWidth<=975?compactUS:rec(us,'horiz'))+cashTile
+ return `<div class="board" role="group" aria-label="各部位占總資產比例">${html}</div>`
+}
+function overview(o){
+ const a=summary(o)
+ return `<section class="hero">
+ <div class="balance"><div class="balanceTop"><div><div class="kicker">總資產</div>
+ <div class="gross"><strong>${money(a.total)}</strong><em>TWD</em></div></div>
+ <button class="fold" data-act="fold" aria-expanded="${!collapsed}">${collapsed?'展開':'收合'}配置圖 ${icon('down')}</button></div>
+ <div class="legends">${dataLegend(o).map(([k,v],i)=>`<div class="legend">${sw(i)}<span>${k}</span><span>${money(v)}</span><b>${pct(v,a.total)}</b></div>`).join('')}</div>
+ <div class="cashLine"><span>台幣現金 <strong>${money(a.nt)}</strong></span><span>美元現金 <strong>${money(a.usd)}</strong></span></div>
+ </div>${collapsed&&window.innerWidth<=800?'':board(o)}
+ </section>${allPositions(o)}`
+}
+const scopeTools=()=>tools(true)
+function render(){
+ document.documentElement.dataset.theme=variant
+ const home=page==='home'
+ const byline={find:'追蹤基本面、產業、事件、動能與技術面，逐一核對入選理由。',watch:'關注中的標的和等待條件。',lab:'比較不同出場規則，以相同的進場條件進行模擬。',logs:'分開記錄兩個帳戶在相鄰快照中的股數變化。'}
+ $('#tip').hidden=true
+ $('#app').innerHTML=`<header class="top"><div class="head"><div class="brand">${logo}</div>
+ <nav aria-label="主選單">${Object.entries(navs).map(([id,label])=>`<button data-page="${id}" class="${page===id?'active':''}" ${page===id?'aria-current="page"':''}>${label}</button>`).join('')}</nav>
+ <button class="search" data-act="search">${icon('search')}搜尋台美股 <kbd>/</kbd></button></div></header>
+ <main><div class="title">
+ <div class="acct"><h1>${home?'資產配置':navs[page]}</h1>${home||page==='logs'?ownerSwitch():''}</div>
+ <button class="asof" data-act="about">示意資料　12/29 22:00 更新 ${icon('info')}</button></div>
+ ${!home?`<p class="dim" style="margin:-5px 0 16px">${byline[page]}</p>`:''}
+ ${home?(owner==='一起'?together():overview(owner)):page==='logs'?historyPage():page==='lab'?lab():marketPage()}
+ <div class="footnote">${home?'美元換算匯率 32.00　·　占比以各帳戶總資產計算，含現金。　':''}互動原型使用虛構資料，所有操作限本次預覽。</div>
+ </main>`
+ $('#switch').innerHTML=`<div class="switcher" role="group" aria-label="配色切換"><button class="change" data-cycle="-1" aria-label="上一組配色">${icon('left')}</button><span class="caption">配色預覽</span>${variants.map((v,i)=>`<button data-variant="${v}" aria-pressed="${variant===v}" title="C${v} · ${vnames[i]}"><span class="swatch">${swatches[i].map(c=>`<i style="background:${c}"></i>`).join('')}</span>${vnames[i]}</button>`).join('')}<button class="change" data-cycle="1" aria-label="下一組配色">${icon('right')}</button></div>`
+}
+function showCash(){
+ const a=summary(owner)
+ showDialog(owner+' · 現金明細',`<div class="stack">${metric('現金合計 · TWD',money(a.money),pct(a.money,a.total)+' 占總資產')}
+ <div class="spread divider"><span>台幣現金</span><b>NT$ ${money(a.nt)}</b></div>
+ <div class="spread divider"><span>美元現金</span><b>US$ ${money(a.usd)}</b></div>
+ <p class="info">匯率 32.00　·　美元折合台幣 ${money(a.usd*fx)} 元</p></div>`)
+}
+const navs={home:'資產總覽',find:'市場探索',watch:'關注清單',lab:'策略研究',logs:'股數紀錄'}
+const getV=()=>new URLSearchParams(location.search).get('variant')
+let variant=variants.includes(getV())?getV():'1',page='home',owner='CCC',market='全部',onlyShared=false,selected='A',period='3 個月',order=1,cat='全部'
+const people=['CCC','YA'], fx=32, cash={CCC:[216000,3200], YA:[179500,840]}, watch=new Set(['I','J']), preferences={}, annotations={}, reasonTypes=['基本面','產業','事件','動能','技術面']
+const tickers=[
+ ['A','星瀚半導體','90A1',440,1200,360,'星','基本面','技術面','新製程的良率改善，若能帶動毛利回升，獲利結構就會改善。','下次法說確認良率與新製程毛利。','連兩季毛利回落，重新檢查假設。','收盤跌破前波支撐 450','技術出場待檢查','法說會摘要'],
+ ['B','Northline','NRLN',181.5,62.5,35,'N','動能','動能','產業相對強度維持領先，回檔期間成交量收斂。','確認相對強度能否留在同業前段。','強度排名連續下滑，且量能消退。','收盤跌破近 20 日低點','趨勢正常','價量與相對強度'],
+ ['C','沐川電機','90A3',141,2200,800,'沐','產業','事件','電網更新帶動設備需求，中期訂單能見度改善。','追蹤新訂單與出貨進度。','擴建計畫取消或交期延後。','收盤跌破整理區間下緣','接近支撐','產業月報'],
+ ['D','Amber Cloud','AMCL',99.5,83,50,'A','事件','基本面','新產品預定上市，觀察試用客戶轉為付費的情況。','在發表會後追蹤轉換率。','正式上市延後或企業客戶流失。','收盤跌破前波低點','趨勢正常','產品發表會'],
+ ['E','峰谷光電','90A5',206,1000,0,'峰','技術面','技術面','突破前期箱頂，回測時賣壓減輕。','留意缺口與成交量。','收盤重新跌回箱內。','連兩日收在箱頂之下','趨勢正常','日線型態'],
+ ['F','Arbor Systems','ARBR',119,40,23.25,'R','基本面','事件','訂閱續約率維持高檔，可望改善現金流。','等候下一季財報。','續約率落至觀察區間以下。','收盤跌破季線','行情待確認','財報摘要'],
+ ['G','巨洋精密','90A7',85,1200,0,'巨','動能','產業','近月相對表現轉強。','追蹤成交量。','量價背離。','收盤跌破波段低點','趨勢正常','價量統計'],
+ ['H','遠野材料','90A8',90,1000,1500,'遠','產業','產業','產業庫存回到歷史區間。','追蹤庫存與報價。','庫存上升而需求持平。','收盤跌破平台低點','趨勢正常','產業月報'],
+ ['I','雲澤網通','90A9',75,0,980,'雲','產業','動能','資料中心交換器升級帶動出貨。','觀察新平台交貨量。','出貨增速連兩月下滑。','收盤跌破前低','接近支撐','產業月報'],
+ ['J','Field Works','FLWK',73.3,25,0,'F','技術面','技術面','量增突破並回測支撐。','等候回測確認。','放量跌破支撐。','收盤跌破支撐','趨勢正常','日線型態'],
+ ['K','青石能源','90B1',178,0,0,'青','事件','事件','新廠通過驗收，後續產能有機會增加。','觀察新廠實際稼動率。','驗收後出貨不如預期。','有效跌破上升趨勢線','趨勢正常','重大訊息'],
+ ['L','Vale Compute','VLCP',101,0,0,'V','動能','動能','成交量高於月均量，在同類股中相對強勢。','留意是否放量突破區間。','量縮且相對強度回落。','收盤跌破前低','趨勢正常','價量觀察']
+].map(([id,name,code,price,CCC,YA,initial,c,y,thesis,next,fail,exit,status,source])=>({id,name,code,price,CCC,YA,initial,c,y,thesis,next,fail,exit,status,source,us:!code.startsWith('90')}))
+const item=id=>tickers.find(s=>s.id===id)
+const reason=(s,o)=>o==='YA'?s.y:s.c
+const value=(s,o)=>s.price*s[o]*(s.us?fx:1)
+const extra={A:['回測突破後的平台時量縮，前波支撐是這筆持倉的觀察重點。','檢查回測後能否站回平台。','收盤跌破平台後未能收回。'],C:['新廠擴建案即將進入驗收，追蹤設備出貨時程。','下次驗收進度公告。','驗收時程延後。'],D:['企業訂閱帶動經常性營收增加。','核對下一季續約率。','續約率反轉。'],F:['觀察新市場的正式簽約進度。','新合約對外公告。','合約取消。'],I:['近期同業相對強度上升。','觀察成交量與前高。','相對強度下滑。']}
+function facts(s,o){return o==='YA'&&extra[s.id]?extra[s.id]:[s.thesis,s.next,s.fail]}
+function summary(o){
+ const positions=tickers.filter(s=>s[o]>0).sort((a,b)=>value(b,o)-value(a,o)), [nt,usd]=cash[o],money=nt+usd*fx
+ const sums=[false,true].map(us=>positions.filter(s=>s.us===us).reduce((v,s)=>v+value(s,o),0))
+ return {positions,nt,usd,money,tw:sums[0],us:sums[1],total:money+sums[0]+sums[1]}
+}
+function list(o){return summary(o).positions.filter(s=>(market==='全部'||(s.us?'美股':'台股')===market)&&(!onlyShared||owner!=='一起'||(s.CCC&&s.YA))).sort((a,b)=>order*(value(b,o)-value(a,o)))}
+
+function group(prop,values,current,cls='',label=''){return `<div role="group" aria-label="${label||prop}" class="group ${cls}">${values.map(v=>`<button data-${prop}="${v}" aria-pressed="${v===current}">${v}</button>`).join('')}</div>`}
+const ownerSwitch=()=>group('owner',[...people,'一起'],owner,'owner','帳戶檢視')
+const metric=(label,v,sub='')=>`<div class="metric"><span class="kicker">${label}</span><b>${v}</b>${sub?`<small>${sub}</small>`:''}</div>`
+const ranges=['1 個月','3 個月','6 個月']
+
+const dataLegend=o=>{const a=summary(o);return [['台股',a.tw],['美股',a.us],['現金',a.money]]}
+
+const dateLabels=[['12/01','12/08','12/15','12/22','12/29'],['10/01','10/23','11/14','12/06','12/29'],['07/01','08/15','09/30','11/14','12/29']]
+function series(o,stock){
+ const a=summary(o),t=stock?stock.price:a.total,seed=(stock?stock.id.charCodeAt(0):4)+(o==='YA'?19:0),i=stock?0:ranges.indexOf(period),n=[29,90,182][i]
+ const v=Array.from({length:n},(_,k)=>{let x=k/(n-1);return .082*x+.008*Math.sin(16*x+seed)+.011*Math.sin(31*x+seed*.7)+.004*Math.sin(227*x)+.005*Math.cos(k*13.4+seed)+(seed%3)*.002*Math.sin(k*2)-.029*Math.exp(-((x-.53)**2)/.003)-(stock?.id==='A'?Math.max(0,x-.67)*.39:0)})
+ return v.map(a=>Math.round(t*(1+(a-v.at(-1))*(stock?1.4:[.33,.8,1.2][i]))*100)/100)
+}
+let svgId=0
+function chart(o,s){
+ const values=series(o,s),min=Math.min(...values),max=Math.max(...values),id='area'+ ++svgId,idx=s?0:ranges.indexOf(period)
+ const points=values.map((v,i)=>[i*600/(values.length-1),105-(v-min)/(max-min)*96])
+ const coords=points.map(p=>p.map(a=>a.toFixed(1)).join(',')).join(' '),col=s&&s.id==='A'?'var(--alert)':'var(--accent)'
+ return `<figure class="trend" aria-label="${s?'股價':'總資產'}變化示意">
+ <svg viewBox="0 0 600 120" preserveAspectRatio="none" role="img"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${col}" stop-opacity=".2"/><stop offset="1" stop-color="${col}" stop-opacity=".01"/></linearGradient></defs>
+ ${[10,45,80,115].map(y=>`<path d="M0 ${y}H600" stroke="var(--line)" stroke-dasharray="3 4"/>`).join('')}
+ <polygon points="0,120 ${coords} 600,120" fill="url(#${id})"/><polyline points="${coords}" fill="none" stroke="${col}" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+ ${s?.id==='A'?`<path d="M0 ${105-(450-min)/(max-min)*96}h600" stroke="var(--alert)" stroke-width="1" stroke-dasharray="6 5"/>`:''}
+ <circle cx="600" cy="${points.at(-1)[1]}" r="4" fill="${col}" stroke="var(--panel)" stroke-width="2"/></svg>
+ <div class="axis">${dateLabels[idx].map(v=>`<span>${v}</span>`).join('')}</div></figure>`
+}
+
+function together(){
+ return `<div class="spread wrap" style="margin-bottom:15px"><div class="small">同一標的並列比較，金額和比重分開計算。</div>${scopeTools()}</div>
+ <div class="grid2">${people.map(o=>{
+ const a=summary(o)
+ return `<section class="box pad stack"><div class="spread"><div class="metric"><span class="kicker">${o} 總資產 · TWD</span><span class="num">${money(a.total)}</span></div>${metric('現金水位',pct(a.money,a.total))}</div>
+ <div class="trackbar">${dataLegend(o).map(([,v],i)=>`<i style="flex:${v};background:${colors[i]}"></i>`).join('')}</div>
+ <div class="spread wrap small">${dataLegend(o).map(([k,v],i)=>`<span class="flex gap4">${sw(i)} ${k} ${pct(v,a.total)}</span>`).join('')}</div>
+ <p class="small">現金　NT$${money(a.nt)} ＋ US$${money(a.usd)}</p></section>`}).join('')}</div>
+ <div class="box tabbox" style="margin-top:16px"><div class="scroller"><table><thead><tr><th>持股明細</th>${people.map(o=>`<th>${o} · 股數與比重</th><th class="desktop">${o} · 買入理由</th>`).join('')}</tr></thead><tbody>
+ ${tickers.filter(s=>people.some(o=>list(o).includes(s))).map(s=>`<tr><td>${symbol(s)}</td>${people.map(o=>`<td>${s[o]?`<button class="accent" data-detail="${s.id}" data-who="${o}"><b>${fmt(s[o])} 股</b><br><small>${pct(value(s,o),summary(o).total)} 〉</small></button>`:'—'}</td><td class="desktop">${s[o]?reason(s,o):'—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`
+}
+const policyNames=['A　全數退出','B　部分減碼，保留核心持股','C　繼續持有']
+const policyHints=['檢查是否依原定條件全數退出。','重新評估非核心部位，減碼股數由你決定。','先追蹤持有理由，保留技術提醒。']
+const moves=[['12/29','CCC','A',1500,1200],['12/29','YA','B',30,35],['12/28','CCC','B',62,62.5],['12/28','YA','I',0,980],['12/27','CCC','K',420,null],['12/27','YA','A',360,360],['12/26','CCC','C',2000,2200]]
+function change(r){
+ const [,,id,a,b]=r
+ if(b===null)return '缺列，待核對'
+ if(b===a)return '股數不變'
+ return `${b>a?'+':'−'}${fmt(Math.abs(b-a))} 股`
+}
+function details(s,o,rail=false){
+ const [thesis,next,fail]=facts(s,o),p=preferences[o+s.id]??1
+ const event=moves.find(r=>r[1]===o&&r[2]===s.id)
+ return `<div class="stack details">
+ <div class="spread detailHead">${symbol(s)}${tag(s)}</div>
+ <div class="spread">${metric(o+' · 持有股數',fmt(s[o]))}${metric('市值 · TWD',money(value(s,o)))}${metric('占總資產',pct(value(s,o),summary(o).total))}</div>
+ <div class="info"><div class="flex" style="margin-bottom:6px"><h3>買入理由</h3><span class="reason">${reason(s,o)}</span></div>
+ <p>${thesis}</p><p class="dim" style="margin-top:6px">下次檢查　${next}</p><p class="dim">失效條件　${fail}</p></div>
+ <div><div class="spread"><h3>技術出場</h3><span>${s.us?'US$':'NT$'} ${s.price.toFixed(2)}</span></div>
+ ${s.status==='行情待確認'?'<p class="note warn" style="margin-top:10px">尚未確認該交易日行情，暫停判讀。</p>':chart(o,s)}
+ <p class="dim" style="margin-top:8px">觀察條件　${s.exit}</p>
+ ${s.id==='A'?'<p class="note warn" style="margin-top:10px">收盤 440，低於支撐 450。請檢查持有計畫，原始理由仍需獨立判斷。</p>':''}</div>
+ <div class="stack divider"><h3>技術條件觸發時的計畫</h3>
+ ${rail?`<div class="spread"><span>${policyNames[p]}</span><button class="btn" data-detail="${s.id}" data-who="${o}">調整計畫</button></div><p class="dim">${policyHints[p]}</p>`:
+ `<div class="stack" style="gap:8px">${policyNames.map((v,i)=>`<label class="rule"><input name="policy" type="radio" value="${i}" data-pref="${o+s.id}" ${p===i?'checked':''}><span>${v}<br><small>${policyHints[i]}</small></span></label>`).join('')}</div>
+ <button class="btn main" data-act="done">完成預覽</button>`}</div>
+ <div class="spread wrap lastline"><span>${event?`最近股數變動　${event[0]}　${change(event)}`:'最近快照無異動'}</span><button class="accent" data-page="logs">查看股數紀錄 →</button></div>
+ <p class="small">此為示意計畫，僅保留在本次預覽，沒有委託或成交。</p>
+ </div>`
+}
+const ideas=[
+ ['K',['事件','產業'],'新產能何時能轉成出貨？'],
+ ['L',['動能','技術面'],'強勢能否延續到突破後？'],
+ ['A',['基本面','產業'],'良率改善是否已反映在毛利？'],
+ ['I',['產業','動能'],'網通升級需求持續多久？'],
+ ['E',['技術面'],'突破後的回測能否守穩？'],
+ ['D',['事件','基本面'],'上市後能否留住付費客戶？']
+]
+function marketPage(){
+ const shortlist=page==='watch'
+ const rows=ideas.filter(([id,cats])=>!shortlist&&(cat==='全部'||cats.includes(cat)))
+ if(shortlist)watch.forEach(id=>rows.push(ideas.find(r=>r[0]===id)||[id,[item(id).c],'追蹤持有假設']))
+ return `<section class="stack"><div class="panelbar">${shortlist?'<h2>我的研究名單</h2>':group('cat',['全部',...reasonTypes],cat,'reasonbar','機會分類')}<span class="dim">虛構公司與訊號 · 尚未驗證</span></div>
+ <div class="ideas">${rows.map(([id,types,title])=>{
+ const s=item(id)
+ return `<article class="box pad idea">
+ <div class="spread">${symbol(s)}<button class="btn" data-watch="${id}">${watch.has(id)?icon('check')+'已關注':icon('add')+'關注'}</button></div>
+ <div class="flex wrap">${types.map(t=>`<span class="reason">${t}</span>`).join('')}</div>
+ <div><h3>${title}</h3><p class="tagline">${s.thesis}</p></div>
+ <div class="info"><p><b>等什麼</b>　${s.next}</p><p><b>看錯的條件</b>　${s.fail}</p></div>
+ <footer class="spread"><small>示例依據 · ${s.source}</small><button class="accent flex" data-idea="${id}">研究 ${icon('arrow')}</button></footer>
+ </article>`
+ }).join('')}</div>
+ ${rows.length?'':'<p class="box pad">關注清單是空的。<button class="accent" data-page="find">前往市場探索 →</button></p>'}
+ </section>`
+}
+function ideaView(s){
+ const owners=(owner==='一起'?people:[owner]).filter(o=>s[o])
+ return `<section class="stack details">${symbol(s)}<div class="flex"><span class="reason">${s.c}</span><span class="small">12/29　${s.source} · 示意內容</span></div>
+ <div class="info"><h3>值得研究的原因</h3><p>${s.thesis}</p></div>
+ <p><b>要確認的條件</b>　${s.next}</p><p><b>相反證據</b>　${s.fail}</p>
+ <div><div class="spread"><h3>技術觀察</h3>${tag(s)}</div>${chart('CCC',s)}<p class="dim">出場規則示例　${s.exit}</p></div>
+ <div class="note warn">例子只展示 AI 如何提出假設。此處未查詢真實財報或新聞，也未經策略驗證。</div>
+ ${owners.map(o=>`<button class="btn" data-detail="${s.id}" data-who="${o}">對照 ${o} 的原始持有理由 ${icon('arrow')}</button>`).join('')}
+ <button class="btn main" data-watch="${s.id}">${watch.has(s.id)?'移出關注清單':'加入關注清單'}</button></section>`
+}
+function historyPage(){
+ const rows=moves.filter(r=>(owner==='一起'||r[1]===owner)&&r[3]!==r[4])
+ return `<section class="stack"><div class="two-blocks">
+ <div class="box pad"><h2>每次同步比對股數</h2><p class="tagline">以帳戶、標的和幣別分開比較。同一帳戶的同一檔股票先加總，再比對淨變化。</p></div>
+ <div class="box pad"><h2>只記錄看得見的變化</h2><p class="tagline">股數相同時無法辨識期間內的買賣。填 0 有明確數量，缺列則保留待核對。沒有成本和損益推算。</p></div></div>
+ <div class="box pad"><div class="spread wrap" style="margin-bottom:12px"><h2>股數異動</h2><span class="small">模擬多次匯入 · 時間為同步時間</span></div>
+ ${rows.map(r=>{
+ const [day,o,id,before,after]=r,k=day+o+id,s=item(id)
+ return `<div class="event smwrap">
+ <div><strong>${day}</strong><div class="meta">${o} · 22:00</div></div>
+ <div>${symbol(s)}</div>
+ <div class="infoTag"><strong class="${after===null?'dim':'accent'}">${change(r)}</strong><div class="meta">${fmt(before)} → ${after===null?'未列出':fmt(after)} 股</div></div>
+ <select aria-label="${o} ${s.name} 異動註記" data-note="${k}">${['待確認','買進','賣出','移轉','拆併股或配股','資料更正'].map(x=>`<option ${annotations[k]===x?'selected':''}>${x}</option>`).join('')}</select>
+ </div>`
+ }).join('')}</div>
+ <p class="small">異動註記只供這次預覽。若不想多做記錄，維持待確認即可。</p></section>`
+}
+let testRule=1
+function lab(){
+ return `<div class="two-blocks"><section class="box pad stack"><h2>比較出場規則</h2><p class="dim">固定同一批進場條件，觀察三種處理方式。</p>
+ ${policyNames.map((n,i)=>`<label class="rule"><input type="radio" name="lab" data-lab="${i}" ${testRule===i?'checked':''}><span>${n}<br><small>${policyHints[i]}</small></span></label>`).join('')}
+ </section><section class="box pad stack"><span class="tag off">尚無驗證結果</span><h2>${policyNames[testRule]}</h2>
+ <div class="info"><b>需要先定義的條件</b><p class="tagline">${['何時觸發全數出場，以及何時允許再次進場。','核心持股占比、每次減碼幅度、剩餘部位何時退出。','追蹤期間、基準及持有理由失效後的處理規則。'][testRule]}</p></div>
+ <p>以規則模擬進場，可比較策略報酬、最大回撤與交易次數。要比較真實績效，仍需實際成交日期、價格與成本。</p>
+ <small>目前僅展示規則設計，沒有執行回測。</small></section></div>`
+}
+
+const dlg=$('#drawer')
+function showDialog(title,content){
+ dlg.innerHTML=`<div class="spread closebar"><h2 id="dialog-title">${title}</h2><button class="tool" data-act="close" aria-label="關閉">${icon('close')}</button></div>${content}`
+ if(!dlg.open)dlg.showModal()
+ dlg.scrollTop=0
+}
+function pickVariant(v){
+ const q=new URL(location.href)
+ q.searchParams.set('variant',v)
+ try{history.replaceState(null,'',q)}catch{location.href=q;return}
+ variant=v
+ const y=$('#app').scrollTop
+ render()
+ $('#app').scrollTo(0,y)
+}
+function cycle(d){pickVariant(variants[(variants.indexOf(variant)+d+variants.length)%variants.length])}
+function search(){
+ const q=$('#q').value.trim().toLowerCase()
+ const rows=tickers.filter(s=>(s.name+s.code).toLowerCase().includes(q))
+ $('#hits').innerHTML=rows.map(s=>{
+ const owned=owner!=='一起'&&s[owner]>0
+ return `<button class="listlink spread" ${owned?`data-detail="${s.id}" data-who="${owner}"`:`data-idea="${s.id}"`}>${symbol(s)}<span class="flex small">${owned?owner+' 持有':'個股研究'} ${icon('right')}</span></button>`
+ }).join('')||'<p class="dim pad">找不到符合的示意標的。</p>'
+}
+let timer
+function toast(t){const node=$('#toast');node.textContent=t;node.hidden=false;clearTimeout(timer);timer=setTimeout(()=>node.hidden=true,2200)}
+function searchModal(){
+ showDialog('搜尋台股與美股','<input id="q" aria-label="搜尋台美股" placeholder="輸入示意名稱或代碼" autocomplete="off"><div id="hits"></div>')
+ $('#q').addEventListener('input',search);search();$('#q').focus()
+}
+function update(){
+ const y=$('#app').scrollTop
+ render()
+ $('#app').scrollTo(0,y)
+}
+
+const tip=$('#tip')
+let active=null
+function link(cell){
+ if(cell===active&&cell!==null)return
+ active=cell
+ document.querySelectorAll('.lit').forEach(e=>e.classList.remove('lit'))
+ tip.hidden=true
+ if(!cell||dlg.open)return
+ const ref=cell.dataset.ref
+ document.querySelectorAll(`[data-ref="${ref}"]`).forEach(e=>e.classList.add('lit'))
+ if(!cell.classList.contains('tile'))return
+ const a=summary(owner),s=item(ref)
+ tip.innerHTML=s?`<b>${s.name}　${money(value(s,owner))} 元</b><small>${fmt(s[owner])} 股　·　${reason(s,owner)}　·　${s.status}</small>`:`<b>現金　${money(a.money)} 元</b><small>台幣 ${money(a.nt)}　·　美元 ${money(a.usd)}</small>`
+ tip.hidden=false
+ const r=cell.getBoundingClientRect()
+ tip.style.left=Math.max(6,Math.min(innerWidth-tip.offsetWidth-12,r.left+(r.width-tip.offsetWidth)/2))+'px'
+ tip.style.top=(r.top>tip.offsetHeight+12?r.top-tip.offsetHeight-7:r.bottom+7)+'px'
+}
+document.addEventListener('pointerover',e=>{if(e.pointerType==='mouse')link(e.target.closest('[data-ref]'))})
+document.addEventListener('focusin',e=>link(e.target.closest('[data-ref]')))
+document.addEventListener('focusout',()=>link(null))
+document.addEventListener('pointerleave',()=>link(null))
+$('#app').addEventListener('scroll',()=>link(null))
+for(const size of [640,800,975])window.matchMedia('(max-width:'+size+'px)').addEventListener('change',update)
+document.addEventListener('click',e=>{
+ if(e.target===dlg){
+  const r=dlg.getBoundingClientRect()
+  if(e.clientX<r.left||e.clientX>r.right)dlg.close()
+  return
+ }
+ const el=e.target.closest('button,tr[data-open]')
+ if(!el)return
+ const d=el.dataset
+ if(d.variant)return pickVariant(d.variant)
+ if(d.cycle)return cycle(Number(d.cycle))
+ if(d.page){dlg.close();page=d.page;render();$('#app').scrollTo(0,0);return}
+ if(d.owner){owner=d.owner;return update()}
+ if(d.market){market=d.market;return update()}
+ if(d.period){period=d.period;return update()}
+ if(d.cat){cat=d.cat;return update()}
+ if(d.act==='cash')return showCash()
+ if(d.act==='fold'){collapsed=!collapsed;return update()}
+ if(d.act==='review'){attention=!attention;return update()}
+ if(d.sort){order=d.sort===sort?-order:1;sort=d.sort;return update()}
+ if(d.open||d.detail){
+  selected=d.open||d.detail
+
+  return showDialog(d.who+' · 持股檢視',details(item(selected),d.who))
+ }
+ if(d.idea)return showDialog('個股研究',ideaView(item(d.idea)))
+ if(d.watch){const have=watch.has(d.watch);if(have)watch.delete(d.watch);else watch.add(d.watch);dlg.close();update();toast(have?'已移出關注清單':'已加入關注清單');return}
+ if(d.act==='sort'){order=-order;return update()}
+ if(d.act==='search')return searchModal()
+ if(d.act==='close'||d.act==='done'){dlg.close();if(d.act==='done')toast('已套用至本次預覽');return}
+ if(d.act==='about')showDialog('資料與時間',`<section class="stack"><p>此原型完全離線。12/29 22:00 為示意同步時間，無法代表各市場的最後成交時間。</p><p>正式服務保留每日台灣時間 22:00 同步及手動更新。股數紀錄只保存每次看到的部位數量，不推算成本。</p><div class="info">配置圖中台股、美股和現金各有固定顏色。區塊面積隨市值變動，文字百分比都以該帳戶的總資產為分母。</div><p>行情無法確認時保留上次可用的持股資料，暫停技術判斷。</p></section>`)
+})
+document.addEventListener('change',e=>{
+ const d=e.target.dataset
+ if(e.target.id==='onlyShared'){onlyShared=e.target.checked;return update()}
+ if(d.pref)preferences[d.pref]=Number(e.target.value)
+ if(d.note){annotations[d.note]=e.target.value;toast('已記在這次預覽中')}
+ if(d.lab!==undefined){testRule=Number(d.lab);update()}
+})
+
+document.addEventListener('keydown',e=>{
+ if(dlg.open||e.target.closest('input,select,textarea,[contenteditable="true"]')||e.ctrlKey||e.altKey||e.metaKey)return
+ if(e.key==='/' ){e.preventDefault();searchModal()}
+ if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();cycle(e.key==='ArrowRight'?1:-1)}
+})
+render()
+</script></body></html>

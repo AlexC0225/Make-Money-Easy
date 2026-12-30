@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-Hant">
+<!-- 獨立拋棄式預覽。精選股票適合並排逐檔審閱（?variant=A），還是表格展開（?variant=B）？ -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:; form-action 'none'; base-uri 'none'">
+<title>精選股票預覽 · MME</title>
+<style>
+*{box-sizing:border-box}
+:root{
+  --bg:#121315;--panel:#191a1e;--soft:#212328;--ink:#f3f1ed;--dim:#b2b1b1;--line:#2e3035;--line2:#40434a;
+  --accent:#f3ba72;--accText:#19120e;--alert:#ffac77;--cool:#9cbaf0;--tile:#dcad71;--tileText:#21170c;
+  --cash:#4b4d54;--cashText:#fff;
+  color-scheme:dark;font:14px/1.55 "Segoe UI Variable Text","Segoe UI","PingFang TC","Microsoft JhengHei UI",sans-serif
+}
+:root[data-theme="day"]{
+  --bg:#f8f6f1;--panel:#fffefa;--soft:#ebe9e3;--ink:#1e2432;--dim:#4c5665;--line:#dcdad3;--line2:#bab7b0;
+  --accent:#244d9b;--accText:#fff;--alert:#aa3b1d;--cool:#244d9b;--tile:#294d89;--tileText:#fff;
+  --cash:#d8d3c9;--cashText:#37322c;color-scheme:light
+}
+body{margin:0;background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums lining-nums;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,figure,blockquote{margin:0}
+h1{font-size:24px;letter-spacing:-.5px}h2{font-size:17px}h3{font-size:15px}
+small,.sub,.dim{color:var(--dim)}small{font-size:12px}.sub{font-size:13px}
+button,select{font:inherit;color:inherit;cursor:pointer;border:0;border-radius:4px;background:none;touch-action:manipulation;padding:0}
+button:focus-visible,summary:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button:hover,summary:hover{color:var(--accent)}
+button svg{width:18px;height:18px;display:block}
+main,aside,section,article,div{min-width:0}
+.line,.pair,.brand,.group,.numbers,.choices{display:flex;align-items:center;gap:10px}.line{justify-content:space-between;flex-wrap:wrap}
+.group{padding:3px;gap:1px;background:var(--soft);border-radius:6px}
+.group button{font-size:13px;min-width:45px;padding:4px 9px;color:var(--dim);font-weight:600}
+.group button:hover{color:var(--ink)}
+.group [aria-pressed=true]{background:var(--line2);color:var(--ink)}
+[data-theme=day] .group [aria-pressed=true]{background:var(--panel)}
+.top{border-bottom:1px solid var(--line);background:var(--bg)}
+.top .line{margin:auto;width:92%;min-height:60px}
+.brand{font-size:21px;letter-spacing:-.8px;font-weight:730}
+.brand svg{width:28px;color:var(--accent)}
+.crumb{margin-left:14px;border-left:1px solid var(--line2);padding-left:18px;font-weight:550}
+.theme{padding:8px}
+
+main,.top .line{width:min(92%,1430px);margin:auto}
+main{padding:24px 0 120px}
+.nav{display:flex;gap:26px;height:60px;align-items:stretch}
+.nav b{display:flex;align-items:center;color:var(--dim);font-weight:500}
+.nav b.on{color:var(--ink);box-shadow:inset 0 -2px var(--accent)}
+button{padding:6px 10px}
+.top .brand{margin-right:30px}
+.tabs{display:flex;gap:10px 20px;color:var(--dim);font-size:13px;flex-wrap:wrap;align-items:center}
+.tabs b{color:var(--accent);padding:6px 12px;background:var(--soft);border-radius:5px}
+.primary,.primary:hover{background:var(--accent);color:var(--accText);font-weight:600}
+.action{border:1px solid var(--line2)}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.title{margin:28px 0 22px}
+.title h1{margin-right:6px}
+.step{display:flex;align-items:center;gap:15px;flex-wrap:wrap}
+.step span{display:inline-flex;gap:6px;color:var(--dim);align-items:baseline;font-size:13px}
+.step strong{color:var(--ink);font-size:19px;font-weight:550}
+.step i{font-style:normal;color:var(--line2)}
+.step span:last-child strong,.accent{color:var(--accent)}
+.lanes{display:flex;gap:4px;flex-wrap:wrap;margin:17px 0}
+.lanes button{padding:7px 13px;color:var(--dim);border-radius:5px}
+.lanes button[aria-pressed=true],.lanes button:hover{background:var(--soft);color:var(--accent)}
+.lanes button span{font-size:12px;margin-left:6px;opacity:.87}
+.rule{padding:14px 0;border-block:1px solid var(--line)}
+.spread{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(345px,1fr);gap:clamp(24px,4vw,62px);align-items:start}
+aside{border-left:1px solid var(--line);padding:0 0 0 clamp(22px,3vw,46px)}
+.heading{margin-bottom:12px}
+.row{width:100%;display:grid;grid-template-columns:22px 1.15fr .58fr 1.9fr 18px;text-align:left;align-items:center;gap:12px;min-height:59px;border-top:1px solid var(--line);border-radius:0;padding:10px;line-height:1.55}
+.row span{overflow-wrap:anywhere}
+.row small{display:block}
+.row.head{min-height:34px;background:var(--panel);color:var(--dim);font-size:12px;padding-block:8px}
+.row[aria-expanded=true]{background:var(--soft);box-shadow:inset 2px 0 var(--accent);color:var(--accent)}
+.row:hover{background:var(--soft)}
+.row em{font-style:normal;font-size:19px;color:var(--dim);justify-self:end}
+.row[aria-expanded=true] em{color:var(--accent)}
+.row strong{font-weight:600}
+.row .flag{color:var(--accent);font-size:12px;letter-spacing:.5px}
+.row:last-child{border-bottom:1px solid var(--line)}
+.compact .row{grid-template-columns:28px 1fr .55fr .85fr 1.1fr 1.6fr 24px;min-height:42px;padding:10px 14px}
+.compact .body{display:grid;grid-template-columns:1.1fr 1fr;gap:32px;padding:24px 4%;border-inline:1px solid var(--line);background:var(--panel)}
+h2.titleStock{font-size:21px}
+.body p{margin:8px 0 15px;line-height:1.75}
+.body h3{margin-top:18px}
+.facts{list-style:none;margin:13px 0;padding:0}
+.facts li{padding:11px 0;border-top:1px solid var(--line);line-height:1.65}
+.facts small{display:block;margin-top:3px}
+.facts b{font-size:13px;color:var(--accent)}
+.ask{border-left:2px solid var(--accent);padding-left:12px;margin:14px 0}
+.ask p{color:var(--dim);font-size:13px}
+.note{font-size:12px;color:var(--dim);line-height:1.7;margin-top:12px;display:block}
+.positive{color:var(--alert)}.negative{color:var(--cool)}
+.result{border-top:1px solid var(--line2);padding:20px 0 0;margin-top:27px}
+.rtable{display:grid;grid-template-columns:1.2fr 1.1fr .9fr 1fr 1fr 1fr;gap:8px;align-items:center;padding:12px 6px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.rtable span:not(:first-child){text-align:right}
+.panel{border-top:1px solid var(--line);padding:22px 0}
+.spark{width:100%;height:60px;display:block;margin:8px 0;color:var(--accent)}
+.switch{position:fixed;bottom:18px;z-index:2;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:40px;box-shadow:0 4px 18px #0003;display:flex;gap:4px;align-items:center;padding:5px;white-space:nowrap;font-size:13px}
+.switch button{border-radius:30px}.switch button[aria-pressed=true]{color:var(--ink);background:var(--bg)}
+.switch button:hover{opacity:.8;color:inherit}.switch button[aria-pressed=true]:hover{color:var(--ink)}
+@media(max-width:1020px){.top .brand{margin-right:8px}.nav{gap:14px}.compact .row{grid-template-columns:24px 1fr .5fr .7fr 1fr 1.1fr 14px;gap:8px}.step{gap:9px}.spread{grid-template-columns:1.15fr 1fr;gap:20px}.row{gap:6px;padding:10px 6px;grid-template-columns:19px 1fr .6fr 1.4fr 12px}}
+@media(max-width:835px){.brandbox{display:contents}.nav{order:3;width:100%;height:39px;justify-content:space-between;gap:0;font-size:13px}.top .line{padding-top:8px;gap:3px}.spread{display:block}.spread aside{padding:18px 0;margin-top:20px;border:0;border-top:1px solid var(--line)}.title{margin:18px 0}.step{display:grid;grid-template-columns:repeat(4,1fr);width:100%;gap:5px}.step i{display:none}.step span{display:flex;flex-direction:column;font-size:12px;gap:0}.step strong{font-size:17px}.compact .body{display:block}.compact .row{grid-template-columns:18px 1fr .6fr 1.2fr 14px;padding:9px 6px}.compact .row .hide{display:none}.rtable{grid-template-columns:1fr .75fr .9fr .9fr;font-size:13px}.optional{display:none}.tabs{gap:8px 12px}.lanes{display:grid;grid-template-columns:repeat(3,1fr)}.lanes button{padding:7px 0;font-size:13px}.row{font-size:13px}.heading small{font-size:11px}.switch{font-size:12px}.switch button{padding:7px}.brand{font-size:18px}.pair{gap:6px}.title h1{font-size:21px}.title .pair{flex-wrap:wrap}}
+</style></head>
+<body>
+<header class="top"><div class="line">
+<div class="pair brandbox"><div class="brand"><svg viewBox="0 0 32 26" fill="currentColor"><path d="M1 23V12L8 5v18zm11 0V8l7-7v22zm11 0V12l7-7v18z"/></svg>MME</div>
+<div class="nav"><b>資產總覽</b><b class="on">市場探索</b><b>關注清單</b><b>策略研究</b><b>股數紀錄</b></div></div>
+<div class="pair"><small>互動預覽 · 虛構資料</small><button id="theme" onclick="day=!day;syncUrl();render()">日間模式</button></div></div></header>
+<main id="app"></main><div id="switcher" class="switch"></div>
+<script>
+const params=new URLSearchParams(location.search)
+let variant=params.get('variant')==='B'?'B':'A',day=params.get('theme')==='day',lane=0,chosen=0,tab=0,days=5,testing=false,updated=false,chart=false
+const lanes=['全部','基本面成長','產業趨勢','事件驅動','動能交易','技術型態']
+const thresholds=['','月營收年增、月增皆為正','產業逾半數樣本上漲','本交易日有重大訊息','20 日漲幅達 8%，量比達 1.5 倍','收盤高於前 20 日高點']
+const rows=[
+['90A1','星瀚半導體','持股','半導體業',128.5,[3,1],'新廠延後投產，核對原計畫','公司公告量產時程延後，需重估對出貨的影響。','營收年增 24%、月增 7%，均為正成長。','新廠收入何時能認列？'],
+['90A2','沐川電機','關注','電機機械',83.2,[2,4],'產業轉強，成交量放大','產業有 68% 的樣本上漲，超過半數。','近 20 日漲幅 12%，量能升至均量 1.8 倍。','漲幅是否集中在少數權值股？'],
+['90A3','峰谷光電','候選','光電業',57.8,[5,4],'突破整理區間','收盤突破前 20 日高點 56.5 元。','近 20 日漲幅 9%，量能升至均量 1.7 倍。','突破當日是否伴隨一次性交易？'],
+['90A4','巨洋精密','候選','電機機械',156,[1,2],'營收與產業同步成長','營收年增 18%、月增 5%，均為正成長。','產業有 68% 的樣本上漲，超過半數。','獲利率是否跟上營收？'],
+['90A5','遠野材料','候選','化學工業',62,[3],'新合約公告','公司正式公告簽訂供應合約。','','尚未公布履約金額，能否推估營收貢獻？'],
+['90A6','千洛網通','候選','通信網路',122,[5],'收盤價格突破箱頂','收盤突破前 20 日高點 120 元。','','下一個交易日是否跌回箱內？']
+]
+const watched=new Set([1]),ai=new Set()
+function button(text,handler,css='',selected){return '<button class="'+css+'" onclick="'+handler+'" '+(selected===undefined?'':'aria-pressed="'+selected+'"')+'>'+text+'</button>'}
+function setTab(v){tab=v;render()}
+function change(i){lane=i;chosen=rows.findIndex(s=>!i||s[5].includes(i));chart=false;render()}
+function choose(i){chosen=variant==='B'&&chosen===i?-1:i;chart=false;render();if(variant==='A'&&innerWidth<836)document.querySelector('aside').scrollIntoView({behavior:'smooth'})}
+function detail(i){
+ const s=rows[i]
+ return '<div class="body"><section><div class="line"><h2 class="titleStock">'+s[1]+'　'+s[0]+'</h2><small>'+s[3]+' · '+s[4].toFixed(2)+' 元</small></div><p>'+s[6]+'</p><ul class="facts">'+s[5].map((j,k)=>'<li><b>'+lanes[j]+'</b><div>'+s[7+k]+'</div><small>門檻 · '+thresholds[j]+'</small><small>'+(j===3?'12/30 重大訊息 · 公告待判讀':j===1?'11 月營收 · 12/17 公布':'12/30 確認收盤 · 日線計算')+'</small></li>').join('')+'</ul><div class="ask"><b>仍待確認</b><p>'+s[9]+'</p></div></section>'+
+ '<section><div class="actions">'+button(chart?'收合行情':'查行情','chart=!chart;render()','action')+button(watched.has(i)?'已關注':'加入關注','watch('+i+')','action')+'</div>'+
+ (chart?'<svg class="spark" viewBox="0 0 300 60" preserveAspectRatio="none"><polyline fill="none" stroke="currentColor" stroke-width="2" points="0,35 30,42 60,19 90,22 120,31 150,42 180,27 210,30 240,18 270,21 300,9"/></svg><small>示意走勢 · 收盤 '+s[4].toFixed(2)+'</small>':'')+
+ '<h3>單檔研究</h3><p class="sub">只整理這家公司的公開資料。個人帳戶、部位與筆記留在本機。</p>'+
+ (ai.has(i)?'<div class="ask"><strong>已整理 · 示意結果</strong><p>'+s[7]+' '+s[9]+'</p></div>':button('用 ChatGPT 整理','ai.add('+i+');render()','primary'))+
+ '<small class="note">預覽不會對外連線或使用額度。同版資料可重用。</small></section></div>'
+}
+function watch(i){watched.has(i)?watched.delete(i):watched.add(i);render()}
+function rank(i,b){
+ const s=rows[i],hit=s[5].map(j=>lanes[j]).join('、'),selected=i===chosen
+ return '<button class="row" aria-expanded="'+selected+'" onclick="choose('+i+')"><small>'+String(i+1).padStart(2,'0')+'</small><span><strong>'+s[1]+'</strong><small>'+s[0]+'</small></span><span class="flag">'+(i===0?s[2]:watched.has(i)?'關注':'候選')+'</span>'+(b?'<span class="hide">'+s[3]+'</span><span class="hide">'+s[4].toFixed(2)+'</span>':'')+'<span>'+s[6]+'<small>'+hit+'</small></span><em>'+(b?(selected?'−':'+'):'›')+'</em></button>'+(b&&selected?detail(i):'')
+}
+const key='<div class="row head"><span>#</span><span>標的</span><span>來源</span>'
+function VariantA(ids){return '<div class="spread"><section>'+key+'<span>優先核對理由</span></div>'+ids.map(i=>rank(i,false)).join('')+'</section><aside>'+detail(chosen)+'</aside></div>'}
+function VariantB(ids){return '<div class="compact">'+key+'<span class="hide">產業</span><span class="hide">收盤價</span><span>優先核對理由與路線</span></div>'+ids.map(i=>rank(i,true)).join('')+'</div>'}
+function perf(){
+ const n=days===5 ? [null,.6,null,1.2,-.7] : [null,1.4,null,.8,.2],base=days===5 ? .3 : .5
+ function value(x){return '<span class="'+(x>0?'positive':'negative')+'">'+(x>0?'+':'')+x.toFixed(1)+'%</span>'}
+ return '<section class="result" id="perf"><div class="line heading"><h2>五條路線績效</h2><div class="group">'+[5,20].map(d=>button(d+' 交易日','days='+d+';render()','',days===d)).join('')+'</div></div><p class="sub">樣本外 · 含費稅與滑價，與同期間基準（+'+base+'%）比較。每條路線分開驗證。</p><br>'+
+ '<div class="rtable sub"><span>選股路線</span><span class="optional">樣本外筆數</span><span>淨報酬</span><span class="optional">基準</span><span>超額報酬</span><span>狀態</span></div>'+
+ n.map((x,i)=>'<div class="rtable"><span>'+lanes[i+1]+'</span><span class="optional">'+(x===null?'0':[0,48,0,42,37][i])+'</span>'+(x===null?'<span>—</span><span class="optional">—</span><span>—</span><span>資料不足</span>':value(x)+'<span class="optional">+'+base+'%</span>'+value(x-base)+'<span>已計算</span>')+'</div>').join('')+
+ '<p class="note">基本面、事件路線需要當時已取得的報表與公告。沒有可核對的歷史版本就等待累積，不以今天的資訊推回過去。</p></section>'
+}
+function verify(){testing=true;render();document.getElementById('perf').scrollIntoView({behavior:'smooth'})}
+function render(){
+ document.documentElement.dataset.theme=day?'day':'night'
+ document.getElementById('theme').textContent=day?'夜間模式':'日間模式'
+ const ids=rows.map((s,i)=>i).filter(i=>!lane||rows[i][5].includes(lane))
+ document.getElementById('app').innerHTML='<div class="line"><div class="tabs">市場總覽　基本面　事件<b>精選股票</b>行情與理由　美股研究</div><div class="group">'+button('五路選股','setTab(0)','',!tab)+button('原有技術策略','setTab(1)','',!!tab)+'</div></div>'+
+ '<div class="line title"><div class="pair"><h1>精選股票</h1><small>上市普通股 · 2026/12/30 收盤'+(updated?' · 已更新示意批次':'')+'</small></div><div class="actions">'+button('驗證五條路線','verify()','action')+button('更新選股','updated=true;render()','primary')+'</div></div>'+
+ (tab?'<section class="panel"><h2>技術策略研究</h2><p>保留既有選股、歷史批次和回測入口。</p><br><label>策略　<select><option>趨勢動能</option><option>型態突破</option><option>趨勢回檔</option></select></label></section>':
+ '<div class="line rule"><div class="step"><span>全市場<strong>1,045</strong></span><i>›</i><span>符合流動性<strong>248</strong></span><i>›</i><span>命中路線<strong>26</strong></span><i>›</i><span>優先研究<strong>6</strong></span></div><small>僅在你按下整理時使用模型</small></div>'+
+ '<div class="lanes">'+lanes.map((l,j)=>button(l+'<span>'+rows.filter(s=>!j||s[5].includes(j)).length+'</span>','change('+j+')','',j===lane)).join('')+'</div>'+
+ '<div class="line heading"><h2>研究優先名單　<small>'+ids.length+' 檔</small></h2><small>持股新事件優先，再看關注與候選。最多 10 檔，不補足名額。</small></div>'+
+ (variant==='A'?VariantA(ids):VariantB(ids)))+(testing?perf():'')
+ document.getElementById('switcher').innerHTML=button('←','flip()')+'預覽 '+button('A　左右並排','pick(0)','',variant==='A')+button('B　表格展開','pick(1)','',variant==='B')+button('→','flip()')
+}
+function syncUrl(){params.set('theme',day?'day':'night');params.set('variant',variant);history.replaceState(null,'','?'+params)}
+function pick(i){variant=i?'B':'A';if(chosen<0)change(lane);syncUrl();render()}
+function flip(){pick(variant==='A'?1:0)}
+document.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)&&!e.target.closest('select,input,textarea,[contenteditable]')){e.preventDefault();flip()}})
+render()
+</script></body></html>

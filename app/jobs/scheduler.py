@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -6,13 +6,36 @@ from apscheduler.triggers.cron import CronTrigger
 from app.config import get_settings
 from app.jobs.run_automation import run_daily_workspace_automation_job
 from app.jobs.sync_stocks import run_sync_stocks_job
+from app.jobs.sync_listed_history import run_listed_history_job
 from app.jobs.sync_workspace_data import run_close_sync_workspace_data_job
+from app.services.research_archive import archive_reports
+from app.services.selection_engine import run_daily_selection
 
 
 def build_scheduler() -> BackgroundScheduler:
     settings = get_settings()
     scheduler = BackgroundScheduler(timezone=settings.scheduler_timezone)
 
+    scheduler.add_job(
+        archive_reports,
+        CronTrigger(hour=21, minute=30, timezone='Asia/Taipei'),
+        id='archive-twse-research', replace_existing=True, max_instances=1,
+        coalesce=True, misfire_grace_time=1800,
+    )
+    if settings.personal_access_enabled:
+        scheduler.add_job(
+            run_daily_selection,
+            CronTrigger(hour=21, minute=40, timezone='Asia/Taipei'),
+            id='daily-listed-selection', replace_existing=True, max_instances=1,
+            coalesce=True, misfire_grace_time=1800,
+        )
+    if settings.listed_history_enabled:
+        scheduler.add_job(
+            run_listed_history_job, 'interval', minutes=2,
+            next_run_time=datetime.now(scheduler.timezone) + timedelta(seconds=10),
+            id='sync-listed-history', replace_existing=True, max_instances=1,
+            coalesce=True, misfire_grace_time=60,
+        )
     scheduler.add_job(
         run_sync_stocks_job,
         CronTrigger(hour=6, minute=0, timezone=settings.scheduler_timezone),
@@ -44,7 +67,8 @@ def describe_scheduler_jobs() -> list[dict[str, str]]:
     scheduler = build_scheduler()
     jobs = []
     for job in scheduler.get_jobs():
-        next_run_time = job.trigger.get_next_fire_time(None, datetime.now())
+        next_run_time = getattr(job, 'next_run_time', None) or job.trigger.get_next_fire_time(
+            None, datetime.now(scheduler.timezone))
         jobs.append(
             {
                 "id": job.id,

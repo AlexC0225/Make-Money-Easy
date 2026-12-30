@@ -1,0 +1,32 @@
+.us-study fieldset {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0,1fr));
+  gap: 1rem;
+  border: 1px solid #dbe5df;
+  border-radius: 1rem;
+  background: #fcfdfb;
+  padding: 1.15rem;
+  margin: 0;
+  min-inline-size: 0;
+}
+.us-study label { display: grid; gap: .38rem; min-width: 0; color: #285249; font-size: .86rem; }
+.us-study fieldset :is(input,select) { min-width: 0; width: 100%; }
+.us-study fieldset > small { align-self: center; }
+.us-study__wide { grid-column: 1 / -1; }
+.us-study__actions { display: flex; align-items: center; gap: 1rem; justify-content: space-between; }
+.us-study__actions button { flex: none; background: #175e4e; color: white; font-weight: 600; border-radius: .7rem; padding: .72rem 1.35rem; }
+.us-study__actions button:hover { background: #104739; }
+.us-study__actions button:disabled { opacity: .6; cursor: wait; }
+.us-study .technical-risk { grid-template-columns: minmax(0,1fr); }
+.us-study__scroll { overflow: auto; max-height: 22rem; border-radius: .6rem; background: #fff; }
+.us-study__scroll table { font-size: .82rem; border-collapse: collapse; width: 100%; }
+.us-study__scroll :is(th,td) { padding: .6rem .8rem; text-align: left; white-space: nowrap; }
+.us-study__scroll th { background: #e1eee6; color: #17483f; position: sticky; top: 0; }
+.us-study__scroll td:last-child { min-width: 15rem; white-space: normal; }
+@container (max-width: 740px) {
+  .us-study fieldset { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .7rem; }
+}
+@container (max-width: 490px) {
+  .us-study fieldset { grid-template-columns: minmax(0,1fr); padding: .85rem; }
+  .us-study__actions { display: grid; gap: .75rem; }
+}

@@ -8,6 +8,9 @@ dependencies = [
     "apscheduler>=3.10.4,<4.0.0",
     "email-validator>=2.2.0,<3.0.0",
     "fastapi>=0.115.0,<1.0.0",
+    "httpx>=0.28.1,<1.0.0",
+    "openpyxl>=3.1.5,<4",
+    "defusedxml>=0.7.1,<1",
     "pydantic-settings>=2.6.1,<3.0.0",
     "psycopg[binary]>=3.2.3,<4.0.0",
     "sqlalchemy>=2.0.36,<3.0.0",
@@ -17,7 +20,6 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-    "httpx>=0.28.1,<1.0.0",
     "pytest>=8.3.4,<9.0.0",
 ]
 browser = ["playwright>=1.49,<2.0"]
@@ -27,7 +29,7 @@ requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-include = ["app*"]
+include = ["app*", "mme_chatgpt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

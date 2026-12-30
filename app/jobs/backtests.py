@@ -11,6 +11,7 @@ from sqlalchemy import select, update
 from app.db.models.backtest_job import BacktestJob
 from app.db.models.user import User
 from app.db.session import create_db_and_tables, get_session_factory
+from app.jobs.strategy_validation import recover_validations, run_validation_once
 from app.services.backtest_service import BacktestReplayUnavailable, BacktestService, BacktestServiceError
 
 logger = logging.getLogger(__name__)
@@ -19,6 +20,7 @@ logger = logging.getLogger(__name__)
 def recover_interrupted():
     """Only call when the previous single worker has stopped."""
     with get_session_factory()() as db:
+        recover_validations(db)
         db.execute(update(BacktestJob).where(BacktestJob.status == 'running').values(
             status='failed', error_code='worker_interrupted',
             error_message='執行程序中斷，本次任務未完成。', finished_at=datetime.now(timezone.utc)))
@@ -30,25 +32,35 @@ def running_worker():
     recover_interrupted()
     stop = Event()
 
-    def consume():
+    def consume(take_job):
         while not stop.is_set():
             try:
-                if run_once():
+                if take_job():
                     continue
             except Exception:
                 logger.exception('Backtest worker could not process queue')
             stop.wait(0.5)
 
-    worker = Thread(target=consume, name='backtest-worker', daemon=True)
-    worker.start()
+    # Full-universe studies can take minutes. Keep the original queue responsive.
+    workers = [
+        Thread(target=consume, args=(_run_backtest_once,), name='backtest-worker', daemon=True),
+        Thread(target=consume, args=(run_validation_once,), name='validation-worker', daemon=True),
+    ]
+    for worker in workers:
+        worker.start()
     try:
         yield
     finally:
         stop.set()
-        worker.join()
+        for worker in workers:
+            worker.join()
 
 
 def run_once():
+    return _run_backtest_once() or run_validation_once()
+
+
+def _run_backtest_once():
     factory = get_session_factory()
     with factory() as db:
         job_id = db.scalar(select(BacktestJob.id).where(BacktestJob.status == 'queued')

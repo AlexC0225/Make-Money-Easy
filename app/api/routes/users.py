@@ -45,8 +45,9 @@ def get_singleton_user(user=Depends(require_member)):
 
 
 @router.get('/me', response_model=UserLoginResponse)
-def get_current_user(user=Depends(require_member)):
-    return UserLoginResponse(user=UserWithAccountRead.model_validate(user), active_user_id=user.id)
+def get_current_user(request: Request, user=Depends(require_member)):
+    return UserLoginResponse(user=UserWithAccountRead.model_validate(user), active_user_id=user.id,
+                             local_personal_mode=request.state.local_personal_mode)
 
 
 @router.get('/{user_id}', response_model=UserWithAccountRead)

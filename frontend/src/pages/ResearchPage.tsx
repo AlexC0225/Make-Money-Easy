@@ -5,17 +5,25 @@ import { useSession } from '../lib/session'
 import { CandidateResearch } from '../components/CandidateResearch'
 import { StockAutocompleteInput } from '../components/StockAutocompleteInput'
 import { DashboardPage } from './DashboardPage'
-import { BacktestsPage } from './BacktestsPage'
-import { BacktestComparisonPage } from './BacktestComparisonPage'
 import { ResearchWatchlist } from '../components/ResearchWatchlist'
-import { useState } from 'react'
+import { MarketBreadth } from '../components/MarketBreadth'
+import { MarketEvidence } from '../components/MarketEvidence'
+import { researchStrategy } from '../lib/researchStrategy'
+import './DecisionDesk.css'
+import { lazy, Suspense, useState } from 'react'
+
+const BacktestsPage = lazy(() => import('./BacktestsPage').then(module => ({ default: module.BacktestsPage })))
+const BacktestComparisonPage = lazy(() => import('./BacktestComparisonPage').then(module => ({ default: module.BacktestComparisonPage })))
+const StrategyValidation = lazy(() => import('../components/StrategyValidation').then(module => ({ default: module.StrategyValidation })))
+const USResearch = lazy(() => import('../components/USResearch').then(module => ({ default: module.USResearch })))
+const SelectionWorkspace = lazy(() => import('../components/SelectionWorkspace').then(module => ({ default: module.SelectionWorkspace })))
 
 export function ResearchPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const { resultId } = useParams()
-  const { user } = useSession()
+  const { user, localPersonalMode } = useSession()
   const resultNumber = resultId && /^\d+$/.test(resultId) && Number(resultId) > 0 ? Number(resultId) : null
   const result = useQuery({ queryKey: ['backtest-detail', user?.id, resultNumber],
     queryFn: () => api.getBacktest(resultNumber!), enabled: resultNumber !== null, retry: false })
@@ -24,10 +32,18 @@ export function ResearchPage() {
   const [draft, setDraft] = useState({ value: selectedCode, code: selectedCode })
   const view = location.pathname === '/backtests/compare' ? 'compare'
     : location.pathname.startsWith('/backtests') ? 'backtest' : params.get('view') ?? 'candidates'
-  const tabs = [['candidates', '精選股票'], ['chart', '行情與理由'], ['backtest', '回測驗證'], ['watchlist', '我的關注']]
+  const strategyViews = [['validation', '策略驗證'], ['backtest', '回測驗證']]
+  const classic = params.get('mode') === 'classic' || [...params.keys()].some(key => key.startsWith('candidate_'))
+  const marketViews = [['market', '市場總覽'], ['revenue', '基本面'], ['disclosures', '事件'], ['candidates', '精選股票'], ['chart', '行情與理由'], ['us', '美股研究']]
+  const tabs = !localPersonalMode
+    ? [['market', '市場總覽'], ['candidates', '精選股票'], ['chart', '行情與理由'], ['backtest', '回測驗證'], ['validation', '策略驗證'], ['us', '美股研究'], ['watchlist', '我的關注']]
+    : view === 'watchlist' ? [] : ['backtest', 'validation', 'compare'].includes(view) ? strategyViews : marketViews
   function target(nextView: string) {
+    if (view === 'us' && nextView !== 'us') return `/research?view=${nextView}`
+    if (nextView === 'us' && view !== 'us') return '/research?view=us'
     const next = new URLSearchParams(params)
     next.set('view', nextView)
+    if (next.has('candidate_batch')) next.set('candidate_strategy', researchStrategy(params))
     if (selectedCode) next.set('symbol', selectedCode)
     if (next.get('candidate_code')) next.set('symbol', next.get('candidate_code')!)
     if (!next.get('candidate_code')) next.delete('candidate_batch')
@@ -42,25 +58,34 @@ export function ResearchPage() {
     navigate(`/research?${next}`)
   }
   return <div className="page-grid research-workspace">
-    <section className="hero-strip">
+    {!localPersonalMode && <section className="hero-strip">
       <div><p className="hero-kicker">研究工作臺</p><h2>股票研究</h2>
-        <p>從精選理由、行情到回測，在同一個工作臺驗證。精選不代表獲利機率或基本面評等。</p>
-        {selectedCode ? <p>目前研究：{selectedCode}</p> : null}
+        <p>{view === 'us' ? '美股以美元及美國市場日線獨立研究。' : '台股市場、精選與策略驗證。切換到美股研究可查詢美元標的。'}</p>
+        {view !== 'us' && selectedCode ? <p>目前研究：{selectedCode}</p> : null}
       </div>
-      <label>查詢股票<StockAutocompleteInput value={draft.code === selectedCode ? draft.value : selectedCode}
+      {view !== 'us' && <label>查詢股票<StockAutocompleteInput value={draft.code === selectedCode ? draft.value : selectedCode}
         onChange={(value) => setDraft({ value, code: selectedCode })} onResolved={(stock) => {
           if (stock.code !== selectedCode) openStock(stock.code)
-        }} placeholder="輸入股票名稱或代碼" /></label>
-    </section>
-    <nav className="workspace-tabs" aria-label="研究步驟">
+        }} placeholder="輸入股票名稱或代碼" /></label>}
+    </section>}
+    {tabs.length > 0 && <nav className="workspace-tabs" aria-label="研究步驟">
       {tabs.map(([key, label]) => <Link key={key} className={view === key ? 'workspace-tab active' : 'workspace-tab'}
         aria-current={view === key ? 'page' : undefined} to={target(key)}>{label}</Link>)}
-    </nav>
-    {view === 'chart' ? <><DashboardPage key={params.get('symbol') ?? ''} section="market"
-      onSymbolSelected={(code) => { if (code !== selectedCode) openStock(code) }} />
-      <details><summary>選股理由與批次</summary><CandidateResearch integrated focusedCode={params.get('candidate_code') ?? params.get('symbol') ?? undefined} /></details></>
-      : view === 'backtest' ? <BacktestsPage />
-        : view === 'compare' ? <BacktestComparisonPage />
-          : view === 'watchlist' ? <ResearchWatchlist /> : <CandidateResearch integrated />}
+    </nav>}
+    <Suspense key={view} fallback={<p role="status">載入研究工具中…</p>}>
+      {view === 'us' ? <USResearch key={params.get('symbol') ?? ''} />
+        : view === 'chart' ? <><DashboardPage key={params.get('symbol') ?? ''} section="market"
+        onSymbolSelected={(code) => { if (code !== selectedCode) openStock(code) }} />
+        <details><summary>選股理由與批次</summary><CandidateResearch integrated focusedCode={selectedCode || undefined} /></details></>
+        : view === 'market' ? <MarketBreadth />
+          : view === 'revenue' || view === 'disclosures' ? <MarketEvidence key={view + selectedCode} view={view} symbol={selectedCode} />
+          : view === 'validation' ? <StrategyValidation />
+            : view === 'backtest' ? <BacktestsPage />
+              : view === 'compare' ? <BacktestComparisonPage />
+                : view === 'watchlist' ? <ResearchWatchlist />
+                  : localPersonalMode && !classic ? <SelectionWorkspace />
+                    : <>{localPersonalMode && <Link to="/research?view=candidates">返回五路選股</Link>}
+                      <CandidateResearch integrated /></>}
+    </Suspense>
   </div>
 }

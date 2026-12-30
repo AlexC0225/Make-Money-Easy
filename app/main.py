@@ -5,18 +5,20 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.engine import make_url
 
+from app.api.local_access import initialize_local_proxy
 from app.api.router import api_router
 from app.config import get_settings
-from app.db.session import create_db_and_tables
+from app.db.session import create_db_and_tables, get_session_factory
 from app.jobs.scheduler import build_scheduler
 from app.jobs.backtests import running_worker
 from app.services.sync_progress_service import SyncProgressService
 from app.services.automation_job_service import recover_automation_interrupted
 from app.services.minute_history_service import recover_minute_syncs
+from app.services.user_service import UserService
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI):
+async def lifespan(app: FastAPI):
     settings = get_settings()
     if settings.shared_deployment and make_url(settings.database_url).get_backend_name() != 'postgresql':
         raise RuntimeError('Shared deployment requires PostgreSQL; use SQLite only for local development.')
@@ -28,6 +30,11 @@ async def lifespan(_: FastAPI):
                        for origin in origins)):
             raise RuntimeError('Shared deployment requires HTTPS origins, secure cookies and debug=false.')
     create_db_and_tables()
+    if settings.personal_access_enabled:
+        initialize_local_proxy(app, settings.local_proxy_key_file)
+        with get_session_factory()() as db:
+            UserService(db).initialize_local_workspace()
+            db.commit()
     SyncProgressService('api').recover_interrupted()
     recover_automation_interrupted('api')
     recover_minute_syncs()

@@ -1,0 +1,142 @@
+.technical-review {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  color: #153832;
+  overflow-wrap: anywhere;
+}
+.technical-review :is(p,h3,h4,h5,ul) { margin: 0; }
+.technical-review h4 { font-size: 1.05rem; }
+.technical-review h5 { font-size: .9rem; color: #38665c; margin: .85rem 0 .25rem; }
+.technical-review p { line-height: 1.75; font-size: .9rem; }
+.technical-review small { display: block; color: #536c66; font-size: .8rem; line-height: 1.6; }
+.technical-review__header, .technical-risk header, .daily-chart__controls, .technical-evidence h4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .7rem;
+}
+.technical-review__header { padding-top: 1rem; border-top: 1px solid #dce5e0; }
+.technical-review__header > div > span, .technical-risk header span, .daily-chart__controls > span {
+  font-size: .85rem;
+  color: #536c66;
+}
+.technical-review__header h3 { font-size: 1.95rem; line-height: 1.3; }
+.technical-review__header h3 small { display: inline-block; font-size: 1rem; }
+.technical-review__header .rise { color: #b44033; }
+.technical-review__header .fall { color: #097451; }
+.technical-review__header label { max-width: 100%; min-width: 0; }
+.technical-review__header select { width: 100%; }
+.technical-review__summary, .technical-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .9rem;
+  padding: .85rem 1rem;
+  background: #e5f2eb;
+  color: #155542;
+  border-radius: .8rem;
+  font-size: .92rem;
+}
+.technical-review__summary span:last-child { margin-left: auto; font-size: .8rem; }
+.technical-review__summary.signal-HOLD { background: #ecf0f4; color: #374f62; }
+.technical-review__summary.signal-SELL { background: #f9e7df; color: #95382c; }
+.technical-note { background: #f8efdc; color: #745023; }
+.daily-chart { display: grid; gap: .6rem; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.daily-chart__switch, .daily-chart__legend, .daily-chart__quote, .daily-chart__levels, .technical-review__metrics {
+  display: flex;
+  gap: .35rem .9rem;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: .84rem;
+}
+.daily-chart__switch { display: inline-flex; padding: .22rem; background: #e9efeb; border-radius: .7rem; gap: .1rem; }
+.daily-chart button {
+  background: transparent;
+  border: none;
+  padding: .35rem .7rem;
+  color: #315751;
+  border-radius: .52rem;
+  font-size: .84rem;
+  cursor: pointer;
+}
+.daily-chart button:hover:not(:disabled) { background: #d9e6df; }
+.daily-chart button:disabled { opacity: .45; cursor: default; }
+.daily-chart__switch button[aria-pressed="true"], .daily-chart__switch button[aria-pressed="true"]:hover:not(:disabled) {
+  background: #184a40;
+  color: white;
+}
+.daily-chart__legend { gap: .3rem; }
+.daily-chart__legend button { padding: .2rem .42rem; }
+.daily-chart__legend button[aria-pressed="true"] { background: #edf2ef; font-weight: 600; }
+.daily-chart i { display: inline-block; width: .8rem; height: 3px; margin-right: .32rem; vertical-align: middle; }
+.daily-chart__levels i { height: 1px; border-top: 2px dashed currentColor; }
+.daily-chart__quote { color: #354f49; min-height: 1.5rem; }
+.daily-chart svg[role="img"] { cursor: crosshair; touch-action: pan-y; background: #fffefa; border-radius: 10px; }
+.daily-chart svg text { font-size: 11px; fill: #546c65; }
+.daily-chart__pan { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .5rem; }
+.daily-chart__pan button { background: #e9efeb; line-height: 0; }
+.daily-chart__pan input[type="range"] {
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  min-height: 1rem;
+  accent-color: #24705e;
+  cursor: ew-resize;
+}
+.technical-review__details { display: grid; grid-template-columns: 1.1fr 1fr; gap: 1.2rem; }
+.technical-evidence, .technical-review__thesis, .technical-risk {
+  background: #fcfdfb;
+  border: 1px solid #dbe5df;
+  border-radius: 1rem;
+  padding: 1.15rem;
+}
+.technical-evidence h4 span { font-size: .86rem; font-weight: 600; color: #217052; }
+.technical-evidence ul { list-style: none; padding: .3rem 0 .6rem; }
+.technical-evidence li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .5rem;
+  font-size: .86rem;
+  padding: .6rem 0;
+  border-bottom: 1px solid #e5ebe7;
+}
+.technical-evidence li strong { font-size: .81rem; text-align: end; }
+.technical-evidence li span:first-child {
+  display: grid;
+  place-items: center;
+  background: #dbf2e7;
+  color: #087451;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 50%;
+}
+.technical-evidence .waiting span:first-child { background: #f9e8cd; color: #8c5817; }
+.technical-evidence .waiting strong { color: #8c5817; }
+.technical-review__metrics { margin: .8rem 0; font-weight: 600; }
+.technical-holding { border-left: 3px solid #468673; padding-left: .8rem; margin-top: .9rem; }
+.technical-risk { display: grid; gap: .8rem; background: #eff5ef; }
+.technical-risk__inputs, .technical-risk__result { display: grid; gap: .85rem; grid-template-columns: repeat(4, minmax(0,1fr)); }
+.technical-risk__inputs label, .technical-risk__inputs input { width: 100%; min-width: 0; }
+.technical-risk__result { padding: .9rem; border-radius: .8rem; color: #daeae1; background: #183f37; font-size: .8rem; }
+.technical-risk__result > span { grid-column: 1 / -1; }
+.technical-risk__result strong { display: block; color: #fffdf7; font-size: 1rem; margin-top: .15rem; }
+@container (max-width: 840px) {
+  .technical-review__details { grid-template-columns: minmax(0, 1fr); }
+  .technical-risk__inputs, .technical-risk__result { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 490px) {
+  .technical-review__header label, .technical-review__summary span:last-child { width: 100%; }
+  .daily-chart__switch button { padding: .32rem .52rem; }
+  .technical-evidence, .technical-review__thesis, .technical-risk { padding: .8rem; }
+  .technical-evidence li { grid-template-columns: auto minmax(0, 1fr); gap: .2rem .55rem; }
+  .technical-evidence li strong { grid-column: 2; text-align: start; }
+  .technical-risk__inputs label { font-size: .8rem; }
+  .technical-risk__inputs label input { padding: .65rem .48rem; font-size: .95rem; }
+  .technical-risk__result strong { font-size: .9rem; }
+}

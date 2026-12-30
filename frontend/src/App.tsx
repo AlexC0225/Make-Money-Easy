@@ -31,6 +31,8 @@ import { ResearchPage } from './pages/ResearchPage'
 import { InvestmentsPage } from './pages/InvestmentsPage'
 import { SettingsPage } from './pages/SettingsPage'
 import './App.css'
+import { DeskHeader, type Theme } from './components/DeskHeader'
+import './Desk.css'
 
 const navigation = [
   { to: '/research', label: '股票研究', icon: LineChart },
@@ -79,6 +81,13 @@ function RequireSession({ children }: { children: ReactElement }) {
 
 function AppShell() {
   const session = useSession()
+  const local = session.localPersonalMode
+  const [theme, setTheme] = useState<Theme>(() => localStorage.getItem('mme.desk.theme') === 'day' ? 'day' : 'night')
+  function changeTheme(next: Theme) {
+    localStorage.setItem('mme.desk.theme', next)
+    setTheme(next)
+  }
+  const home = local ? '/investments' : '/research'
   const logout = useMutation({ mutationFn: session.logout })
   const activeUserId = getActiveUserId()
   const [activeSyncRun, setActiveSyncRunState] = useState<ActiveSyncRun | null>(() => getActiveSyncRun())
@@ -150,14 +159,14 @@ function AppShell() {
         : '同步由後端持續執行中，離開設定頁後仍可稍後回來查看進度。'
 
   return (
-    <div className="app-shell">
-      <aside className="app-sidebar">
+    <div className={local ? 'desk' : 'app-shell'} data-theme={local ? theme : undefined}>
+      {local ? <DeskHeader theme={theme} onTheme={changeTheme} /> : <aside className="app-sidebar">
         <div className="sidebar-content">
           <div className="brand-block">
-            <p className="brand-kicker">Taiwan Paper Trading</p>
+            <p className="brand-kicker">Taiwan · Daily Trading</p>
             <h1>Make Money Easy</h1>
             <p className="brand-copy">
-              把工作區、同步資料、回測與策略執行集中在同一個介面裡，讓你可以用更穩定的節奏管理台股交易流程。
+              台股盤後研究、策略驗證與個人交易日誌
             </p>
           </div>
 
@@ -169,9 +178,16 @@ function AppShell() {
               </NavLink>
             ))}
           </nav>
+          <nav className="desk-shortcuts" aria-label="交易工作流程">
+            <span>盤後工作</span>
+            <Link to="/research?view=market">市場概況</Link>
+            <Link to="/research?view=candidates&candidate_strategy=tw_trend_strength_long">尋找交易機會</Link>
+            <Link to="/research?view=validation">策略研究室</Link>
+            <Link to="/investments?view=journal">我的交易日誌</Link>
+          </nav>
           <nav className="secondary-nav" aria-label="設定"><NavLink to="/settings" className="nav-link"><ListChecks size={18} />設定</NavLink></nav>
 
-          {activeUserId !== null ? (
+          {!session.localPersonalMode && activeUserId !== null ? (
             <button
               className="ghost-button ghost-button--sidebar"
               type="button"
@@ -184,7 +200,7 @@ function AppShell() {
           ) : null}
           {logout.error ? <p role="alert">{logout.error.message}</p> : null}
         </div>
-      </aside>
+      </aside>}
 
       <main className="app-main">
         {showSyncBanner ? (
@@ -227,7 +243,7 @@ function AppShell() {
 
         <div className="app-main-content">
           <Routes>
-            <Route path="/" element={<Navigate to={activeUserId ? '/research' : '/login'} replace />} />
+            <Route path="/" element={<Navigate to={activeUserId ? home : '/login'} replace />} />
             <Route path="/research" element={<RequireSession><ResearchPage /></RequireSession>} />
             <Route path="/investments" element={<RequireSession><InvestmentsPage /></RequireSession>} />
             <Route path="/settings" element={<RequireSession><SettingsPage /></RequireSession>} />
@@ -266,8 +282,9 @@ function AppShell() {
             />
             <Route path="/logs" element={<Navigate to="/backtests" replace />} />
             <Route path="/setup" element={<SetupPage />} />
-            <Route path="/members" element={session.user?.is_admin ? <MembersPage /> : <p role="alert">此頁面需要管理權限。</p>} />
-            <Route path="*" element={<Navigate to={activeUserId ? '/research' : '/login'} replace />} />
+            <Route path="/members" element={session.localPersonalMode ? <Navigate to="/settings" replace />
+              : session.user?.is_admin ? <MembersPage /> : <p role="alert">此頁面需要管理權限。</p>} />
+            <Route path="*" element={<Navigate to={activeUserId ? home : '/login'} replace />} />
           </Routes>
         </div>
       </main>
@@ -277,11 +294,11 @@ function AppShell() {
 
 function SessionRoutes() {
   const session = useSession()
-  if (session.status === 'checking') return <p role="status">正在驗證登入狀態…</p>
-  if (session.status === 'error') return <main><p role="alert">無法確認登入狀態，請重試。</p><button onClick={session.retry}>重試</button></main>
+  if (session.status === 'checking') return <p role="status">正在開啟工作區…</p>
+  if (session.status === 'error') return <main><p role="alert">無法開啟工作區，請重試。</p><button onClick={session.retry}>重試</button></main>
   return (
     <Routes>
-      <Route path="/login" element={session.user ? <Navigate to="/research" replace /> : <LoginPage />} />
+      <Route path="/login" element={session.user ? <Navigate to={session.localPersonalMode ? '/investments' : '/research'} replace /> : <LoginPage />} />
       <Route path="/*" element={session.user ? <AppShell /> : <Navigate to="/login" replace />} />
     </Routes>
   )

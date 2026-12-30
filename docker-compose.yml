@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: mme
       POSTGRES_PASSWORD: mme
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -39,12 +39,33 @@ services:
       MME_DEFAULT_TAX_RATE: "0.003"
       MME_SCHEDULER_TIMEZONE: Asia/Taipei
       MME_SCHEDULER_ENABLED: "false"
+      MME_LOCAL_PERSONAL_MODE: ${MME_LOCAL_PERSONAL_MODE:-true}
+      MME_SHARED_DEPLOYMENT: ${MME_SHARED_DEPLOYMENT:-false}
+      MME_LOCAL_PROXY_KEY_FILE: /run/mme/local-proxy.key
+      MME_SEC_USER_AGENT: ${MME_SEC_USER_AGENT:-}
+      MME_CHATGPT_MODEL: ${MME_CHATGPT_MODEL:-}
+      FORWARDED_ALLOW_IPS: ""
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - .:/app
       - ./data:/app/data
+      - local_proxy:/run/mme
+      - chatgpt_session:/var/lib/mme-plan
     restart: unless-stopped
+
+  # One-shot interactive OAuth client. Never started by a normal 'compose up'.
+  chatgpt:
+    profiles: ["tools"]
+    build: ./mme_chatgpt
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "127.0.0.1:1455:1455"
+    volumes:
+      - chatgpt_session:/var/lib/mme-plan
+    command: ["login"]
 
   scheduler:
     build:
@@ -69,6 +90,8 @@ services:
       MME_DEFAULT_TAX_RATE: "0.003"
       MME_SCHEDULER_TIMEZONE: Asia/Taipei
       MME_SCHEDULER_ENABLED: "true"
+      MME_LISTED_HISTORY_ENABLED: ${MME_LISTED_HISTORY_ENABLED:-true}
+      MME_LISTED_HISTORY_BATCH_DAYS: ${MME_LISTED_HISTORY_BATCH_DAYS:-40}
     volumes:
       - .:/app
       - ./data:/app/data
@@ -81,16 +104,21 @@ services:
     container_name: make-money-easy-frontend
     environment:
       VITE_API_PROXY_TARGET: http://backend:8000
+      MME_LOCAL_PROXY_KEY_FILE: /run/mme/local-proxy.key
       CHOKIDAR_USEPOLLING: "true"
     ports:
-      - "5173:5173"
+      - "127.0.0.1:5173:5173"
     volumes:
-      - .:/app
+      - ./frontend:/app/frontend
+      - local_proxy:/run/mme:ro
       - frontend_node_modules:/app/frontend/node_modules
     depends_on:
       - backend
     restart: unless-stopped
 
 volumes:
+  chatgpt_session:
+    name: mme_chatgpt_local_v1
   frontend_node_modules:
   postgres_data:
+  local_proxy:

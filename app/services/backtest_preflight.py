@@ -1,12 +1,21 @@
 """Describe the usable research interval before a daily simulation starts."""
-from datetime import datetime, timedelta
+from datetime import timedelta
 from math import isfinite
 
 from app.services import daily_data_readiness
+from app.services.daily_data_readiness import confirmed_daily_source
 from app.services.trading_calendar_service import TradingCalendarService, TradingCalendarServiceError
+from app.strategies.structure_strategy import StructureStrategy
 
 
 UNIVERSE_NOTICE = '固定股票池；未提供歷史時點股票池，不能宣稱排除存活者與選樣偏差。'
+
+
+def complete_prices(bar) -> bool:
+    return (all(value is not None and isfinite(value) and value > 0
+                for value in (bar.open_price, bar.high_price, bar.low_price, bar.close_price))
+            and bar.low_price <= min(bar.open_price, bar.close_price)
+            and bar.high_price >= max(bar.open_price, bar.close_price))
 
 
 def assess_backtest_data(spec, strategy, stocks, prices):
@@ -20,16 +29,13 @@ def assess_backtest_data(spec, strategy, stocks, prices):
         completed_through = readiness.expected_date(now, min(spec.end_date, latest_complete_date))
     except TradingCalendarServiceError:
         completed_through = None
-    def confirmed(bar):
-        fetched_at = daily_data_readiness.source_time(bar.source_fetched_at, now)
-        return fetched_at is not None and datetime.combine(bar.trade_date, readiness.SOURCE_EXPECTED_TIME, now.tzinfo) <= fetched_at <= now
 
     def eligible(bar):
         if completed_through is None or bar.trade_date > completed_through:
             return False
         if bar.trade_date < now.date():
             return True
-        return confirmed(bar)
+        return confirmed_daily_source(bar, now)
 
     eligible_prices = {code: [bar for bar in series if eligible(bar)]
                        for code, series in prices.items()}
@@ -56,18 +62,28 @@ def assess_backtest_data(spec, strategy, stocks, prices):
             row.update(status='unavailable', reason_codes=['no_effective_interval'], reasons=['要求區間內沒有可用行情。'])
         else:
             index = max(requested_index, strategy.minimum_required_history - 1)
-            start_indices[code] = index
+            # Keep unrelated historical gaps outside the actual strategy inputs.
+            # The report above still describes all local coverage, while the saved
+            # experiment contains precisely the bars used by the engine.
+            first_input = index - strategy.minimum_required_history + 1
+            start_indices[code] = index - first_input
             row.update(effective_start=series[index].trade_date.isoformat(), effective_end=series[-1].trade_date.isoformat())
             if index > requested_index:
                 row.update(status='limited', reason_codes=['warmup_shortened'],
                            reasons=['暖機使有效起點延後；要求區間並非完整測試期間。'])
-            cursor = min(spec.start_date, series[max(0, index - strategy.minimum_required_history + 1)].trade_date)
+            series = series[first_input:]
+            eligible_prices[code] = series
+            cursor = min(spec.start_date, series[0].trade_date)
             dates = {bar.trade_date for bar in series}
             try:
+                missing = []
                 while cursor <= completed_through:
                     if calendar.is_trading_day(cursor) and cursor not in dates:
-                        row['missing_dates'].append(cursor.isoformat())
+                        missing.append(cursor)
                     cursor += timedelta(days=1)
+                if missing:
+                    closed = calendar.confirmed_closures(missing)
+                    row['missing_dates'] = [day.isoformat() for day in missing if day not in closed]
             except TradingCalendarServiceError:
                 row.update(status='unavailable')
                 row['reason_codes'].append('calendar_unavailable')
@@ -77,9 +93,7 @@ def assess_backtest_data(spec, strategy, stocks, prices):
                     row['status'] = 'limited'
                 row['reason_codes'].append('missing_sessions')
                 row['reasons'].append('行情缺少交易日；不補價，依保存的成交政策處理，不能視為完整期間。')
-            row['invalid_price_dates'] = [bar.trade_date.isoformat() for bar in series
-                                          if any(value is None or not isfinite(value) or value <= 0
-                                                 for value in (bar.open_price, bar.high_price, bar.low_price, bar.close_price))]
+            row['invalid_price_dates'] = [bar.trade_date.isoformat() for bar in series if not complete_prices(bar)]
             if row['invalid_price_dates']:
                 invalid_closes = any(bar.close_price is None or not isfinite(bar.close_price) or bar.close_price <= 0 for bar in series)
                 if invalid_closes:
@@ -88,8 +102,8 @@ def assess_backtest_data(spec, strategy, stocks, prices):
                     row['status'] = 'limited'
                 row['reason_codes'].append('invalid_close' if invalid_closes else 'incomplete_prices')
                 row['reasons'].append('收盤價缺損，不能可靠計算策略；請先補齊行情。' if invalid_closes else
-                                      '部分價位缺損；不以其他價格替代開盤成交，依成交政策拒單。')
-            row['unconfirmed_dates'] = [bar.trade_date.isoformat() for bar in series if not confirmed(bar)]
+                                      '部分日線的開高低收缺漏或不一致。缺少有效開盤價時依成交政策拒單。')
+            row['unconfirmed_dates'] = [bar.trade_date.isoformat() for bar in series if not confirmed_daily_source(bar, now)]
             if row['unconfirmed_dates']:
                 if row['status'] != 'unavailable':
                     row['status'] = 'limited'
@@ -107,6 +121,13 @@ def assess_backtest_data(spec, strategy, stocks, prices):
                     row['status'] = 'limited'
                 row['reason_codes'].append('liquidity_gaps')
                 row['reasons'].append('成交量或成交額缺漏／無效，可能影響流動性訊號；缺量時依成交政策拒單，不能視為完整資料研究。')
+            # The structure indicators require the high, low, open and volume
+            # even on days when the execution policy would reject an order.
+            if isinstance(strategy, StructureStrategy) and (
+                    row['invalid_price_dates'] or any('volume' in gap['fields'] for gap in row['liquidity_gaps'])):
+                row['status'] = 'unavailable'
+                row['reason_codes'].append('incomplete_structure_inputs')
+                row['reasons'].append('技術結構策略需要完整且合理的開高低收與成交量，請先補齊行情。')
             if row['nontradable_dates']:
                 if row['status'] != 'unavailable':
                     row['status'] = 'limited'

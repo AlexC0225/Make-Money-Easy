@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { api } from '../api'
 import { isApiError } from '../api/client'
-import { SessionContext } from '../lib/session'
+import { SessionContext, type SessionState } from '../lib/session'
 import { clearBacktestSubmissions } from '../lib/backtestSubmission'
 import { clearActiveSyncRun, clearActiveUserId, setActiveUserId } from '../lib/storage'
-import type { LoginPayload, UserProfile } from '../types/api'
+import type { LoginPayload } from '../types/api'
 
 const SESSION_CHANGE_KEY = 'mme-session-change'
 
@@ -16,8 +16,8 @@ function announceSessionChange() {
 export function SessionProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const generation = useRef(0)
-  const [state, setState] = useState<{ user: UserProfile | null; status: 'checking' | 'ready' | 'error' }>({
-    user: null, status: 'checking',
+  const [state, setState] = useState<Pick<SessionState, 'user' | 'status' | 'localPersonalMode'>>({
+    user: null, status: 'checking', localPersonalMode: false,
   })
 
   const clearSession = useCallback(() => {
@@ -26,20 +26,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     clearActiveSyncRun()
     clearBacktestSubmissions()
     queryClient.clear()
-    setState({ user: null, status: 'ready' })
+    setState({ user: null, status: 'ready', localPersonalMode: false })
   }, [queryClient])
 
   const checkSession = useCallback(() => {
     const current = ++generation.current
-    setState({ user: null, status: 'checking' })
+    setState({ user: null, status: 'checking', localPersonalMode: false })
     api.getSession().then((result) => {
       if (current !== generation.current) return
       setActiveUserId(result.active_user_id)
-      setState({ user: result.user, status: 'ready' })
+      setState({ user: result.user, status: 'ready', localPersonalMode: result.local_personal_mode === true })
     }).catch((error: unknown) => {
       if (current !== generation.current) return
       if (isApiError(error) && error.status === 401) clearSession()
-      else setState({ user: null, status: 'error' })
+      else setState({ user: null, status: 'error', localPersonalMode: false })
     })
   }, [clearSession])
 
@@ -65,7 +65,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const result = await api.loginUser(payload)
     clearSession()
     setActiveUserId(result.active_user_id)
-    setState({ user: result.user, status: 'ready' })
+    setState({ user: result.user, status: 'ready', localPersonalMode: false })
     announceSessionChange()
   }
 

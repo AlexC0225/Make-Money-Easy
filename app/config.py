@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, SecretStr
@@ -10,6 +11,8 @@ class Settings(BaseSettings):
     env: str = "development"
     debug: bool = True
     shared_deployment: bool = False
+    local_personal_mode: bool = True
+    local_proxy_key_file: Path | None = None
     api_v1_prefix: str = "/api/v1"
     database_url: str = "sqlite:///./data/app.db"
     job_log_dir: str = "./data/logs"
@@ -30,6 +33,8 @@ class Settings(BaseSettings):
     minute_contract_reference: str | None = None
     scheduler_timezone: str = "Asia/Taipei"
     scheduler_enabled: bool = True
+    listed_history_enabled: bool = True
+    listed_history_batch_days: int = Field(default=40, ge=1, le=60)
     backtest_worker_enabled: bool = True
     session_max_age_seconds: int = Field(default=28_800, ge=60, le=86_400)
     session_cookie_secure: bool = True
@@ -43,6 +48,10 @@ class Settings(BaseSettings):
         env_prefix="MME_",
         extra="ignore",
     )
+
+    @property
+    def personal_access_enabled(self) -> bool:
+        return self.local_personal_mode and not self.shared_deployment
 
 
 @lru_cache
