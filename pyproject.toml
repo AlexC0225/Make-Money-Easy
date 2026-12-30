@@ -1,7 +1,7 @@
 [project]
 name = "make-money-easy"
 version = "0.1.0"
-description = "Taiwan stock paper trading app built with FastAPI, SQLite, and twstock."
+description = "Make Money Easy — local portfolio tracking, equity research and trading strategy validation."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -29,8 +29,10 @@ requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-include = ["app*", "mme_chatgpt"]
+include = ["backend*", "scripts"]
+exclude = ["*.tests", "*.tests.*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+cache_dir = ".scratch/pytest_cache"

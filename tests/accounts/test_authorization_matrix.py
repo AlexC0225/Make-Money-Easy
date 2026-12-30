@@ -1,0 +1,102 @@
+from fastapi.testclient import TestClient
+import pytest
+
+from tests.auth_helpers import TEST_PASSWORD
+from tests.portfolio.test_member_portfolio import second_member
+
+
+pytestmark = pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], indirect=True)
+
+# Explicit inventory: a new endpoint must declare its access boundary and add
+# ownership assertions with its own feature tests before this matrix can pass.
+MEMBER_ENDPOINTS = [
+    ('GET', '/selection'), ('POST', '/selection/refresh'),
+    ('POST', '/selection/validate'), ('POST', '/selection/research'),
+    ('GET', '/market/revenue'), ('GET', '/market/disclosures'),
+    ('GET', '/personal-assets/insights'), ('PUT', '/personal-assets/plan'),
+    ('GET', '/personal-assets/research/status'), ('POST', '/personal-assets/research'),
+    ('GET', '/personal-assets'), ('POST', '/personal-assets/import'),
+    ('GET', '/personal-assets/history'), ('PUT', '/personal-assets/history/annotation'),
+    ('POST', '/us-research/analyze'),
+    ('GET', '/market/breadth'), ('GET', '/technicals/{code}'), ('POST', '/backtests/prepare-history'),
+    ('GET', '/trade-journal'), ('POST', '/trade-journal'), ('POST', '/trade-journal/{decision_id}/fills'),
+    ('GET', '/strategy-validation/options'), ('GET', '/strategy-validation'), ('POST', '/strategy-validation'),
+    ('GET', '/strategy-validation/{job_id}'),
+    ('GET', '/strategy-validation/evidence/{strategy_name}'),
+    ('GET', '/users/singleton'), ('GET', '/users/me'), ('GET', '/users/{user_id}'),
+    ('GET', '/portfolio'), ('GET', '/portfolio/positions'), ('GET', '/portfolio/orders'),
+    ('GET', '/portfolio/trades'), ('POST', '/portfolio/bootstrap'),
+    ('GET', '/watchlist'), ('POST', '/watchlist'), ('DELETE', '/watchlist/{code}'),
+    ('GET', '/watchlist/exclusions'), ('PUT', '/watchlist/exclusions/{code}'), ('DELETE', '/watchlist/exclusions/{code}'),
+    ('GET', '/strategies/catalog'), ('GET', '/strategies/automation/{user_id}'),
+    ('GET', '/strategies/research-capabilities'),
+    ('GET', '/minute-data/capabilities'),
+    ('GET', '/minute-data/preflights'), ('GET', '/minute-data/preflights/{report_id}'),
+    ('GET', '/minute-data/syncs'), ('GET', '/minute-data/syncs/{sync_id}'),
+    ('GET', '/minute-data/snapshots/{snapshot_id}'),
+    ('PUT', '/strategies/automation/{user_id}'), ('POST', '/strategies/run'),
+    ('GET', '/strategies/signals'), ('GET', '/backtests'), ('GET', '/backtests/{result_id}'),
+    ('GET', '/backtests/compare'),
+    ('POST', '/strategies/candidate-batches'), ('GET', '/strategies/candidate-batches'),
+    ('GET', '/strategies/candidate-batches/{batch_id}'), ('GET', '/strategies/candidate-batches/{batch_id}/snapshot'),
+    ('GET', '/strategies/candidate-batches/{batch_id}/backtest-context'),
+    ('GET', '/backtests/{result_id}/snapshot'), ('POST', '/backtests/{result_id}/rerun'),
+    ('POST', '/backtests/preflight'),
+    ('POST', '/backtest-jobs'), ('GET', '/backtest-jobs'), ('GET', '/backtest-jobs/{job_id}'),
+    ('POST', '/backtest-jobs/{job_id}/retry'),
+    ('POST', '/backtests/run'), ('POST', '/jobs/run/automation'), ('GET', '/jobs/sync/targets'),
+    ('GET', '/jobs/automation'), ('GET', '/jobs/automation/{run_id}'),
+    ('GET', '/stocks'), ('GET', '/stocks/search'), ('GET', '/stocks/{code}/history'),
+    ('GET', '/stocks/{code}/readiness'), ('GET', '/stocks/{code}/history-range'),
+    ('GET', '/stocks/{code}/quote'), ('GET', '/market/overview'),
+]
+ADMIN_ENDPOINTS = [
+    ('POST', '/minute-data/preflights'),
+    ('POST', '/minute-data/syncs'), ('POST', '/minute-data/syncs/{sync_id}/retry'),
+    ('GET', '/members'), ('POST', '/members'), ('PATCH', '/members/{member_id}'),
+    ('POST', '/jobs/sync/stocks'), ('POST', '/jobs/sync/history'),
+    ('POST', '/jobs/sync/history-range'), ('GET', '/jobs/sync/progress/{run_id}'),
+    ('GET', '/jobs/sync/progress'),
+    ('POST', '/stocks/{code}/sync'),
+]
+
+
+def concrete_path(path):
+    return '/api/v1' + path.format(user_id=1, code='2330', result_id=1, member_id=1, run_id='private-run', job_id='private-job', batch_id='market-batch', report_id='market-report', sync_id='market-sync', snapshot_id='market-snapshot', decision_id=1, strategy_name='connors_rsi2_long')
+
+
+def test_every_business_endpoint_rejects_anonymous_logged_out_and_disabled_members(client):
+    protected = MEMBER_ENDPOINTS + ADMIN_ENDPOINTS
+    actual = {(method.upper(), path.removeprefix('/api/v1'))
+              for path, operations in client.get('/openapi.json').json()['paths'].items()
+              if path.startswith('/api/v1') and path not in ('/api/v1/users/login', '/api/v1/users/logout')
+              for method in operations if method in ('get', 'post', 'put', 'patch', 'delete')}
+    assert actual == set(protected)
+    with TestClient(client.app, headers={'X-MME-Request': '1'}) as anonymous:
+        for method, path in protected:
+            assert anonymous.request(method, concrete_path(path), json={}).status_code == 401, (method, path)
+    with second_member(client)[0] as member:
+        for method, path in ADMIN_ENDPOINTS:
+            assert member.request(method, concrete_path(path), json={}).status_code == 403, (method, path)
+        old_cookie = member.cookies.get('mme_session')
+        assert member.post('/api/v1/users/logout').status_code == 204
+        member.cookies.set('mme_session', old_cookie)
+        for method, path in protected:
+            assert member.request(method, concrete_path(path), json={}).status_code == 401, (method, path)
+        member.cookies.clear()
+        assert member.post('/api/v1/users/login', json={'login': 'second', 'password': TEST_PASSWORD}).status_code == 200
+        assert client.patch('/api/v1/members/2', json={'login_enabled': False}).status_code == 200
+        for method, path in protected:
+            assert member.request(method, concrete_path(path), json={}).status_code == 401, (method, path)
+
+
+def test_member_management_rejects_privilege_fields_and_unknown_members(client):
+    for field in ('is_admin', 'account', 'owner_id', 'login_enabled'):
+        response = client.post('/api/v1/members', json={
+            'username': 'third', 'email': 'third@example.com', 'password': TEST_PASSWORD, field: True,
+        })
+        assert response.status_code == 422
+    assert len(client.get('/api/v1/members').json()) == 1
+    assert client.patch('/api/v1/members/9999', json={'login_enabled': False}).status_code == 404
+    assert client.patch('/api/v1/members/1', json={'login_enabled': True, 'is_admin': False}).status_code == 422
+    assert client.get('/api/v1/users/me').json()['user']['is_admin'] is True

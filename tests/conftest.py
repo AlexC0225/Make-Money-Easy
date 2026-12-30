@@ -7,9 +7,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
-from app.config import get_settings
-from app.db.session import get_engine, get_session_factory
-from app.main import create_app
+from backend.config import get_settings
+from backend.db.session import get_engine, get_session_factory
+from backend.main import create_app
 
 
 @pytest.fixture(autouse=True)
@@ -21,7 +21,7 @@ def authenticated_workspace_by_default(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def isolated_personal_assets(monkeypatch, tmp_path):
-    monkeypatch.setattr('app.services.personal_assets.SNAPSHOT_PATH', tmp_path / 'private' / 'portfolio.json')
+    monkeypatch.setattr('backend.services.portfolio.personal_assets.SNAPSHOT_PATH', tmp_path / 'private' / 'portfolio.json')
 
 
 @pytest.fixture(autouse=True)
@@ -32,7 +32,7 @@ def external_trading_calendar(monkeypatch):
     Tests for other holidays or outages replace this HTTP boundary themselves.
     """
     import requests
-    from app.services.trading_calendar_service import TradingCalendarService
+    from backend.services.market.trading_calendar_service import TradingCalendarService
 
     original_get = requests.get
 
@@ -114,8 +114,8 @@ def raw_client(database_url, monkeypatch) -> Iterator[TestClient]:
 @pytest.fixture
 def client(raw_client):
     """A real operator-created workspace and a real API login; no auth overrides."""
-    from app.schemas.user import UserCreate
-    from app.services.user_service import UserService
+    from backend.schemas.user import UserCreate
+    from backend.services.accounts.user_service import UserService
     from tests.auth_helpers import TEST_PASSWORD
 
     with get_session_factory()() as db:

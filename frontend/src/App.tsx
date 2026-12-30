@@ -8,31 +8,32 @@ import {
   LogOut,
   X,
 } from 'lucide-react'
-import { Link, Navigate, NavLink, Route, Routes } from 'react-router-dom'
+import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { workspaceTitle } from './workspace/pageTitle'
 
 import { api } from './api'
 import { isApiError } from './api/client'
-import { SessionProvider } from './components/SessionProvider'
-import { useSession } from './lib/session'
+import { SessionProvider } from './shared/session/SessionProvider'
+import { useSession } from './shared/session/session'
 import {
   clearActiveSyncRun,
   getActiveSyncRun,
   getActiveUserId,
   subscribeStorageUpdated,
   type ActiveSyncRun,
-} from './lib/storage'
-import { DashboardPage } from './pages/DashboardPage'
-import { LoginPage } from './pages/LoginPage'
-import { MarketPage } from './pages/MarketPage'
-import { MembersPage } from './pages/MembersPage'
-import { SetupPage } from './pages/SetupPage'
-import { StrategySignalsPage } from './pages/StrategySignalsPage'
-import { ResearchPage } from './pages/ResearchPage'
-import { InvestmentsPage } from './pages/InvestmentsPage'
-import { SettingsPage } from './pages/SettingsPage'
+} from './shared/storage'
+import { DashboardPage } from './workspace/DashboardPage'
+import { LoginPage } from './shared/session/LoginPage'
+import { MarketPage } from './features/market/MarketPage'
+import { MembersPage } from './features/settings/MembersPage'
+import { SetupPage } from './features/settings/SetupPage'
+import { StrategySignalsPage } from './features/strategies/StrategySignalsPage'
+import { ResearchPage } from './workspace/ResearchPage'
+import { InvestmentsPage } from './workspace/InvestmentsPage'
+import { SettingsPage } from './features/settings/SettingsPage'
 import './App.css'
-import { DeskHeader, type Theme } from './components/DeskHeader'
-import './Desk.css'
+import { DeskHeader, type Theme } from './workspace/DeskHeader'
+import './workspace/Desk.css'
 
 const navigation = [
   { to: '/research', label: '股票研究', icon: LineChart },
@@ -305,6 +306,10 @@ function SessionRoutes() {
 }
 
 function App() {
+  const { pathname, search } = useLocation()
+  useEffect(() => {
+    document.title = workspaceTitle(pathname, search)
+  }, [pathname, search])
   return <SessionProvider><SessionRoutes /></SessionProvider>
 }
 

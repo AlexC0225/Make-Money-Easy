@@ -1,9 +1,9 @@
 import argparse
 from datetime import date
 
-from app.db.session import get_session_factory
-from app.services.market_data_service import MarketDataService
-from app.services.twstock_client import TwStockClient
+from backend.db.session import get_session_factory
+from backend.services.market.market_data_service import MarketDataService
+from backend.services.market.twstock_client import TwStockClient
 
 
 def main() -> None:

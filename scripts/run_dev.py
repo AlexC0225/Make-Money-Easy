@@ -26,7 +26,7 @@ def main() -> None:
             sys.executable,
             "-m",
             "uvicorn",
-            "app.main:app",
+            "backend.main:app",
             "--host",
             "127.0.0.1",
             "--no-proxy-headers",
@@ -36,11 +36,11 @@ def main() -> None:
         ],
         env=backend_env,
     )
-    scheduler = subprocess.Popen([sys.executable, "scripts/run_scheduler.py"], env=os.environ.copy())
+    scheduler = subprocess.Popen([sys.executable, "-m", "scripts.run_scheduler"], env=os.environ.copy())
 
     print("Development stack started.", flush=True)
     print("- Backend: http://127.0.0.1:8000", flush=True)
-    print("- Scheduler: python scripts/run_scheduler.py", flush=True)
+    print("- Scheduler: python -m scripts.run_scheduler", flush=True)
 
     try:
         while True:

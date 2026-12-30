@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import sys
 
-from app.services.personal_assets import AssetError, import_google
+from backend.services.portfolio.personal_assets import AssetError, import_google
 
 
 def main():

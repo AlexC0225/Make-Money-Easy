@@ -44,7 +44,7 @@ import type {
   SyncTargetPreview,
   UserProfile,
   WatchlistItem,
-} from '../types/api'
+} from './contracts'
 
 export const api = {
   listMinuteSyncs: () => request<MinuteSyncJob[]>('/minute-data/syncs'),

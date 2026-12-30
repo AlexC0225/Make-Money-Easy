@@ -1,3 +1,23 @@
+x-python-build: &python-build
+  context: .
+  dockerfile: backend/Dockerfile
+
+x-python-environment: &python-env
+  MME_APP_NAME: Make Money Easy
+  MME_ENV: development
+  MME_DEBUG: "true"
+  MME_API_V1_PREFIX: /api/v1
+  MME_DATABASE_URL: postgresql+psycopg://mme:mme@postgres:5432/mme
+  MME_JOB_LOG_DIR: /app/data/logs
+  MME_DEFAULT_LOT_SIZE: "1000"
+  MME_DEFAULT_CASH_ALLOCATION_PCT: "10"
+  MME_MAX_OPEN_POSITIONS: "20"
+  MME_DEFAULT_FEE_RATE: "0.001425"
+  MME_DEFAULT_TAX_RATE: "0.003"
+  MME_SCHEDULER_TIMEZONE: Asia/Taipei
+  MME_LOCAL_PERSONAL_MODE: ${MME_LOCAL_PERSONAL_MODE:-true}
+  MME_SHARED_DEPLOYMENT: ${MME_SHARED_DEPLOYMENT:-false}
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -18,29 +38,14 @@ services:
     restart: unless-stopped
 
   backend:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    build: *python-build
     container_name: make-money-easy-backend
     depends_on:
       postgres:
         condition: service_healthy
     environment:
-      MME_APP_NAME: Make Money Easy
-      MME_ENV: development
-      MME_DEBUG: "true"
-      MME_API_V1_PREFIX: /api/v1
-      MME_DATABASE_URL: postgresql+psycopg://mme:mme@postgres:5432/mme
-      MME_JOB_LOG_DIR: /app/data/logs
-      MME_DEFAULT_LOT_SIZE: "1000"
-      MME_DEFAULT_CASH_ALLOCATION_PCT: "10"
-      MME_MAX_OPEN_POSITIONS: "20"
-      MME_DEFAULT_FEE_RATE: "0.001425"
-      MME_DEFAULT_TAX_RATE: "0.003"
-      MME_SCHEDULER_TIMEZONE: Asia/Taipei
+      <<: *python-env
       MME_SCHEDULER_ENABLED: "false"
-      MME_LOCAL_PERSONAL_MODE: ${MME_LOCAL_PERSONAL_MODE:-true}
-      MME_SHARED_DEPLOYMENT: ${MME_SHARED_DEPLOYMENT:-false}
       MME_LOCAL_PROXY_KEY_FILE: /run/mme/local-proxy.key
       MME_SEC_USER_AGENT: ${MME_SEC_USER_AGENT:-}
       MME_CHATGPT_MODEL: ${MME_CHATGPT_MODEL:-}
@@ -48,7 +53,8 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
-      - .:/app
+      - ./backend:/app/backend:ro
+      - ./scripts:/app/scripts:ro
       - ./data:/app/data
       - local_proxy:/run/mme
       - chatgpt_session:/var/lib/mme-plan
@@ -57,7 +63,7 @@ services:
   # One-shot interactive OAuth client. Never started by a normal 'compose up'.
   chatgpt:
     profiles: ["tools"]
-    build: ./mme_chatgpt
+    build: ./backend/integrations/chatgpt
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -68,32 +74,20 @@ services:
     command: ["login"]
 
   scheduler:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    build: *python-build
     container_name: make-money-easy-scheduler
-    command: ["python", "scripts/run_scheduler.py"]
+    command: ["python", "-m", "scripts.run_scheduler"]
     depends_on:
       postgres:
         condition: service_healthy
     environment:
-      MME_APP_NAME: Make Money Easy
-      MME_ENV: development
-      MME_DEBUG: "true"
-      MME_API_V1_PREFIX: /api/v1
-      MME_DATABASE_URL: postgresql+psycopg://mme:mme@postgres:5432/mme
-      MME_JOB_LOG_DIR: /app/data/logs
-      MME_DEFAULT_LOT_SIZE: "1000"
-      MME_DEFAULT_CASH_ALLOCATION_PCT: "10"
-      MME_MAX_OPEN_POSITIONS: "20"
-      MME_DEFAULT_FEE_RATE: "0.001425"
-      MME_DEFAULT_TAX_RATE: "0.003"
-      MME_SCHEDULER_TIMEZONE: Asia/Taipei
+      <<: *python-env
       MME_SCHEDULER_ENABLED: "true"
       MME_LISTED_HISTORY_ENABLED: ${MME_LISTED_HISTORY_ENABLED:-true}
       MME_LISTED_HISTORY_BATCH_DAYS: ${MME_LISTED_HISTORY_BATCH_DAYS:-40}
     volumes:
-      - .:/app
+      - ./backend:/app/backend:ro
+      - ./scripts:/app/scripts:ro
       - ./data:/app/data
     restart: unless-stopped
 

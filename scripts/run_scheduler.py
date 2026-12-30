@@ -1,9 +1,9 @@
 import time
 
-from app.db.session import create_db_and_tables
-from app.jobs.scheduler import build_scheduler
-from app.services.sync_progress_service import SyncProgressService
-from app.services.automation_job_service import recover_automation_interrupted
+from backend.db.session import create_db_and_tables
+from backend.jobs.scheduler import build_scheduler
+from backend.services.operations.sync_progress_service import SyncProgressService
+from backend.services.trading.automation_job_service import recover_automation_interrupted
 
 
 def main() -> None:

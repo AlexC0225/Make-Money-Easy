@@ -38,7 +38,7 @@ def stop_server(server, thread):
 
 @pytest.fixture
 def browser_backtest_worker(client):
-    from app.jobs.backtests import running_worker
+    from backend.jobs.backtests import running_worker
     with running_worker():
         yield
 
@@ -68,7 +68,7 @@ def browser_page(client, tmp_path, monkeypatch, browser_backtest_worker, request
         resources.callback(stop_server, server, thread)
         env = {**os.environ, "VITE_API_PROXY_TARGET": f"http://127.0.0.1:{api_port}"}
         url = f"http://127.0.0.1:{frontend_port}"
-        from app.config import get_settings
+        from backend.config import get_settings
         get_settings().cors_origins.append(url)
         monkeypatch.setenv('MME_CORS_ORIGINS', json.dumps(get_settings().cors_origins))
         log = resources.enter_context((tmp_path / "vite.log").open("w", encoding="utf-8"))

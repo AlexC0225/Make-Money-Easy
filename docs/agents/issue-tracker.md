@@ -8,4 +8,4 @@
 
 重試發布前比對本地發布紀錄及議題中的穩定票單識別，避免重複建立。完成後確認議題數、標籤及原生阻擋關係。
 
-標籤見 [triage-labels.md](triage-labels.md)。目前票單來源與對照見 [股票研究票單](../ticket-drafts/stock-research-platform/README.md)。未設定將 PR 納入需求佇列。
+標籤見 [triage-labels.md](triage-labels.md)。目前票單來源與對照見 [股票研究票單](../archive/ticket-drafts/stock-research-platform/README.md)。未設定將 PR 納入需求佇列。

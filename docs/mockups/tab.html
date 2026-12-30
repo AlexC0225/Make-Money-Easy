@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>資產總覽｜Make Money Easy</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%0A%20%20%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%229%22%20fill%3D%22%2317191e%22%2F%3E%0A%20%20%3Cpath%20fill%3D%22%23f8bc73%22%20d%3D%22M5%2031V20l7-7v18zm11%200V16l7-8v23zm11%200V20l7-7v18z%22%2F%3E%0A%3C%2Fsvg%3E">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#121316;color:#f3f4f6;font:15px/1.6 'Segoe UI','Microsoft JhengHei',sans-serif}main{margin:10vh auto;width:min(92vw,770px)}header{display:flex;align-items:center;gap:10px;color:#ffc37e;font-weight:600}svg{width:32px;vertical-align:middle}.bar svg{width:19px}h1{font-size:26px;font-weight:600;margin:30px 0 8px}p{color:#a9abb4;margin-top:0}.bar{display:flex;align-items:end;background:#202124;padding:9px 10px 0;border-radius:12px 12px 0 0}.bar div{background:#37393e;border-radius:11px 11px 0 0;display:flex;align-items:center;gap:10px;padding:11px;font-size:13px;width:280px}.bar i{margin-left:auto;font-style:normal}.location{background:#37393e;border-radius:0 0 12px 12px;padding:10px 18px;color:#c5c6cb;font-size:13px}.line{display:flex;gap:8px;flex-wrap:wrap;margin:22px 0}button{cursor:pointer;background:#1f2228;border:1px solid #32353f;border-radius:7px;color:#d7d8db;padding:8px 12px}button[aria-pressed=true]{color:#f9bf79;border-color:#e7ae66}
+</style></head><body><main><header><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+  <rect width="40" height="40" rx="9" fill="#17191e"/>
+  <path fill="#f8bc73" d="M5 31V20l7-7v18zm11 0V16l7-8v23zm11 0V20l7-7v18z"/>
+</svg>Make Money Easy</header><h1>分頁名稱與圖示</h1><p>用目前所在的頁面命名分頁，書籤也能辨認用途。圖示沿用 MME 的琥珀色標誌。</p>
+<div class="bar"><div><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+  <rect width="40" height="40" rx="9" fill="#17191e"/>
+  <path fill="#f8bc73" d="M5 31V20l7-7v18zm11 0V16l7-8v23zm11 0V20l7-7v18z"/>
+</svg><span id="label">資產總覽｜Make Money Easy</span><i>×</i></div></div><div class="location">127.0.0.1:5173/investments</div>
+<div class="line"></div><p>示意預覽 · 不讀取持股或執行同步</p></main>
+<script>
+for(const [name,path] of [['資產總覽','investments'],['市場探索','research'],['精選股票','research?view=candidates'],['關注清單','research?view=watchlist'],['策略研究','research?view=validation'],['股數紀錄','investments?view=history']]){
+ const el=document.createElement('button')
+ el.textContent=name
+ el.setAttribute('aria-pressed',String(name==='資產總覽'))
+ el.onclick=()=>{document.title=name+'｜Make Money Easy';document.querySelector('#label').textContent=document.title;document.querySelector('.location').textContent='127.0.0.1:5173/'+path;document.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===el)))}
+ document.querySelector('.line').appendChild(el)
+}
+</script></body></html>

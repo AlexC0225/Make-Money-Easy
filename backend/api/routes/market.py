@@ -1,0 +1,48 @@
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.orm import Session
+
+from backend.api.deps import get_db_session
+from backend.schemas.market import MarketOverviewRead
+from backend.services.market.market_service import MarketService, MarketServiceError
+from backend.services.market.market_breadth import market_breadth
+from backend.services.evidence.listed_revenue import RevenueUnavailable, listed_revenues
+from backend.services.evidence.listed_disclosures import DisclosureUnavailable, listed_disclosures
+from backend.services.market.trading_calendar_service import TradingCalendarServiceError
+
+router = APIRouter(prefix="/market", tags=["market"])
+
+
+@router.get('/revenue')
+def revenue():
+    try:
+        return listed_revenues()
+    except RevenueUnavailable as exc:
+        raise HTTPException(503, '證交所月營收資料尚未齊全或來源無法連線。') from exc
+
+
+@router.get('/disclosures')
+def disclosures():
+    try:
+        return listed_disclosures()
+    except DisclosureUnavailable as exc:
+        raise HTTPException(503, '無法取得近期的上市公司重大訊息。') from exc
+
+
+@router.get('/breadth')
+def breadth(db: Session = Depends(get_db_session)):
+    try:
+        return market_breadth(db)
+    except TradingCalendarServiceError as exc:
+        raise HTTPException(503, '無法核對交易日，市場統計暫時不可用。') from exc
+
+
+@router.get("/overview", response_model=MarketOverviewRead)
+def get_market_overview(
+    limit: int = Query(default=10, ge=1, le=20),
+    db: Session = Depends(get_db_session),
+) -> MarketOverviewRead:
+    service = MarketService(db)
+    try:
+        return service.get_market_overview(limit=limit)
+    except MarketServiceError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
