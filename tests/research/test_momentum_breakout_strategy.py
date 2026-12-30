@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from backend.db.models.market_data import DailyPrice
 from backend.db.models.stock import Stock
 from backend.db.session import get_session_factory
-from backend.strategies.tw_momentum_breakout_strategy import TaiwanMomentumBreakoutLongStrategy
+from backend.strategies.classic import STRATEGIES
 
 
 def _build_momentum_prices() -> list[DailyPrice]:
@@ -15,6 +15,9 @@ def _build_momentum_prices() -> list[DailyPrice]:
         if offset < 120:
             close_price = 50.0 + (offset * 0.4)
             volume = 200_000
+        elif offset == 141:
+            close_price = 95.0
+            volume = 300_000
         elif offset == 120:
             close_price = 100.0
             volume = 450_000
@@ -56,21 +59,20 @@ def _seed_momentum_stock() -> tuple[list[DailyPrice], str]:
         session.close()
 
 
-def test_momentum_breakout_generates_buy_signal():
-    strategy = TaiwanMomentumBreakoutLongStrategy()
+def test_channel_breakout_generates_buy_signal():
+    strategy = STRATEGIES['donchian_20_10']
     prices = _build_momentum_prices()
 
     signal = strategy.evaluate(prices[:121])
 
-    assert signal.strategy_name == "tw_momentum_breakout_long"
+    assert signal.strategy_name == "donchian_20_10"
     assert signal.signal == "BUY"
-    assert signal.reason == "trend_breakout_volume_rsi_confirmed"
-    assert signal.snapshot["relative_volume"] > 1.5
-    assert signal.snapshot["rsi14"] > 55
+    assert signal.snapshot['trigger'] == max(day.high_price for day in prices[100:120])
+    assert signal.snapshot['structure_level'] == min(day.low_price for day in prices[110:120])
 
 
-def test_momentum_breakout_exits_on_max_holding_period():
-    strategy = TaiwanMomentumBreakoutLongStrategy()
+def test_channel_exit_only_when_close_falls_below_prior_ten_lows():
+    strategy = STRATEGIES['donchian_20_10']
     prices = _build_momentum_prices()
     entry_bar = prices[121]
 
@@ -84,17 +86,19 @@ def test_momentum_breakout_exits_on_max_holding_period():
     )
 
     assert signal.signal == "SELL"
-    assert signal.reason == "max_hold_20_days"
+    assert signal.reason == strategy.exit_rule
+    prices[141].close_price = signal.snapshot['structure_level']
+    assert strategy.evaluate(prices[:142], {'quantity': 1000}).signal == 'HOLD'
 
 
-def test_momentum_breakout_backtest_executes_on_next_open(client):
+def test_channel_breakout_backtest_executes_on_next_open(client):
     prices, code = _seed_momentum_stock()
 
     response = client.post(
         "/api/v1/backtests/run",
         json={
             "code": code,
-            "strategy_name": "tw_momentum_breakout_long",
+            "strategy_name": "donchian_20_10",
             "start_date": prices[0].trade_date.isoformat(),
             "end_date": prices[-1].trade_date.isoformat(),
             "initial_cash": 1_000_000,
@@ -104,7 +108,7 @@ def test_momentum_breakout_backtest_executes_on_next_open(client):
 
     assert response.status_code == 201
     payload = response.json()
-    assert payload["strategy_name"] == "tw_momentum_breakout_long"
+    assert payload["strategy_name"] == "donchian_20_10"
 
     trades = payload["result"]["trades"]
     assert trades[0]["side"] == "BUY"

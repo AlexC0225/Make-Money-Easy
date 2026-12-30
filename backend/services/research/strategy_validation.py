@@ -7,9 +7,9 @@ from backend.schemas.strategy_validation import ValidationPlan
 from backend.services.backtests.backtest_experiment import strategy_manifest
 from backend.services.backtests.backtest_performance import build_performance_report
 from backend.services.backtests.backtest_service import BacktestSpec
-from backend.services.research.candidate_ranking import rank_candidates
+from backend.services.research.candidate_ranking import rank_candidates, rank_entries
 from backend.services.backtests.daily_backtest_engine import run_daily_backtest
-from backend.services.research.research_qualification import MINIMUM_TURNOVER, SHORTLIST_LIMIT, TURNOVER_DAYS, shortlist
+from backend.services.research.research_qualification import MINIMUM_TURNOVER, SHORTLIST_LIMIT, TURNOVER_DAYS
 from backend.services.research.validation_market import read_market
 from backend.services.research.validation_universe import ValidationError, resolve_universe, supported_strategies
 from backend.strategies.base import StrategySignal
@@ -43,31 +43,19 @@ class DailySelection:
                 self.entries[code] = signal
         if not position:
             return None
-        # Losing liquidity must not disable exits. Keep the signal that anchored the stop.
-        entry = next(i for i, b in enumerate(window) if b.trade_date == position['entry_date'])
-        signal_history = getattr(self.strategy, 'signal_history_days', 0)
-        if bar.valid_days < len(window) - entry + signal_history:
-            return None
-        history = window[max(0, min(len(window) - minimum, entry - minimum)):]
-        return self.strategy.evaluate(history, position_context=position)
+        # Losing liquidity must not disable exits. All exits use rolling windows.
+        return self.strategy.evaluate(window[-minimum:], position_context=position)
 
     def select(self, day, signals, holdings):
         exiting = {code: s for code, s in signals.items() if code in holdings and s.signal == 'SELL'}
-        candidates = [
-            dict(stock_code=code, signal='BUY', status='candidate', qualification={'eligible': True},
-                 evidence=s.snapshot.get('research_evidence'))
-            for code, s in self.entries.items()
-        ]
-        _, ranked = rank_candidates(self.strategy.name, candidates)
-        selected = shortlist(ranked)['codes']
+        selected, scores = rank_entries(self.strategy.name, self.entries)
         blocked = {code: 'holding' if code in holdings else 'excluded'
                    for code in selected if code in holdings or code in self.exclusions}
         entries = {code: self.entries[code] for code in selected if code not in blocked}
         self.entries.clear()
-        scores = {row['stock_code']: row['ranking'] for row in ranked}
         self.days.append(dict(
             date=day.isoformat(), observed=self.observed, ready=self.ready, liquid=self.liquid,
-            candidates=len(candidates), holdings=len(holdings), exits=list(exiting),
+            candidates=len(scores), holdings=len(holdings), exits=list(exiting),
             unchecked_holdings=sorted(holdings.difference(signals)),
             selected=[dict(code=code, rank=i, score=scores[code]['score'], blocked=blocked.get(code),
                            components=[dict(label=c['label'], value=c['value'], comparison=c['comparison'],

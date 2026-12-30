@@ -1,4 +1,5 @@
 import { request } from './client'
+import type { CashSource } from './contracts'
 
 const path = '/strategy-validation'
 
@@ -17,7 +18,8 @@ export type ValidationPlan = {
   start_date: string
   split_date: string
   end_date: string
-  initial_cash: number
+  initial_cash?: number
+  cash_scope?: CashSource['scope']
   max_open_positions: number
   cash_allocation_pct: number
   slippage_bps: number
@@ -88,7 +90,14 @@ export type ValidationJob = {
   created_at: string
   status: 'queued' | 'running' | 'failed' | 'succeeded'
   progress: string
-  request: ValidationPlan & { strategy_title: string, strategy_version: string, universe: string[], exclusions: string[] }
+  request: Omit<ValidationPlan, 'cash_scope'> & {
+    initial_cash: number
+    cash_source?: CashSource
+    strategy_title: string
+    strategy_version: string
+    universe: string[]
+    exclusions: string[]
+  }
 }
 
 export const validationApi = {

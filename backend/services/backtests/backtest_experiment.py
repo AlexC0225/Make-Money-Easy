@@ -2,7 +2,7 @@
 from dataclasses import asdict
 from datetime import date, datetime, timezone
 from hashlib import sha256
-from importlib import import_module, metadata
+from importlib import import_module
 import inspect
 import json
 import platform
@@ -40,9 +40,6 @@ def strategy_manifest(strategy) -> dict:
     source = inspect.getsource(type(strategy))
     dependencies = {'base': inspect.getsource(import_module('backend.strategies.base'))}
     dependencies['research_evidence'] = inspect.getsource(import_module('backend.strategies.research_evidence'))
-    if strategy.name == 'hybrid_tw_strategy':
-        dependencies.update(twstock=metadata.version('twstock'),
-                            adapter=inspect.getsource(import_module('backend.strategies.twstock_adapter')))
     return {**{key: values[key] for key in descriptive},
             'parameters': {key: value for key, value in values.items() if key not in descriptive},
             'implementation_source': source, 'implementation_version': content_version([source, dependencies]),
@@ -73,6 +70,8 @@ def capture_experiment(spec, strategy, settings, stocks, prices, start_indices) 
     request = {key: json_value(value) for key, value in asdict(spec).items() if key != 'user_id'}
     if request.get('source_candidate_batch_id') is None:
         request.pop('source_candidate_batch_id', None)
+    if request.get('cash_source') is None:
+        request.pop('cash_source', None)
     market = {code: {
         'stock': {name: getattr(stocks[code], name) for name in STOCK_FIELDS},
         'source': 'stored_daily_prices', 'adjustment': 'unknown',
@@ -117,6 +116,8 @@ def replay_unavailable_reason(snapshot, strategies, settings) -> str | None:
                     'position_sizing_mode', 'lot_size', 'cash_allocation_pct', 'max_open_positions'}
         source_id = request.get('source_candidate_batch_id')
         optional = {'source_candidate_batch_id'} if source_id is not None else set()
+        if request.get('cash_source') is not None:
+            optional.add('cash_source')
         if set(request) != required | optional:
             return '實驗快照缺少原始回測條件，無法原樣重跑。'
         if source_id is not None and (not isinstance(source_id, str) or not source_id
@@ -130,7 +131,7 @@ def replay_unavailable_reason(snapshot, strategies, settings) -> str | None:
                        for code, index in snapshot['start_indices'].items())):
             return '實驗快照缺少有效的起算位置，無法原樣重跑。'
         strategy = strategies.get(snapshot['strategy']['name'])
-        if strategy is None:
+        if strategy is None or request['strategy_name'] != strategy.name:
             return '原策略目前不可用，無法原樣重跑。'
         current = strategy_manifest(strategy)
         if any(snapshot['strategy'][key] != current[key] for key in ('version', 'implementation_version', 'parameters')):

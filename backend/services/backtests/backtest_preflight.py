@@ -5,7 +5,6 @@ from math import isfinite
 from backend.services.market import daily_data_readiness
 from backend.services.market.daily_data_readiness import confirmed_daily_source
 from backend.services.market.trading_calendar_service import TradingCalendarService, TradingCalendarServiceError
-from backend.strategies.structure_strategy import StructureStrategy
 
 
 UNIVERSE_NOTICE = '固定股票池；未提供歷史時點股票池，不能宣稱排除存活者與選樣偏差。'
@@ -121,13 +120,11 @@ def assess_backtest_data(spec, strategy, stocks, prices):
                     row['status'] = 'limited'
                 row['reason_codes'].append('liquidity_gaps')
                 row['reasons'].append('成交量或成交額缺漏／無效，可能影響流動性訊號；缺量時依成交政策拒單，不能視為完整資料研究。')
-            # The structure indicators require the high, low, open and volume
-            # even on days when the execution policy would reject an order.
-            if isinstance(strategy, StructureStrategy) and (
-                    row['invalid_price_dates'] or any('volume' in gap['fields'] for gap in row['liquidity_gaps'])):
+            if strategy.name == 'donchian_20_10' and any(
+                    not strategy.valid_channel(bar) for bar in series[:-1]):
                 row['status'] = 'unavailable'
-                row['reason_codes'].append('incomplete_structure_inputs')
-                row['reasons'].append('技術結構策略需要完整且合理的開高低收與成交量，請先補齊行情。')
+                row['reason_codes'].append('incomplete_channel_inputs')
+                row['reasons'].append('唐奇安通道需要完整且合理的前期最高、最低與收盤價，請先補齊行情。')
             if row['nontradable_dates']:
                 if row['status'] != 'unavailable':
                     row['status'] = 'limited'

@@ -4,26 +4,29 @@ from zoneinfo import ZoneInfo
 import pytest
 import requests
 
+from tests.accounts.test_local_mode import connect, workspace
+
 pytestmark = pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], indirect=True)
 
 URL = '/api/v1/us-research/analyze'
+QUOTE = '/api/v1/us-research/quote'
 
 
-def us_csv(days=69):
+def us_csv(days=204):
     # The tiny volume and low turnover deliberately fail a Taiwan liquidity screen.
     lines = ['Date,Open,High,Low,Close,Volume,Symbol,Currency']
     d = date(2024, 1, 2)
     for i in range(days):
         if d.weekday() == 5:
             d += timedelta(days=2)
-        price = 100 + i if i < 66 else 100
+        price = 100 + max(i - 135, 0) if i < 201 else 100
         lines.append(f'{d},{price},{price+1},{price-1},{price},2,AAPL,USD')
         d += timedelta(days=1)
     return '\n'.join(lines)
 
 
 def analyze(client, **kwargs):
-    return client.post(URL, json={'source': 'csv', 'symbol': 'aapl', 'strategy': 'trend',
+    return client.post(URL, json={'source': 'csv', 'symbol': 'aapl', 'strategy': 'sma200_trend',
                                   'csv_text': us_csv(), **kwargs})
 
 
@@ -32,16 +35,16 @@ def test_us_daily_trade_at_next_open_usd_costs_and_drawdown(client):
     assert response.status_code == 200, response.text
     report = response.json()
     assert report['code'] == 'AAPL' and report['currency'] == 'USD'
-    assert report['bars'][64]['ma60'] == pytest.approx(134.5)
+    assert report['bars'][199]['ma60'] == pytest.approx(134.5)
     assert report['bars'][64]['ma120'] is None
     assert 'USD' in {item['unit'] for item in report['entry']['conditions']}
     perf = report['performance']
     buy, sell = perf['trades']
     assert [buy['side'], sell['side']] == ['BUY', 'SELL']
     assert buy['quantity'] == 6
-    assert buy['signal_date'] == report['bars'][64]['trade_date']
-    assert buy['date'] == report['bars'][65]['trade_date']
-    assert sell['date'] == report['bars'][67]['trade_date']
+    assert buy['signal_date'] == report['bars'][199]['trade_date']
+    assert buy['date'] == report['bars'][200]['trade_date']
+    assert sell['date'] == report['bars'][202]['trade_date']
     assert buy['price'] == pytest.approx(165 * 1.002)
     assert sell['price'] == pytest.approx(100 * .998)
     cost = 6 * (165 * 1.002 + 100 * .998) * .001
@@ -53,12 +56,13 @@ def test_us_daily_trade_at_next_open_usd_costs_and_drawdown(client):
     assert report['holding'] is None
 
 
-@pytest.mark.parametrize('strategy,key', [('trend', 'return20'), ('breakout', 'base_width'),
-                                          ('pullback', 'pullback_volume')])
-def test_us_strategy_evidence_and_no_manufactured_final_fill(client, strategy, key):
-    result = analyze(client, csv_text=us_csv(66), strategy=strategy).json()
-    assert key in {item['key'] for item in result['entry']['conditions']}
-    if strategy == 'trend':
+@pytest.mark.parametrize('strategy,days', [('sma200_trend', 201), ('donchian_20_10', 22),
+                                          ('momentum_12_1', 254)])
+def test_us_strategy_evidence_and_no_manufactured_final_fill(client, strategy, days):
+    result = analyze(client, csv_text=us_csv(days), strategy=strategy).json()
+    assert strategy in {item['key'] for item in result['entry']['conditions']}
+    assert result['minimum_history'] == days - 1
+    if strategy == 'sma200_trend':
         assert result['holding']['signal'] == 'HOLD'
         assert len(result['performance']['trades']) == 1
         assert result['holding']['entry_date'] == result['bars'][-1]['trade_date']
@@ -76,19 +80,19 @@ def test_invalid_us_input_rejected_without_silent_data_repair(client):
 
 def test_custom_period_includes_prior_close_but_no_future_fill_or_future_chart(client):
     days = [line.split(',')[0] for line in us_csv().splitlines()[1:]]
-    response = analyze(client, start_date=days[66], end_date=days[66])
+    response = analyze(client, start_date=days[201], end_date=days[201])
     assert response.status_code == 200, response.text
     data = response.json()
     perf = data['performance']
-    assert perf['start_date'] == days[66]
-    assert data['bars'][-1]['trade_date'] == days[66]
+    assert perf['start_date'] == days[201]
+    assert data['bars'][-1]['trade_date'] == days[201]
     assert data['bars'][-1]['ma60'] is not None
     assert len(perf['trades']) == 1
-    assert perf['trades'][0]['signal_date'] == days[65]
-    assert perf['trades'][0]['date'] == days[66]
+    assert perf['trades'][0]['signal_date'] == days[200]
+    assert perf['trades'][0]['date'] == days[201]
     assert perf['pending'] == data['holding']['signal'] == 'SELL'
-    assert analyze(client, start_date=days[65], end_date=days[64]).status_code == 400
-    assert analyze(client, start_date=days[64]).status_code == 400
+    assert analyze(client, start_date=days[200], end_date=days[199]).status_code == 400
+    assert analyze(client, start_date=days[199]).status_code == 400
     assert analyze(client, start_date='2025-01-01').status_code == 400
 
 
@@ -100,14 +104,43 @@ def test_insufficient_cash_cannot_trigger_fractional_trade(client):
 
 
 def test_exact_cent_budget_buys_full_quantity_without_binary_float_loss(client):
-    source = us_csv(66).replace(',165,166,164,165,', ',164.08,166,164,165,')
+    source = us_csv(201).replace(',165,166,164,165,', ',164.08,166,164,165,')
     perf = analyze(client, csv_text=source, capital=16408, slippage_bps=0).json()['performance']
     assert perf['trades'][0]['quantity'] == 100
     assert perf['equity'] == 16500
     assert perf['benchmark_return'] == perf['total_return']
 
 
-def test_yahoo_us_market_validation_and_unavailable_fallback(client, monkeypatch):
+@pytest.mark.parametrize('strategy,minimum', [('sma200_trend', 200), ('donchian_20_10', 21), ('momentum_12_1', 253)])
+def test_quote_only_needs_signal_history_and_never_simulates_or_reads_cash(workspace, monkeypatch, strategy, minimum):
+    def forbidden(*args, **kwargs):
+        pytest.fail('A chart request attempted to access a portfolio or simulate orders')
+
+    monkeypatch.setattr('backend.services.market.us_research._simulate', forbidden)
+    monkeypatch.setattr('backend.services.portfolio.personal_assets.read_assets', forbidden)
+    data = us_csv(minimum + 2)
+    dates = [line.split(',')[0] for line in data.splitlines()[1:]]
+    payload = dict(source='csv', symbol='aapl', strategy=strategy, csv_text=data, end_date=dates[minimum - 1])
+    with connect() as client:
+        response = client.post(QUOTE, json=payload)
+        assert response.status_code == 200, response.text
+        chart = response.json()
+        assert chart['symbol'] == chart['code'] == 'AAPL'
+        assert chart['source'] == 'csv' and chart['currency'] == 'USD'
+        assert chart['strategy'] == chart['entry']['conditions'][0]['key'] == strategy
+        assert chart['entry']['conditions'][0]['unit'] == 'USD'
+        assert chart['minimum_history'] == len(chart['bars']) == minimum
+        assert chart['readiness']['latest_data_date'] == chart['bars'][-1]['trade_date'] == payload['end_date']
+        assert not {'performance', 'capital', 'cash_source', 'holding', 'holding_strategy', 'costs',
+                    'fee_bps', 'slippage_bps'}.intersection(chart)
+        short = client.post(QUOTE, json={**payload, 'end_date': dates[minimum - 2]})
+        assert short.status_code == 400 and str(minimum) in short.json()['detail']
+        for field in ({'cash_scope': 'CCC'}, {'capital': 1000}, {'slippage_bps': 1}):
+            assert client.post(QUOTE, json={**payload, **field}).status_code == 422
+
+
+@pytest.mark.parametrize('endpoint', [URL, QUOTE])
+def test_yahoo_us_market_validation_and_unavailable_fallback(client, monkeypatch, endpoint):
     rows = [row.split(',') for row in us_csv().splitlines()[1:]]
     quote = {key: [float(row[i]) for row in rows]
              for i, key in enumerate(['open', 'high', 'low', 'close', 'volume'], 1)}
@@ -129,18 +162,20 @@ def test_yahoo_us_market_validation_and_unavailable_fallback(client, monkeypatch
         return Response()
 
     monkeypatch.setattr(requests, 'get', get)
-    payload = {'source': 'yahoo', 'symbol': 'AAPL', 'strategy': 'trend'}
-    data = client.post(URL, json=payload).json()
-    assert data['bars'] == analyze(client).json()['bars']
+    payload = {'source': 'yahoo', 'symbol': 'AAPL', 'strategy': 'sma200_trend'}
+    data = client.post(endpoint, json=payload).json()
+    csv = analyze(client).json()
+    assert data['bars'] == csv['bars'] and data['entry'] == csv['entry']
+    assert data['source'] == 'yahoo'
     # Today's US session may still be in progress and its volume may be unavailable.
     timestamps.append(datetime.now(ZoneInfo('America/New_York')).timestamp())
     for values in quote.values():
         values.append(None)
-    assert client.post(URL, json=payload).json()['bars'] == data['bars']
+    assert client.post(endpoint, json=payload).json()['bars'] == data['bars']
     quote['open'][20] = None
-    assert client.post(URL, json=payload).status_code == 502
+    assert client.post(endpoint, json=payload).status_code == 502
     meta['currency'] = 'TWD'
-    assert client.post(URL, json=payload).status_code == 400
+    assert client.post(endpoint, json=payload).status_code == 400
     Response.status_code = 429
-    failed = client.post(URL, json=payload)
+    failed = client.post(endpoint, json=payload)
     assert failed.status_code == 502 and 'CSV' in failed.json()['detail']

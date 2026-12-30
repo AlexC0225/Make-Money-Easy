@@ -6,112 +6,25 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 import json
 import logging
-from math import isfinite
 import re
 import sqlite3
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.db.models.market_data import DailyPrice
-from backend.db.models.market_report import MarketReportDay, MarketReportMonth
 from backend.db.models.stock import Stock
 from backend.services.market import daily_data_readiness
 from backend.services.evidence import listed_disclosures, listed_income, listed_revenue, research_archive
-from backend.services.market.daily_data_readiness import DailyDataReadiness, confirmed_daily_source, source_time
+from backend.services.market.daily_panel import MarketUnavailable, bars as _bars, sessions as _sessions
 from backend.services.research.research_qualification import TURNOVER_DAYS, is_liquid_day, listed_stock
-from backend.services.market.trading_calendar_service import TradingCalendarService, TradingCalendarServiceError
-from backend.services.research.validation_market import ValidationBar
+from backend.services.market.trading_calendar_service import TradingCalendarServiceError
+from backend.strategies.classic import STRATEGIES
 
 
-LOOKBACK = 65
+MIN_LOOKBACK = min(s.minimum_required_history for s in STRATEGIES.values())
+LOOKBACK = max(s.minimum_required_history for s in STRATEGIES.values())
 TAIPEI = listed_disclosures.TAIPEI
 logger = logging.getLogger(__name__)
-
-
-class MarketUnavailable(Exception):
-    pass
-
-
-def _reported_days(db, start, cutoff, now):
-    # A successful close import can precede the next refresh of the month file.
-    rows = db.execute(select(MarketReportDay.trade_date, MarketReportDay.fetched_at.label('source_fetched_at'))
-                      .where(MarketReportDay.trade_date.between(start, cutoff)))
-    return {row.trade_date for row in rows if confirmed_daily_source(row, now)}
-
-
-def _sessions(db, ids, count, now):
-    cutoff = now.date() - timedelta(days=now.time() < DailyDataReadiness.SOURCE_EXPECTED_TIME)
-    start = cutoff - timedelta(days=3 * count)
-    observed = set(db.scalars(select(DailyPrice.trade_date).distinct().where(
-        DailyPrice.stock_id.in_(ids), DailyPrice.trade_date.between(start, cutoff))))
-    if not observed:
-        raise MarketUnavailable('尚無近期上市股票日線，請先同步收盤資料。')
-
-    # FMTQIK receipts cover a past month only when fetched after month-end.
-    # A partial month says nothing about closures beyond its last reported day.
-    receipts = {}
-    for receipt in db.scalars(select(MarketReportMonth).where(
-            MarketReportMonth.month.between(start.replace(day=1), cutoff))):
-        fetched = source_time(receipt.fetched_at, now)
-        month = receipt.month
-        if not fetched or fetched > now or not receipt.sessions:
-            continue
-        try:
-            days = {date.fromisoformat(value) for value in receipt.sessions}
-        except (ValueError, TypeError):
-            continue
-        if any(d.replace(day=1) != month or d.weekday() >= 5 or d > fetched.date() for d in days):
-            continue
-        last = month.replace(day=monthrange(month.year, month.month)[1])
-        receipts[month] = (last if fetched.date() > last else max(days), days)
-
-    calendar = TradingCalendarService()
-    reported = None
-    cursor = cutoff
-    earliest = min(observed)
-    dates = []
-    while len(dates) < count and cursor >= earliest:
-        missing = []
-        while len(dates) < count and cursor >= earliest:
-            day = cursor
-            cursor -= timedelta(days=1)
-            if day.weekday() >= 5:
-                continue
-            receipt = receipts.get(day.replace(day=1))
-            if receipt and day <= receipt[0]:
-                if day in receipt[1]:
-                    dates.append(day)
-                continue
-            if reported is None:
-                reported = _reported_days(db, earliest, cutoff, now)
-            if day in reported:
-                dates.append(day)
-            elif calendar.is_trading_day(day):
-                dates.append(day)
-                if day not in observed:
-                    missing.append(day)
-        if missing:
-            closed = calendar.confirmed_closures(missing)
-            dates = [day for day in dates if day not in closed]
-    return dates[::-1]
-
-
-def _bars(db, stocks, dates, now):
-    result = {day: {} for day in dates}
-    query = select(
-        DailyPrice.stock_id, DailyPrice.trade_date, DailyPrice.open_price, DailyPrice.high_price,
-        DailyPrice.low_price, DailyPrice.close_price, DailyPrice.volume, DailyPrice.turnover,
-        DailyPrice.trading_status, DailyPrice.source_fetched_at,
-    ).where(DailyPrice.stock_id.in_(stocks), DailyPrice.trade_date.in_(dates)).execution_options(yield_per=5000)
-    for row in db.execute(query):
-        if not confirmed_daily_source(row, now):
-            continue
-        bar = ValidationBar(*row[1:-1])
-        if (bar.complete() and isfinite(bar.volume) and bar.volume > 0 and bar.trading_status in (None, 'tradable')
-                and bar.turnover is not None and isfinite(bar.turnover) and bar.turnover >= 0):
-            result[bar.trade_date][stocks[row.stock_id].code] = bar
-    return result
 
 
 @dataclass(slots=True)
@@ -248,15 +161,21 @@ class SelectionMarket:
 
     def eligible(self, day: date) -> dict:
         end = self._days.index(day) + 1
-        if end < LOOKBACK:
+        if end < MIN_LOOKBACK:
             return {}
-        history = [self.bars[d] for d in self._days[end - LOOKBACK:end]]
+        history = [self.bars[d] for d in self._days[max(0, end - LOOKBACK):end]]
         result = {}
         for code, bar in self.bars[day].items():
             if not is_liquid_day(bar):
                 continue
-            window = [prices.get(code) for prices in history]
-            if all(window) and all(is_liquid_day(item) for item in window[-TURNOVER_DAYS:]):
+            # A gap resets only that symbol. Shorter rules can still run.
+            window = []
+            for prices in reversed(history):
+                if code not in prices:
+                    break
+                window.append(prices[code])
+            if len(window) >= MIN_LOOKBACK and all(is_liquid_day(item) for item in window[:TURNOVER_DAYS]):
+                window.reverse()
                 name, industry = self._names[code]
                 result[code] = dict(name=name, industry=industry, bars=window)
         return result
@@ -285,5 +204,5 @@ def load_market(db: Session, sessions: int = 1) -> SelectionMarket:
     if not bars[days[-1]]:
         raise MarketUnavailable(f'尚無截至 {days[-1]} 的已確認收盤資料，請先同步行情。')
     # Keep the latest close available to explain zero eligibility during initial backfill.
-    dates = days[LOOKBACK - 1:] or days[-1:]
+    dates = days[MIN_LOOKBACK - 1:][-sessions:] or days[-1:]
     return SelectionMarket(stocks, bars, dates, now)

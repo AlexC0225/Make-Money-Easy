@@ -2,7 +2,7 @@ import pytest
 
 from backend.api.deps import get_twstock_client
 from tests.browser.backtests.test_backtest_funds_browser import enter_workspace
-from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_trend_entry_history
 from tests.market.test_daily_data_readiness import market_clock
 from tests.market.test_stocks import FakeTwStockClient
 
@@ -13,11 +13,11 @@ def test_member_checks_warmup_before_running_and_sees_saved_effective_interval(c
     from playwright.sync_api import expect
 
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     page, url = browser_page
     enter_workspace(client, page, url)
     page.get_by_label('股票代碼 / 投資清單').fill('2330')
-    page.get_by_label('回測策略').select_option('connors_rsi2_long')
+    page.get_by_label('回測策略').select_option('sma200_trend')
     page.get_by_label('開始日期').fill('2025-01-02')
     page.get_by_label('結束日期').fill('2025-10-07')
     expect(page.get_by_role('button', name='開始回測', exact=True)).to_be_disabled()
@@ -59,14 +59,14 @@ def test_member_sees_liquidity_gaps_in_preflight_and_the_saved_report(client, br
     from backend.db.session import get_session_factory
 
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     with get_session_factory()() as db:
         db.execute(update(DailyPrice).where(DailyPrice.trade_date == date(2025, 10, 9)).values(volume=None, turnover=None))
         db.commit()
     page, url = browser_page
     enter_workspace(client, page, url)
     page.get_by_label('股票代碼 / 投資清單').fill('2330')
-    page.get_by_label('回測策略').select_option('connors_rsi2_long')
+    page.get_by_label('回測策略').select_option('sma200_trend')
     page.get_by_label('開始日期').fill('2025-10-08')
     page.get_by_label('結束日期').fill('2025-10-09')
     page.get_by_role('button', name='檢查回測資料', exact=True).click()
@@ -83,11 +83,11 @@ def test_pending_preflight_cannot_enable_execution_for_an_edited_form(client, br
     from playwright.sync_api import expect
 
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     page, url = browser_page
     enter_workspace(client, page, url)
     page.get_by_label('股票代碼 / 投資清單').fill('2330')
-    page.get_by_label('回測策略').select_option('connors_rsi2_long')
+    page.get_by_label('回測策略').select_option('sma200_trend')
     page.get_by_label('開始日期').fill('2025-10-08')
     page.get_by_label('結束日期').fill('2025-10-09')
     pending = []
@@ -111,11 +111,11 @@ def test_older_preflight_without_liquidity_evidence_remains_readable_as_unknown(
     from playwright.sync_api import expect
     from backend.db.models.strategy import BacktestResult
     from backend.db.session import get_session_factory
-    from tests.backtests.test_backtest_funds import run_rsi_backtest
+    from tests.backtests.test_backtest_funds import run_trend_backtest
 
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
-    start, end = seed_rsi_entry_history()
-    original = run_rsi_backtest(client, start, end, initial_cash=100_142)
+    start, end = seed_trend_entry_history()
+    original = run_trend_backtest(client, start, end, initial_cash=100_142)
     with get_session_factory()() as db:
         row = db.get(BacktestResult, original['id'])
         snapshot = deepcopy(row.experiment_json)

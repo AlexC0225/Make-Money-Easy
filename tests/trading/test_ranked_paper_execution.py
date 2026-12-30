@@ -2,7 +2,7 @@ import pytest
 
 from backend.api.deps import get_twstock_client
 from tests.trading.test_atomic_orders import prepare_buy
-from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_trend_entry_history
 from tests.market.test_daily_data_readiness import market_clock
 from tests.market.test_quote_freshness import quote_source
 from tests.market.test_stocks import FakeTwStockClient
@@ -72,7 +72,7 @@ def test_legacy_position_upgrade_does_not_invent_a_link_to_a_retained_trade(clie
 @pytest.mark.parametrize('watchlist_order', [('2317', '2330'), ('2330', '2317')])
 def test_equal_rank_entries_allocate_cash_by_declared_code_order(client, market_clock, quote_source, watchlist_order):
     prepare_buy(client, market_clock, quote_source)
-    seed_rsi_entry_history(('2317',))
+    seed_trend_entry_history(('2317',))
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
     for code in watchlist_order:
         assert client.post('/api/v1/watchlist', json={'code': code}).status_code == 201
@@ -83,7 +83,7 @@ def test_equal_rank_entries_allocate_cash_by_declared_code_order(client, market_
     assert [trade['stock_code'] for trade in trades] == ['2317']
     details = response.json()['execution_details']
     assert [detail['code'] for detail in details] == ['2317', '2330']
-    assert details[0]['allocation']['ranking_policy']['version'] == 'entry_margin_v1'
+    assert details[0]['allocation']['ranking_policy']['version'] == 'entry_margin_v2'
     assert details[0]['allocation']['ranking']['rank'] == 1
     assert details[1]['allocation']['ranking']['rank'] == 2
     assert client.get('/api/v1/portfolio').json()['available_cash'] == 99_858
@@ -123,7 +123,7 @@ def test_plan_retains_policies_and_refuses_a_silent_cost_policy_change(client, m
     assert config['execution_policy']['minimum_fee'] == 1
     assert config['execution_policy']['slippage_bps'] == 0
     assert config['allocation_policy']['id'] == 'holdings_then_entry_rank_v1'
-    assert config['allocation_policy']['entry_ranking']['version'] == 'entry_margin_v1'
+    assert config['allocation_policy']['entry_ranking']['version'] == 'entry_margin_v2'
     monkeypatch.setattr(get_settings(), 'default_fee_rate', 0.002)
     retained = client.get('/api/v1/strategies/automation/1').json()
     assert retained['execution_policy'] == config['execution_policy']
@@ -150,25 +150,24 @@ def test_identical_fill_prices_and_costs_replay_the_same_buy_sell_ledger(client,
     from backend.db.models.market_data import DailyPrice
     from backend.db.models.stock import Stock
     from backend.db.session import get_session_factory
-    from tests.backtests.test_backtest_funds import run_rsi_backtest
+    from tests.backtests.test_backtest_funds import run_trend_backtest
 
     request = prepare_buy(client, market_clock, quote_source)
     exit_day = market_clock['now'].date()
     entry_day = exit_day - timedelta(days=1)
     with get_session_factory()() as db:
         stock_id = db.scalar(select(Stock.id).where(Stock.code == '2330'))
-        # The next close is above the raw entry price (100), but below the
-        # fee-inclusive average cost (100.142). Both paths must use the same
-        # strategy entry-price definition, while the ledger still includes fees.
+        # A close below the moving average exits at the following open.
+        # Keep the gap visible so a same-close fill would fail this test.
         db.execute(update(DailyPrice).where(DailyPrice.stock_id == stock_id, DailyPrice.trade_date == entry_day)
-                   .values(close_price=100.1, high_price=101))
+                   .values(close_price=89, low_price=89, high_price=101))
         db.add(DailyPrice(stock_id=stock_id, trade_date=exit_day,
                          open_price=110, high_price=111, low_price=109, close_price=110,
                          volume=100000, turnover=11000000, transaction_count=1000,
                          source_fetched_at=market_clock['now'].replace(hour=18).astimezone(timezone.utc)))
         db.commit()
     market_clock['now'] = market_clock['now'].replace(hour=18)
-    historical = run_rsi_backtest(client, entry_day - timedelta(days=1), exit_day, initial_cash=200000)['result']
+    historical = run_trend_backtest(client, entry_day - timedelta(days=1), exit_day, initial_cash=200000)['result']
     assert [row['side'] for row in historical['trades']] == ['BUY', 'SELL'], [
         (row['date'], row['signal'], row['snapshot']['close'], row['snapshot']['entry_price'])
         for row in historical['signals']]
@@ -203,11 +202,11 @@ def test_paper_and_historical_execution_share_trading_day_holding_duration(clien
     from backend.db.models.market_data import DailyPrice
     from backend.db.models.stock import Stock
     from backend.db.session import get_session_factory
-    from tests.backtests.test_backtest_funds import run_rsi_backtest
+    from tests.backtests.test_backtest_funds import run_trend_backtest
 
     request = prepare_buy(client, market_clock, quote_source)
     sessions = [(date(2025, 10, 10), 100, 99), (date(2025, 10, 13), 98, 98),
-                (date(2025, 10, 14), 97, 97), (date(2025, 10, 15), 96, 96)]
+                (date(2025, 10, 14), 97, 89), (date(2025, 10, 15), 96, 96)]
     with get_session_factory()() as db:
         stock_id = db.scalar(select(Stock.id).where(Stock.code == '2330'))
         for day, opening, close in sessions:
@@ -218,7 +217,7 @@ def test_paper_and_historical_execution_share_trading_day_holding_duration(clien
                              .replace(hour=18).astimezone(timezone.utc)))
         db.commit()
     market_clock['now'] = datetime(2025, 10, 15, 18, tzinfo=ZoneInfo('Asia/Taipei'))
-    historical = run_rsi_backtest(client, date(2025, 10, 9), date(2025, 10, 15), initial_cash=200000)['result']
+    historical = run_trend_backtest(client, date(2025, 10, 9), date(2025, 10, 15), initial_cash=200000)['result']
     assert [(trade['side'], trade['date']) for trade in historical['trades']] == [('BUY', '2025-10-10'), ('SELL', '2025-10-15')]
     for (day, opening, _), expected in zip(sessions, ['BUY', 'HOLD', 'HOLD', 'SELL']):
         market_clock['now'] = datetime.combine(day, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=9)
@@ -227,7 +226,7 @@ def test_paper_and_historical_execution_share_trading_day_holding_duration(clien
         assert client.get('/api/v1/stocks/2330/quote?force_refresh=true').status_code == 200
         result = client.post('/api/v1/strategies/run', json=request).json()
         assert result['signal'] == expected
-    assert result['signal_reason'] == 'max_hold_2_days'
+    assert '低於或等於 200 日均線' in result['signal_reason']
     trades = list(reversed(client.get('/api/v1/portfolio/trades').json()))
     assert all(datetime.fromisoformat(trade['executed_at']).tzinfo is not None for trade in trades)
     assert [datetime.fromisoformat(trade['executed_at']).astimezone(ZoneInfo('Asia/Taipei')).date().isoformat()
@@ -262,11 +261,11 @@ def test_replay_after_policy_update_identifies_the_original_fill_policy(client, 
 @pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], indirect=True)
 def test_stronger_candidate_precedes_lower_code_and_obeys_position_limit(client, market_clock, quote_source):
     from datetime import timedelta
-    from tests.research.test_candidate_ranking import seed_ranked_rsi_candidates
+    from tests.research.test_candidate_ranking import seed_ranked_trend_candidates
     from tests.market.test_daily_data_readiness import workspace_user
     from tests.trading.test_automation_editing import update_payload
 
-    seed_ranked_rsi_candidates(market_clock)
+    seed_ranked_trend_candidates(market_clock)
     market_clock['now'] = (market_clock['now'] + timedelta(days=1)).replace(hour=9)
     quote_source['payload']['timestamp'] = market_clock['now'].timestamp()
     workspace_user(client)
@@ -278,7 +277,7 @@ def test_stronger_candidate_precedes_lower_code_and_obeys_position_limit(client,
     assert client.put('/api/v1/strategies/automation/1', json=update_payload(config, max_open_positions=1)).status_code == 200
     result = client.post('/api/v1/jobs/run/automation').json()
     assert [row['code'] for row in result['execution_details']] == ['2454', '2330']
-    assert [row['allocation']['ranking']['score'] for row in result['execution_details']] == [100, 50]
+    assert [row['allocation']['ranking']['score'] for row in result['execution_details']] == [10.846312, 5.333185]
     assert result['execution_details'][1]['execution']['status'] == 'SKIPPED'
     assert [trade['stock_code'] for trade in client.get('/api/v1/portfolio/trades').json()] == ['2454']
 

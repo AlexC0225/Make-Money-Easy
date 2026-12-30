@@ -41,7 +41,7 @@ def render(state, route=None):
     if not state['batch_id']:
         return state['message']
     lines = [f"{state['as_of']}　{state['owner']}　上市 {state['universe']} → 合格 {state['eligible']} "
-             f"→ 跨路線去重 {state['shortlisted']} → 優先研究 {len(state['queue'])}",
+             f"→ 跨策略去重 {state['shortlisted']} → 優先研究 {len(state['queue'])}",
              *state['notices'], '建議優先讀原文　' + ('、'.join(state['focus']) or '無需優先處理')]
     if state['validation_current']:
         out = state['validation']['out_of_sample']
@@ -71,13 +71,13 @@ def render(state, route=None):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='台股五路選股、樣本外驗證及優先研究清單')
+    parser = argparse.ArgumentParser(description='台股策略選股、樣本外驗證及優先研究清單')
     parser.add_argument('owner', choices=('CCC', 'YA'))
     action = parser.add_mutually_exclusive_group()
     action.add_argument('--refresh', action='store_true', help='更新公開報表並重新選股及驗證')
     action.add_argument('--validate', action='store_true', help='只用既有報表與行情重新驗證')
     detail = parser.add_mutually_exclusive_group()
-    detail.add_argument('--route', choices=('growth', 'industry', 'event', 'momentum', 'pattern'))
+    detail.add_argument('--route', choices=('sma200_trend', 'donchian_20_10', 'momentum_12_1'))
     detail.add_argument('--code', help='查閱本批優先清單中一檔的公開資料')
     parser.add_argument('--ai', action='store_true', help='明確要求 ChatGPT 整理一家公司，會使用方案額度')
     args = parser.parse_args()

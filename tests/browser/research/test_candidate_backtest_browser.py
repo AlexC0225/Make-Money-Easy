@@ -7,7 +7,7 @@ from backend.api.deps import get_twstock_client
 from tests.market.test_stocks import FakeTwStockClient
 
 
-@pytest.mark.parametrize('strategy_name,history_count', [('connors_rsi2_long', '200'), ('hybrid_tw_strategy', '60')])
+@pytest.mark.parametrize('strategy_name,history_count', [('sma200_trend', '200'), ('donchian_20_10', '21')])
 def test_candidate_conditions_reach_a_private_backtest_and_link_back_to_source(client, browser_page, market_clock, strategy_name, history_count):
     from playwright.sync_api import expect
 
@@ -52,7 +52,7 @@ def test_unavailable_candidate_version_explains_why_and_requires_explicit_genera
     from backend.db.models.candidate_batch import CandidateBatch
     from backend.db.session import get_session_factory
 
-    batch, _, _ = candidate_source(client, market_clock, 'hybrid_tw_strategy')
+    batch, _, _ = candidate_source(client, market_clock, 'donchian_20_10')
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
     with get_session_factory()() as db:
         row = db.query(CandidateBatch).filter_by(id=batch['id']).one()

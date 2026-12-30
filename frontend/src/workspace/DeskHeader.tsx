@@ -67,10 +67,13 @@ export function DeskHeader({ theme, onTheme }: { theme: Theme; onTheme: (theme: 
   const active = pathname === '/investments' ? (view === 'history' ? 'history' : !view || view === 'holding' ? 'home' : '')
     : pathname.startsWith('/backtests') ? 'strategy'
     : pathname !== '/research' ? '' : view === 'watchlist' ? 'watchlist'
-    : view === 'validation' || view === 'backtest' ? 'strategy' : 'explore'
+    : view === 'validation' || view === 'backtest' || view === 'us-backtest' ? 'strategy' : 'explore'
   const nextTheme = theme === 'night' ? 'day' : 'night'
   const switchText = nextTheme === 'day' ? '切換至日間模式' : '切換至夜間模式'
-  const context = new URLSearchParams({ view: 'validation' })
+  const symbol = params.get('symbol')
+  const context = new URLSearchParams({ view: view === 'us' || view === 'us-backtest' ? 'us-backtest'
+    : view === 'validation' ? 'validation' : symbol || view === 'backtest' ? 'backtest' : 'validation' })
+  if (symbol && pathname === '/research') context.set('symbol', symbol)
   if (pathname === '/research' && (params.has('candidate_strategy') || params.has('candidate_batch'))) {
     context.set('candidate_strategy', researchStrategy(params))
   }
@@ -78,7 +81,7 @@ export function DeskHeader({ theme, onTheme }: { theme: Theme; onTheme: (theme: 
     ['home', '/investments', '資產總覽'],
     ['explore', '/research?view=market', '市場探索'],
     ['watchlist', '/research?view=watchlist', '關注清單'],
-    ['strategy', '/research?' + context, '策略研究'],
+    ['strategy', '/research?' + context, '策略驗證'],
     ['history', '/investments?view=history', '股數紀錄'],
   ]
   return <header className="desk-header"><div className="desk-bar">

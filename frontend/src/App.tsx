@@ -182,7 +182,7 @@ function AppShell() {
           <nav className="desk-shortcuts" aria-label="交易工作流程">
             <span>盤後工作</span>
             <Link to="/research?view=market">市場概況</Link>
-            <Link to="/research?view=candidates&candidate_strategy=tw_trend_strength_long">尋找交易機會</Link>
+            <Link to="/research?view=candidates&candidate_strategy=sma200_trend">尋找交易機會</Link>
             <Link to="/research?view=validation">策略研究室</Link>
             <Link to="/investments?view=journal">我的交易日誌</Link>
           </nav>
@@ -252,7 +252,7 @@ function AppShell() {
               path="/dashboard"
               element={
                 <RequireSession>
-                  <DashboardPage />
+                  {local ? <Navigate to="/research?view=chart" replace /> : <DashboardPage />}
                 </RequireSession>
               }
             />
@@ -260,7 +260,7 @@ function AppShell() {
               path="/market"
               element={
                 <RequireSession>
-                  <MarketPage />
+                  {local ? <Navigate to="/research?view=market" replace /> : <MarketPage />}
                 </RequireSession>
               }
             />
@@ -277,7 +277,7 @@ function AppShell() {
               path="/signals"
               element={
                 <RequireSession>
-                  <StrategySignalsPage />
+                  {local ? <Navigate to="/research?view=candidates" replace /> : <StrategySignalsPage />}
                 </RequireSession>
               }
             />

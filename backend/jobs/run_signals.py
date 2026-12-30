@@ -2,7 +2,7 @@ from backend.db.session import get_session_factory
 from backend.services.research.strategy_service import StrategyService
 
 
-def run_strategy_batch_job(strategy_name: str = "hybrid_tw_strategy", codes: list[str] | None = None) -> dict[str, object]:
+def run_strategy_batch_job(strategy_name: str = "sma200_trend", codes: list[str] | None = None) -> dict[str, object]:
     session = get_session_factory()()
     try:
         service = StrategyService(session)

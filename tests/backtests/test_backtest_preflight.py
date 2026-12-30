@@ -7,7 +7,7 @@ from sqlalchemy import delete, select, update
 from backend.db.models.market_data import DailyPrice
 from backend.db.models.stock import Stock
 from backend.db.session import get_session_factory
-from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_trend_entry_history
 from tests.market.test_daily_data_readiness import market_clock
 
 
@@ -15,12 +15,12 @@ pytestmark = pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], i
 
 
 def request_payload(start='2025-01-02', end='2025-10-09', codes='2330,2317'):
-    return dict(code=codes, strategy_name='connors_rsi2_long', start_date=start, end_date=end,
+    return dict(code=codes, strategy_name='sma200_trend', start_date=start, end_date=end,
                 initial_cash=200_000, lot_size=1000, position_sizing_mode='fixed_shares')
 
 
 def test_preflight_discloses_different_effective_ranges_and_run_retains_them(client, market_clock):
-    seed_rsi_entry_history(('2330', '2317'))
+    seed_trend_entry_history(('2330', '2317'))
     with get_session_factory()() as db:
         stock_id = db.scalar(select(Stock.id).where(Stock.code == '2317'))
         db.execute(delete(DailyPrice).where(DailyPrice.stock_id == stock_id, DailyPrice.trade_date == date(2025, 1, 2)))
@@ -53,7 +53,7 @@ def test_preflight_discloses_different_effective_ranges_and_run_retains_them(cli
 
 
 def test_preflight_names_missing_sessions_and_unusable_members_of_the_requested_universe(client, market_clock):
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     with get_session_factory()() as db:
         db.execute(delete(DailyPrice).where(DailyPrice.trade_date == date(2025, 10, 1)))
         db.commit()
@@ -78,7 +78,7 @@ def test_preflight_names_missing_sessions_and_unusable_members_of_the_requested_
 
 
 def test_preflight_does_not_treat_unfinished_today_as_a_completed_backtest_day(client, market_clock):
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     market_clock['now'] = datetime(2025, 10, 9, 12, tzinfo=ZoneInfo('Asia/Taipei'))
     payload = request_payload(start='2025-10-09', codes='2330')
     report = client.post('/api/v1/backtests/preflight', json=payload).json()
@@ -98,7 +98,7 @@ def test_preflight_does_not_treat_unfinished_today_as_a_completed_backtest_day(c
 
 
 def test_today_requires_source_confirmation_even_after_the_market_clock_passes_close(client, market_clock):
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     market_clock['now'] = datetime(2025, 10, 9, 19, tzinfo=ZoneInfo('Asia/Taipei'))
     with get_session_factory()() as db:
         db.execute(update(DailyPrice).where(DailyPrice.trade_date == date(2025, 10, 9)).values(source_fetched_at=None))
@@ -113,7 +113,7 @@ def test_today_requires_source_confirmation_even_after_the_market_clock_passes_c
 
 @pytest.mark.parametrize('field,can_run', [('open_price', True), ('close_price', False)])
 def test_preflight_explains_price_gaps_and_blocks_unusable_strategy_input(client, market_clock, field, can_run):
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     with get_session_factory()() as db:
         db.execute(update(DailyPrice).where(DailyPrice.trade_date == date(2025, 10, 9)).values(**{field: None}))
         db.commit()
@@ -133,7 +133,7 @@ def test_preflight_explains_price_gaps_and_blocks_unusable_strategy_input(client
 
 
 def test_complete_history_is_distinguished_from_unknown_historical_source_confirmation(client, market_clock):
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     payload = request_payload(start='2025-10-08', codes='2330')
     report = client.post('/api/v1/backtests/preflight', json=payload).json()
     stock = report['stocks'][0]
@@ -153,7 +153,7 @@ def test_complete_history_is_distinguished_from_unknown_historical_source_confir
 
 def test_calendar_failure_blocks_preflight_and_direct_execution_without_saving_a_result(client, market_clock, monkeypatch):
     import requests
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
 
     def unavailable(*args, **kwargs):
         raise requests.RequestException('calendar unavailable')
@@ -170,7 +170,7 @@ def test_calendar_failure_blocks_preflight_and_direct_execution_without_saving_a
 def test_preflight_rechecks_changed_market_data_and_rejects_another_members_context(client, market_clock):
     from tests.portfolio.test_member_portfolio import second_member
 
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     payload = request_payload(start='2025-10-08', codes='2330')
     assert client.post('/api/v1/backtests/preflight', json=payload).json()['can_run'] is True
     with second_member(client)[0] as member:
@@ -192,7 +192,7 @@ def test_preflight_rechecks_changed_market_data_and_rejects_another_members_cont
     ({'trading_status': 'suspended'}, [], True),
 ])
 def test_preflight_discloses_missing_liquidity_separately_from_known_nontradable_sessions(client, market_clock, values, missing_fields, nontradable):
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     with get_session_factory()() as db:
         db.execute(update(DailyPrice).where(DailyPrice.trade_date == date(2025, 10, 9)).values(**values))
         db.commit()

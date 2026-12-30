@@ -1,8 +1,9 @@
+import { memo } from 'react'
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { BacktestResult } from '../../api/contracts'
 import { formatCurrency, formatPercent } from '../../shared/format'
 
-export function BacktestBenchmark({ result }: { result: BacktestResult }) {
+export const BacktestBenchmark = memo(function BacktestBenchmark({ result }: { result: BacktestResult }) {
   const benchmark = result.result.benchmark
   const performance = result.result.performance
   const rowKey = (point: { date: string; phase?: string }) => `${point.date}:${point.phase ?? 'close'}`
@@ -40,11 +41,11 @@ export function BacktestBenchmark({ result }: { result: BacktestResult }) {
       <h4>{kind === 'Equity' ? '淨值曲線' : '回撤曲線'}</h4>
       {points.length === 0 || (kind === 'Drawdown' && !performance && !benchmark) ? <p>此曲線未記錄。</p> : <ResponsiveContainer width="100%" height={220}>
         <LineChart data={points} margin={{ top: 10, right: 20, bottom: 5, left: 10 }}>
-          <CartesianGrid strokeDasharray="4 4" /><XAxis dataKey="label" minTickGap={40} />
+          <CartesianGrid stroke="var(--line,#ccc)" strokeDasharray="4 4" /><XAxis dataKey="label" minTickGap={40} />
           <YAxis tickFormatter={kind === 'Equity' ? formatCurrency : formatPercent} />
-          <Tooltip formatter={(value) => kind === 'Equity' ? formatCurrency(Number(value)) : formatPercent(Number(value))} />
-          <Legend />{kind === 'Equity' || performance ? <Line type="linear" dataKey={`strategy${kind}`} name="策略" stroke="#296b69" dot={false} /> : null}
-          {benchmark ? <Line type="linear" dataKey={`benchmark${kind}`} name="持有基準" stroke="#a3662d" dot={false} /> : null}
+          <Tooltip contentStyle={{ background: 'var(--panel,white)', borderColor: 'var(--line2,#ccc)' }} formatter={(value) => kind === 'Equity' ? formatCurrency(Number(value)) : formatPercent(Number(value))} />
+          <Legend />{kind === 'Equity' || performance ? <Line type="linear" dataKey={`strategy${kind}`} name="策略" stroke="var(--accent,#296b69)" dot={false} /> : null}
+          {benchmark ? <Line type="linear" dataKey={`benchmark${kind}`} name="持有基準" stroke="var(--u,#a3662d)" dot={false} /> : null}
         </LineChart>
       </ResponsiveContainer>}
     </div>)}
@@ -55,4 +56,4 @@ export function BacktestBenchmark({ result }: { result: BacktestResult }) {
         <p key={index}>{order.date} · {order.stock_code}：{order.reason}</p>) : <p>期初各檔配置皆已成交。</p>}
     </details> : null}
   </section>
-}
+})

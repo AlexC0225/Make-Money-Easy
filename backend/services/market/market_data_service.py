@@ -268,7 +268,7 @@ class MarketDataService:
         from backend.services.research.watchlist_service import WatchlistService
         if strategy_name is None:
             config = self.session.scalar(select(AutomationConfig).where(AutomationConfig.user_id == user_id))
-            strategy_name = config.strategy_name if config else 'connors_rsi2_long'
+            strategy_name = config.strategy_name if config else 'sma200_trend'
         _, entries = rank_paper_entries(self.session, strategy_name, self.list_default_sync_pool_codes())
         excluded = set(WatchlistService(self.session, self.twstock_client).exclusions(user_id)) if user_id else set()
         return [row['stock_code'] for row in entries if row['stock_code'] not in excluded]

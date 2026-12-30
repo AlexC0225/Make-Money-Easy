@@ -19,7 +19,7 @@ def test_member_can_distinguish_daily_research_from_quote_only_intraday_capabili
 @pytest.mark.parametrize('endpoint', ['/backtests/run', '/backtests/preflight', '/backtest-jobs'])
 def test_all_backtest_entry_points_refuse_intraday_without_falling_back_to_daily(client, endpoint):
     response = client.post('/api/v1' + endpoint, json={
-        'analysis_context': 'intraday', 'code': '2330', 'strategy_name': 'connors_rsi2_long',
+        'analysis_context': 'intraday', 'code': '2330', 'strategy_name': 'sma200_trend',
         'start_date': '2025-10-01', 'end_date': '2025-10-09', 'initial_cash': 200000,
     })
     assert response.status_code == 422, response.text
@@ -31,11 +31,11 @@ def test_all_backtest_entry_points_refuse_intraday_without_falling_back_to_daily
 def test_daily_research_list_and_detail_retain_price_date_and_delay_without_inventing_intraday_time(client, market_clock):
     from datetime import datetime, timedelta
     from zoneinfo import ZoneInfo
-    from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+    from tests.backtests.test_backtest_funds import seed_trend_entry_history
 
-    _, end = seed_rsi_entry_history()
+    _, end = seed_trend_entry_history()
     market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
-    payload = {'strategy_name': 'connors_rsi2_long', 'codes': ['2330', '9999'], 'analysis_context': 'after_close'}
+    payload = {'strategy_name': 'sma200_trend', 'codes': ['2330', '9999'], 'analysis_context': 'after_close'}
     ready = client.post('/api/v1/strategies/candidate-batches', json=payload).json()
     assert ready['data_timing']['2330'] == {
         'granularity': '1d', 'price_as_of': '2025-10-09', 'time_precision': 'trading_date',
@@ -62,11 +62,11 @@ def test_daily_research_list_and_detail_retain_price_date_and_delay_without_inve
 def test_explicit_daily_context_preserves_existing_submission_identity(client, market_clock):
     from datetime import datetime, timedelta
     from zoneinfo import ZoneInfo
-    from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+    from tests.backtests.test_backtest_funds import seed_trend_entry_history
 
-    _, end = seed_rsi_entry_history()
+    _, end = seed_trend_entry_history()
     market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
-    payload = {'code': '2330', 'strategy_name': 'connors_rsi2_long',
+    payload = {'code': '2330', 'strategy_name': 'sma200_trend',
                'start_date': str(end - timedelta(days=1)), 'end_date': str(end), 'initial_cash': 200000}
     headers = {'Idempotency-Key': 'daily-context-existing-submission'}
     original = client.post('/api/v1/backtest-jobs', json=payload, headers=headers)

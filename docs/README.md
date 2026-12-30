@@ -6,7 +6,7 @@
 | --- | --- |
 | 試算表已更新，畫面仍有舊股數 | [資產匯入與股數紀錄](guides/personal-assets.md)，比對帳戶、來源時間、最後成功匯入時間 |
 | 收盤日不符、標的缺少回測資料 | [上市日線維護](operations/listed-history.md)、[收盤日線判定](reference/market-data/daily-data-readiness.md) |
-| 想知道為何入選、是否有足夠驗證 | [五路選股](guides/selection.md)、[排行門檻與公式](guides/selection-rules.md) |
+| 想知道為何入選、是否有足夠驗證 | [今日機會](guides/selection.md)、[排行門檻與公式](guides/selection-rules.md) |
 | 無法啟動、原本的帳戶資料不見 | [Docker 服務與磁碟區](operations/docker.md)、[本機模式](operations/local-mode.md)、[資料庫升級](operations/database-migrations.md) |
 
 要找程式碼、舊檔案位置或對應測試，可從[專案結構與維護入口](design/project-layout.md)開始。
@@ -16,7 +16,7 @@
 - [日常使用與模擬交易](guides/workspace.md)說明選股、回測、記錄決策和原有技術策略的操作順序。
 - [試算表資產](guides/personal-assets.md)說明 CCC、YA 的分帳計算、匯入驗證和股數變動。
 - [持股研究](guides/investment-analysis.md)說明如何記錄持有理由、追蹤風險，以及[何時使用 ChatGPT](guides/chatgpt-research.md)。
-- [五路選股與研究清單](guides/selection.md)比較近期訊號的固定觀察期表現。[選股規則](guides/selection-rules.md)列出每條路線的門檻、風險與限制。
+- [今日盤後與研究清單](guides/selection.md)說明如何檢查持股、事件與入選理由。[選股規則](guides/selection-rules.md)列出每套規則的門檻、風險與限制。
 - [逐日策略驗證](guides/strategy-validation.md)重建資金和部位變化。[技術分析與退出條件](guides/technical-review.md)列出技術策略的進出場規則。
 - [美股個股研究](guides/us-research.md)說明資料來源、匯入與回測假設。常用詞可查[領域詞彙](reference/glossary.md)。
 
@@ -30,7 +30,7 @@
 
 ## 技術參考
 
-這些文件供核對資料來源、交易計算與版本行為。五路選股與原有技術策略分別記錄排名和驗證結果。
+這些文件供核對資料來源、交易計算與版本行為。三套規則共用條件，逐日選股和個股回測各自保存驗證結果。
 
 - **行情**　[收盤資料就緒條件](reference/market-data/daily-data-readiness.md) · [報價時效](reference/market-data/quote-freshness.md) · [分鐘資料來源研究](reference/market-data/minute-data-source-research.md) · [分鐘資料預檢](reference/market-data/minute-data-preflight.md) · [分鐘行情覆蓋](reference/market-data/minute-history.md)
 - **原有候選研究**　[候選來源](reference/research/candidate-research.md) · [排名](reference/research/candidate-ranking.md) · [銜接回測](reference/research/candidate-to-backtest.md) · [收盤與盤中](reference/research/research-contexts.md) · [市場與持倉訊號](reference/research/signal-context.md) · [讀取與快取](reference/research/query-states.md)

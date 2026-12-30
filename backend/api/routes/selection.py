@@ -6,8 +6,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from sqlalchemy.orm import Session
 
-from backend.api.deps import get_db_session, require_local_personal
+from backend.api.deps import get_db_session, require_local_personal, simulation_cash
 from backend.services.portfolio import personal_assets
+from backend.services.portfolio.simulation_cash import CashScope
 from backend.services.evidence import public_analysis
 from backend.services.selection import selection_engine, selection_queue, selection_store
 from backend.services.evidence.holding_evidence import public_material, revision
@@ -26,11 +27,23 @@ class Review(BaseModel):
     expected_revision: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
 
 
-def _view(db, member_id, owner, *, refresh=False, validate=False):
+class ValidationCash(BaseModel):
+    model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
+    cash_scope: CashScope | None = None
+    initial_cash: float | None = Field(default=None, gt=0, le=1e12)
+
+
+def _view(db, member_id, owner, *, refresh=False, study_capital=None):
     try:
-        if refresh or validate:
-            selection_engine.refresh(db, fetch=refresh)
-        return selection_queue.view(db, member_id, owner, *selection_store.latest())
+        study = None
+        if refresh or study_capital is not None:
+            study = selection_engine.refresh(db, fetch=refresh, study_capital=study_capital)
+        response = selection_queue.view(db, member_id, owner, *selection_store.latest())
+        if study:
+            if study['batch_id'] != response['batch_id']:
+                raise HTTPException(409, '選股批次已變更，請重新驗證。')
+            response['validation'] = study
+        return response
     except MarketUnavailable as exc:
         raise HTTPException(503, str(exc)) from None
     except selection_engine.SelectionBusy as exc:
@@ -50,8 +63,15 @@ def refresh(owner: Owner, db: Session = Depends(get_db_session), member=Depends(
 
 
 @router.post('/validate')
-def validate(owner: Owner, db: Session = Depends(get_db_session), member=Depends(require_local_personal)):
-    return _view(db, member.id, owner, validate=True)
+def validate(owner: Owner, cash: ValidationCash | None = None, db: Session = Depends(get_db_session),
+             member=Depends(require_local_personal)):
+    cash = cash or ValidationCash()
+    scope = cash.cash_scope if cash.initial_cash is not None else cash.cash_scope or owner
+    amount, source = simulation_cash(db, scope, cash.initial_cash)
+    response = _view(db, member.id, owner, study_capital=amount)
+    if source:
+        response['validation']['cash_source'] = source
+    return response
 
 
 @router.post('/research')

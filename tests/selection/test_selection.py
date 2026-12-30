@@ -29,7 +29,7 @@ class Panel:
         self.bars = {}
         for i, day in enumerate(self.dates):
             self.bars[day] = {
-                str(code): ValidationBar(day, 100, 102, 98, 100, 200, 120_000_000, 'tradable')
+                str(code): ValidationBar(day, 100 + i, 100 + i, 98 + i, 100 + i, 200, 120_000_000, 'tradable')
                 for code in range(2330, 2345)
             }
 
@@ -91,8 +91,8 @@ def test_account_priority_public_replay_and_owner_isolation(workspace, setup):
         assert len(ya['queue']) == len(set(ya['queue'])) == 10 and ya['focus'] == ['2330']
         assert ya['shortlisted'] == ccc['shortlisted'] == 15
         assert ya['validation'] == ccc['validation'] and ya['validation_current']
-        assert ya['routes']['growth']['ranked'] == 15
-        assert set(ya['routes']) == {'growth', 'industry', 'event', 'momentum', 'pattern'}
+        assert ya['routes']['donchian_20_10']['ranked'] == 15
+        assert set(ya['routes']) == {'donchian_20_10', 'sma200_trend', 'momentum_12_1'}
         assert any('損益表最近抓取失敗' in issue for issue in ya['notices'])
         assert '2332' not in {item['code'] for item in ya['candidates']}
         assert '0050' not in {item['code'] for item in ya['candidates']}
@@ -163,6 +163,47 @@ def test_late_correction_announcements_and_no_forced_picks(setup):
     assert candidates[0]['priority'] == 'P1' and codes == focus == ['2330']
 
 
+def test_documents_remain_optional_and_do_not_change_the_daily_signals(setup):
+    market = Panel()
+    regular = engine.snapshot(market, '2026-12-30', {})
+    market.reports = lambda day: dict(revenue={}, income={}, disclosures={})
+    missing = engine.snapshot(market, '2026-12-30', {'revenue': 'failed', 'income': 'failed', 'disclosures': 'failed'})
+    assert regular['companies'] == missing['companies']
+    assert regular['routes'] == missing['routes']
+    assert missing['changes'] == {} and missing['evidence'] == []
+    assert missing['companies']['2330']['hits'][0]['assessment']['conditions'][0]['threshold'] == 199
+
+
+def test_new_or_dropped_requires_two_comparable_signal_dates(setup):
+    market = Panel()
+    previous = market.dates[-2]
+    original = market.eligible
+
+    def eligible(day):
+        stocks = original(day)
+        code = '2330' if day == previous else '2331'
+        stocks[code]['bars'] = stocks[code]['bars'][-20:]
+        return stocks
+
+    market.eligible = eligible
+    result = engine.snapshot(market, '2026-12-30', {})
+    assert not result['companies']['2330']['hits'][0]['new']
+    assert '2331' not in result['dropped']
+
+
+def test_previous_rule_cache_is_preserved_without_showing_it_as_current(setup, monkeypatch):
+    with monkeypatch.context() as old:
+        old.setattr(store, 'VERSION', 'retired')
+        engine.refresh(None)
+        prior, _ = store.latest()
+    assert store.latest() == (None, None)
+    engine.refresh(None)
+    current, _ = store.latest()
+    assert current['batch_id'] != prior['batch_id']
+    monkeypatch.setattr(store, 'VERSION', 'retired')
+    assert store.latest()[0] == prior
+
+
 def test_stale_write_cannot_replace_newer_batch_or_mix_cost_settings(setup, workspace, monkeypatch):
     engine.refresh(None)
     batch, stats = store.latest()
@@ -187,7 +228,7 @@ def test_focus_requires_matching_route_positive_returns_and_independent_windows(
     for stock in batch['companies'].values():
         stock['hits'][0]['new'] = True
     result = dict(mean=-.01, benchmark=-.02, excess=.01, sufficient=True, non_overlapping_windows=3)
-    validation = dict(out_of_sample=dict(routes={'growth': {'20': result}}))
+    validation = dict(out_of_sample=dict(routes={'donchian_20_10': {'20': result}}))
 
     def focus():
         return queue.prioritize(batch, validation, set(), set(), set(), {})[-1]
@@ -197,10 +238,10 @@ def test_focus_requires_matching_route_positive_returns_and_independent_windows(
     assert not focus()
     result['non_overlapping_windows'] = 3
     assert focus() == ['2330', '2331', '2332']
-    validation['out_of_sample']['routes']['event'] = {'20': dict(result, sufficient=False)}
+    validation['out_of_sample']['routes']['sma200_trend'] = {'20': dict(result, sufficient=False)}
     stock = batch['companies']['2330']
     stock['hits'][0]['new'] = False
-    stock['hits'].append(dict(route='event', new=True, rank=1))
+    stock['hits'].append(dict(route='sma200_trend', new=True, rank=1))
     assert '2330' not in focus()
 
 
@@ -209,9 +250,9 @@ def test_cli_reads_cached_results_and_requires_a_single_company_for_generation(s
     engine.refresh(None)
     with get_session_factory()() as db:
         state = queue.view(db, 1, 'YA', *store.latest())
-    assert '基本面成長' in cli.render(state)
-    assert '樣本外' in cli.render(state, 'growth')
-    assert '動能交易' not in cli.render(state, 'growth')
+    assert '唐奇安通道突破' in cli.render(state)
+    assert '樣本外' in cli.render(state, 'donchian_20_10')
+    assert '12−1 個月動能　可評估' not in cli.render(state, 'donchian_20_10')
     monkeypatch.setattr('sys.argv', ['selection', 'YA', '--ai'])
     with pytest.raises(SystemExit):
         cli.main()

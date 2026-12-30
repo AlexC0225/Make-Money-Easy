@@ -2,12 +2,28 @@
 from math import isfinite
 
 import twstock
+from backend.services.market.daily_data_readiness import confirmed_daily_source
 from backend.services.market.trading_calendar_service import TradingCalendarService, TradingCalendarServiceError
 
 
 SHORTLIST_LIMIT = 20
 TURNOVER_DAYS = 20
 MINIMUM_TURNOVER = 100_000_000
+
+
+def bar_issue(bar):
+    """Shared quality gate for each session in a screening window."""
+    if (not all(value is not None and isfinite(value) and value > 0
+                for value in (bar.open_price, bar.high_price, bar.low_price, bar.close_price))
+            or bar.low_price > min(bar.open_price, bar.close_price)
+            or bar.high_price < max(bar.open_price, bar.close_price)
+            or bar.volume is None or not isfinite(bar.volume) or bar.volume < 0):
+        return '開高低收或成交量缺漏、數值異常'
+    if bar.volume == 0 or bar.trading_status not in (None, 'tradable'):
+        return '無成交量或不可交易'
+    if bar.turnover is None or not isfinite(bar.turnover) or bar.turnover < 0:
+        return '缺少有效成交額'
+    return None
 
 
 def is_liquid_day(bar):
@@ -42,6 +58,10 @@ def qualification(stock, prices, readiness, minimum_history=TURNOVER_DAYS):
             result['reason'] = '精選需要至少 20 個交易日的完整日線。'
         elif not trading_days_only:
             result['reason'] = '無法確認日線均為有效交易日；請檢查交易日曆及行情資料。'
+        elif not all(confirmed_daily_source(bar, readiness.checked_at) for bar in window):
+            result['reason'] = '精選需要收盤後已確認來源的歷史日線。'
+        elif any(bar_issue(bar) for bar in window):
+            result['reason'] = '精選需要完整、有效且可交易的連續日線。'
         elif not all(is_liquid_day(bar) for bar in recent):
             result['reason'] = '最近 20 個交易日須每日成交額至少 1 億元，且有有效成交資料。'
         else:

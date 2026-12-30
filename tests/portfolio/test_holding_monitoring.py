@@ -5,11 +5,11 @@ import pytest
 
 from tests.market.test_daily_data_readiness import market_clock
 from tests.market.test_quote_freshness import quote_source
-from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_trend_entry_history
 
 
 def prepare_holdings(client, market_clock, quote_source, *, entry_candidate=True):
-    _, end = seed_rsi_entry_history(('2330', '2317'))
+    _, end = seed_trend_entry_history(('2330', '2317'))
     from sqlalchemy import select
     from backend.db.models.stock import Stock
     from backend.db.models.market_data import DailyPrice
@@ -18,6 +18,11 @@ def prepare_holdings(client, market_clock, quote_source, *, entry_candidate=True
         low_liquidity_codes = ['2330'] if entry_candidate else ['2330', '2317']
         ids = select(Stock.id).where(Stock.code.in_(low_liquidity_codes))
         db.query(DailyPrice).filter(DailyPrice.stock_id.in_(ids)).update({'turnover': 1_000_000}, synchronize_session=False)
+        # The held stock has fallen below the 200-day mean. Entry liquidity
+        # requirements must not suppress the exit evaluation.
+        held_id = db.scalar(select(Stock.id).where(Stock.code == '2330'))
+        db.query(DailyPrice).filter(DailyPrice.stock_id == held_id, DailyPrice.trade_date == end).update(
+            {'low_price': 88, 'close_price': 89}, synchronize_session=False)
         db.commit()
     market_clock['now'] = datetime.combine(end + timedelta(days=1), datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=10)
     quote_source['payload']['timestamp'] = market_clock['now'].timestamp()

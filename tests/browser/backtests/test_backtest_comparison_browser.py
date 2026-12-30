@@ -2,7 +2,7 @@ import pytest
 
 from backend.api.deps import get_twstock_client
 from tests.browser.backtests.test_backtest_funds_browser import enter_workspace
-from tests.backtests.test_backtest_funds import run_rsi_backtest, seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import run_trend_backtest, seed_trend_entry_history
 from tests.market.test_stocks import FakeTwStockClient
 from tests.market.test_daily_data_readiness import market_clock
 
@@ -12,9 +12,9 @@ def test_member_selects_results_and_sees_comparison_conditions_and_retained_benc
     from playwright.sync_api import expect
 
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
-    start, end = seed_rsi_entry_history()
-    first = run_rsi_backtest(client, start, end, initial_cash=100_142)
-    second = run_rsi_backtest(client, start, end, initial_cash=second_cash)
+    start, end = seed_trend_entry_history()
+    first = run_trend_backtest(client, start, end, initial_cash=100_142)
+    second = run_trend_backtest(client, start, end, initial_cash=second_cash)
     page, url = browser_page
     enter_workspace(client, page, url)
     compare = page.get_by_role('button', name='比較已選回測', exact=True)
@@ -48,8 +48,8 @@ def test_incomplete_policy_is_explicitly_unknown_in_comparison_details(client, b
     from backend.db.session import get_session_factory
 
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
-    start, end = seed_rsi_entry_history()
-    results = [run_rsi_backtest(client, start, end, initial_cash=100_142) for _ in range(2)]
+    start, end = seed_trend_entry_history()
+    results = [run_trend_backtest(client, start, end, initial_cash=100_142) for _ in range(2)]
     with get_session_factory()() as db:
         for result in results:
             row = db.get(BacktestResult, result['id'])
@@ -74,9 +74,9 @@ def test_old_result_without_benchmark_still_shows_saved_strategy_performance(cli
     from backend.db.session import get_session_factory
 
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
-    start, end = seed_rsi_entry_history()
-    first = run_rsi_backtest(client, start, end, initial_cash=100_142)
-    second = run_rsi_backtest(client, start, end, initial_cash=100_142)
+    start, end = seed_trend_entry_history()
+    first = run_trend_backtest(client, start, end, initial_cash=100_142)
+    second = run_trend_backtest(client, start, end, initial_cash=100_142)
     with get_session_factory()() as db:
         row = db.get(BacktestResult, first['id'])
         saved = deepcopy(row.result_json)

@@ -8,7 +8,7 @@ from backend.db.session import get_session_factory
 from backend.schemas.stock import HistoricalPriceRead
 from tests.market.test_daily_data_readiness import market_clock
 from tests.backtests.test_backtest_preflight import request_payload
-from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_trend_entry_history
 
 pytestmark = pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], indirect=True)
 
@@ -34,7 +34,7 @@ def test_preparing_a_short_interval_fetches_the_prior_199_sessions_without_creat
     client.app.dependency_overrides[get_twstock_client] = HistoricalFeed
     payload = request_payload('2025-10-08', '2025-10-10', '2330')
     assert not client.post('/api/v1/backtests/preflight', json=payload).json()['can_run']
-    request = dict(code='2330', strategy_name='connors_rsi2_long', start_date='2025-10-08', end_date='2025-10-10')
+    request = dict(code='2330', strategy_name='sma200_trend', start_date='2025-10-08', end_date='2025-10-10')
     response = client.post('/api/v1/backtests/prepare-history', json=request)
     assert response.status_code == 200, response.text
     assert response.json()['required_start'] == '2025-01-02'
@@ -49,7 +49,7 @@ def test_preparing_a_short_interval_fetches_the_prior_199_sessions_without_creat
 
 
 def test_older_missing_close_does_not_prevent_an_unrelated_experiment(client, market_clock):
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     with get_session_factory()() as db:
         db.query(DailyPrice).filter_by(trade_date=date(2025, 1, 2)).update({'close_price': None})
         db.commit()
@@ -63,7 +63,7 @@ def test_older_missing_close_does_not_prevent_an_unrelated_experiment(client, ma
 
 
 def test_partial_month_retries_only_the_gap_and_preserves_existing_snapshots(client, market_clock):
-    start, end = seed_rsi_entry_history()
+    start, end = seed_trend_entry_history()
     payload = request_payload(start.isoformat(), end.isoformat(), '2330')
     request = {key: payload[key] for key in ('code', 'start_date', 'end_date', 'strategy_name')}
     saved = client.post('/api/v1/backtests/run', json=payload).json()
@@ -106,7 +106,7 @@ def test_concurrent_whole_market_import_prevents_individual_overwrites(
     from backend.services.market.listed_history import ListedHistoryService
     from backend.services.market.twstock_client import TwStockClient
 
-    start, end = seed_rsi_entry_history()
+    start, end = seed_trend_entry_history()
     monkeypatch.setattr(twstock, 'codes', {'2330': twstock.codes['2330']})
     with get_session_factory()() as db:
         db.query(DailyPrice).filter_by(trade_date=end).delete()
@@ -132,7 +132,7 @@ def test_concurrent_whole_market_import_prevents_individual_overwrites(
             return [incoming[0].model_copy(update={'close_price': 102})]
 
     client.app.dependency_overrides[get_twstock_client] = MonthlyFeed
-    request = dict(code='2330', strategy_name='connors_rsi2_long',
+    request = dict(code='2330', strategy_name='sma200_trend',
                    start_date=start.isoformat(), end_date=end.isoformat())
     result = client.post('/api/v1/backtests/prepare-history', json=request).json()
     assert result['added'] == result['remaining'] == 0
@@ -143,7 +143,7 @@ def test_concurrent_whole_market_import_prevents_individual_overwrites(
 
 
 def test_preflight_and_repair_agree_on_future_confirmation_and_impossible_ohlc(client, market_clock):
-    start, end = seed_rsi_entry_history()
+    start, end = seed_trend_entry_history()
     with get_session_factory()() as db:
         db.query(DailyPrice).filter_by(trade_date=start).update({'high_price': 50})
         db.query(DailyPrice).filter_by(trade_date=end).update({
@@ -161,16 +161,16 @@ def test_preflight_and_repair_agree_on_future_confirmation_and_impossible_ohlc(c
 
 
 @pytest.mark.parametrize('field', ['high_price', 'volume'])
-def test_partial_twse_bar_cannot_satisfy_a_structure_strategy_until_repaired(client, market_clock, field):
-    start, end = seed_rsi_entry_history()
+def test_partial_twse_bar_is_checked_for_breakout_and_repaired(client, market_clock, field):
+    start, end = seed_trend_entry_history()
     with get_session_factory()() as db:
         db.query(DailyPrice).filter_by(trade_date=start).update({field: None})
         db.commit()
     payload = request_payload(start.isoformat(), end.isoformat(), '2330')
-    payload['strategy_name'] = 'tw_base_breakout_long'
+    payload['strategy_name'] = 'donchian_20_10'
     report = client.post('/api/v1/backtests/preflight', json=payload).json()
-    assert not report['can_run']
-    assert report['stocks'][0]['status'] == 'unavailable'
+    assert report['can_run'] == (field == 'volume')
+    assert report['stocks'][0]['status'] == ('limited' if field == 'volume' else 'unavailable')
     client.app.dependency_overrides[get_twstock_client] = HistoricalFeed
     request = {key: payload[key] for key in ('code', 'start_date', 'end_date', 'strategy_name')}
     repaired = client.post('/api/v1/backtests/prepare-history', json=request).json()

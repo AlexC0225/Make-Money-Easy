@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import {
   Brush,
   CartesianGrid,
@@ -99,16 +100,16 @@ function BacktestTooltip({ active, payload }: BacktestTooltipProps) {
   )
 }
 
-function BuyTradeShape({ cx = 0, cy = 0, fill = '#0c7c59' }: ScatterShapeProps) {
-  return <circle cx={cx} cy={cy} r={6} fill={fill} stroke="#fffaf1" strokeWidth={2} />
+function BuyTradeShape({ cx = 0, cy = 0, fill = 'var(--u,#0c7c59)' }: ScatterShapeProps) {
+  return <circle cx={cx} cy={cy} r={6} fill={fill} stroke="var(--panel,#fffaf1)" strokeWidth={2} />
 }
 
-function SellTradeShape({ cx = 0, cy = 0, fill = '#b5453a' }: ScatterShapeProps) {
+function SellTradeShape({ cx = 0, cy = 0, fill = 'var(--alert,#b5453a)' }: ScatterShapeProps) {
   return (
     <path
       d={`M ${cx} ${cy - 7} L ${cx + 7} ${cy} L ${cx} ${cy + 7} L ${cx - 7} ${cy} Z`}
       fill={fill}
-      stroke="#fffaf1"
+      stroke="var(--panel,#fffaf1)"
       strokeWidth={2}
     />
   )
@@ -127,7 +128,7 @@ function TradeDot({ cx = 0, cy = 0, payload }: TradeDotProps) {
   return null
 }
 
-export function BacktestPriceChart({ prices, trades, executionTimingLabel }: BacktestPriceChartProps) {
+export const BacktestPriceChart = memo(function BacktestPriceChart({ prices, trades, executionTimingLabel }: BacktestPriceChartProps) {
   const buyTrades: TradePoint[] = trades
     .filter((trade) => trade.side === 'BUY')
     .map((trade) => ({
@@ -217,43 +218,44 @@ export function BacktestPriceChart({ prices, trades, executionTimingLabel }: Bac
       <div className="chart-surface">
         <ResponsiveContainer width="100%" height={420}>
           <ComposedChart data={points} margin={{ top: 12, right: 16, bottom: 24, left: 0 }}>
-            <CartesianGrid stroke="rgba(16, 46, 42, 0.08)" strokeDasharray="4 4" vertical={false} />
+            <CartesianGrid stroke="var(--line,rgba(16, 46, 42, 0.08))" strokeDasharray="4 4" vertical={false} />
             <XAxis
               dataKey="date"
               minTickGap={36}
               tickFormatter={formatAxisDate}
-              tick={{ fill: '#5b756f', fontSize: 12 }}
+              tick={{ fill: 'var(--dim,#5b756f)', fontSize: 12 }}
               tickLine={false}
               axisLine={false}
             />
             <YAxis
               domain={[priceMin, priceMax]}
               tickFormatter={(value: number) => formatTradePrice(value)}
-              tick={{ fill: '#5b756f', fontSize: 12 }}
+              tick={{ fill: 'var(--dim,#5b756f)', fontSize: 12 }}
               tickLine={false}
               axisLine={false}
               width={72}
             />
-            <Tooltip content={<BacktestTooltip />} cursor={{ stroke: 'rgba(17, 49, 45, 0.18)', strokeWidth: 1 }} />
+            <Tooltip content={<BacktestTooltip />} cursor={{ stroke: 'var(--line2,rgba(17, 49, 45, 0.18))', strokeWidth: 1 }} />
             <Legend wrapperStyle={{ fontSize: '12px' }} />
-            <ReferenceLine y={latest.price} stroke="rgba(17, 49, 45, 0.18)" strokeDasharray="4 4" />
+            <ReferenceLine y={latest.price} stroke="var(--line2,rgba(17, 49, 45, 0.18))" strokeDasharray="4 4" />
             <Line
-              type="monotone"
+              isAnimationActive={false}
+              type="linear"
               dataKey="price"
               name="收盤價"
-              stroke="#11312d"
+              stroke="var(--accent,#11312d)"
               strokeWidth={3}
               dot={<TradeDot />}
-              activeDot={{ r: 5, fill: '#11312d', stroke: '#fffaf1', strokeWidth: 2 }}
+              activeDot={{ r: 5, fill: 'var(--accent,#11312d)', stroke: 'var(--panel,#fffaf1)', strokeWidth: 2 }}
             />
-            <Brush
+            {points.length > 32 && <Brush
               dataKey="date"
               height={28}
-              stroke="#5f7b74"
+              stroke="var(--subtle,#5f7b74)"
               travellerWidth={10}
-              fill="rgba(17, 49, 45, 0.05)"
+              fill="var(--soft,rgba(17, 49, 45, 0.05))"
               tickFormatter={formatAxisDate}
-            />
+            />}
           </ComposedChart>
         </ResponsiveContainer>
       </div>
@@ -263,4 +265,4 @@ export function BacktestPriceChart({ prices, trades, executionTimingLabel }: Bac
       </p>
     </div>
   )
-}
+})

@@ -1,15 +1,15 @@
 import pytest
 
-from tests.backtests.test_backtest_funds import run_rsi_backtest, seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import run_trend_backtest, seed_trend_entry_history
 
 
 pytestmark = pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], indirect=True)
 
 
 def test_member_compares_saved_conditions_and_benchmarks_without_a_winner_ranking(client):
-    start, end = seed_rsi_entry_history()
-    first = run_rsi_backtest(client, start, end, initial_cash=100_142)
-    second = run_rsi_backtest(client, start, end, initial_cash=100_142)
+    start, end = seed_trend_entry_history()
+    first = run_trend_backtest(client, start, end, initial_cash=100_142)
+    second = run_trend_backtest(client, start, end, initial_cash=100_142)
     response = client.get('/api/v1/backtests/compare', params=[('result_ids', first['id']), ('result_ids', second['id'])])
     assert response.status_code == 200, response.text
     comparison = response.json()
@@ -32,9 +32,9 @@ def test_member_compares_saved_conditions_and_benchmarks_without_a_winner_rankin
 def test_different_capital_is_disclosed_and_foreign_results_cannot_be_compared(client):
     from tests.portfolio.test_member_portfolio import second_member
 
-    start, end = seed_rsi_entry_history()
-    first = run_rsi_backtest(client, start, end, initial_cash=100_142)
-    second = run_rsi_backtest(client, start, end, initial_cash=100_000)
+    start, end = seed_trend_entry_history()
+    first = run_trend_backtest(client, start, end, initial_cash=100_142)
+    second = run_trend_backtest(client, start, end, initial_cash=100_000)
     query = [('result_ids', second['id']), ('result_ids', first['id'])]
     response = client.get('/api/v1/backtests/compare', params=query)
     assert response.status_code == 200
@@ -46,7 +46,7 @@ def test_different_capital_is_disclosed_and_foreign_results_cannot_be_compared(c
     }]
     assert [row['id'] for row in comparison['results']] == [second['id'], first['id']]
     with second_member(client)[0] as other:
-        own = run_rsi_backtest(other, start, end, initial_cash=100_142)
+        own = run_trend_backtest(other, start, end, initial_cash=100_142)
         mixed = [('result_ids', own['id']), ('result_ids', first['id'])]
         denied = other.get('/api/v1/backtests/compare', params=mixed)
         assert denied.status_code == 404
@@ -60,8 +60,8 @@ def test_incomplete_historical_cost_policy_is_unknown_instead_of_compatible(clie
     from backend.db.models.strategy import BacktestResult
     from backend.db.session import get_session_factory
 
-    start, end = seed_rsi_entry_history()
-    results = [run_rsi_backtest(client, start, end, initial_cash=100_142) for _ in range(2)]
+    start, end = seed_trend_entry_history()
+    results = [run_trend_backtest(client, start, end, initial_cash=100_142) for _ in range(2)]
     # Older retained artifacts may lack a cost field even when their policy IDs agree.
     with get_session_factory()() as db:
         for result in results:
@@ -80,11 +80,11 @@ def test_incomplete_historical_cost_policy_is_unknown_instead_of_compatible(clie
 def test_effective_interval_or_cost_changes_are_disclosed_from_saved_evidence(client, monkeypatch, change, expected):
     from backend.config import get_settings
 
-    start, end = seed_rsi_entry_history()
-    first = run_rsi_backtest(client, start, end, initial_cash=100_142)
+    start, end = seed_trend_entry_history()
+    first = run_trend_backtest(client, start, end, initial_cash=100_142)
     if change == 'cost':
         monkeypatch.setattr(get_settings(), 'default_fee_rate', 0.002)
-    second = run_rsi_backtest(client, start, start if change == 'interval' else end, initial_cash=100_142)
+    second = run_trend_backtest(client, start, start if change == 'interval' else end, initial_cash=100_142)
     response = client.get('/api/v1/backtests/compare', params=[('result_ids', first['id']), ('result_ids', second['id'])])
     assert response.status_code == 200
     comparison = response.json()
@@ -96,8 +96,8 @@ def test_effective_interval_or_cost_changes_are_disclosed_from_saved_evidence(cl
 def test_legacy_result_stays_unknown_and_does_not_gain_a_reconstructed_benchmark(client):
     from tests.backtests.test_backtest_funds import seed_legacy_backtest
 
-    start, end = seed_rsi_entry_history()
-    current = run_rsi_backtest(client, start, end, initial_cash=100_142)
+    start, end = seed_trend_entry_history()
+    current = run_trend_backtest(client, start, end, initial_cash=100_142)
     legacy_id = seed_legacy_backtest()
     original = client.get(f'/api/v1/backtests/{legacy_id}').json()
     response = client.get('/api/v1/backtests/compare', params=[('result_ids', current['id']), ('result_ids', legacy_id)])

@@ -417,7 +417,7 @@ export type BacktestExperiment = {
   source_candidate?: CandidateBacktestContext
   data_preflight?: BacktestDataPreflight
   schema_version: number
-  request: Omit<BacktestRunPayload, 'code' | 'user_id'> & { codes: string[] }
+  request: Omit<BacktestRunPayload, 'code' | 'user_id'> & { codes: string[]; initial_cash: number; cash_source?: CashSource }
   strategy: { name: string; title: string; description: string; version: string; analysis_context: string; parameters: Record<string, string | number | boolean> }
   settings: { default_fee_rate: number; default_tax_rate: number; default_lot_size: number }
   universe_notice: string
@@ -515,6 +515,14 @@ export type BacktestResult = {
   created_at: string
 }
 
+export type CashSource = {
+  scope: 'CCC' | 'YA' | 'both'
+  currency: 'TWD' | 'USD'
+  imported_at: string
+  sheet_modified_at: string | null
+  stale: boolean
+}
+
 export type BacktestRunPayload = {
   source_candidate_batch_id?: string
   portfolio_mode?: boolean
@@ -523,7 +531,8 @@ export type BacktestRunPayload = {
   strategy_name: string
   start_date: string
   end_date: string
-  initial_cash: number
+  initial_cash?: number
+  cash_scope?: CashSource['scope']
   position_sizing_mode: 'fixed_shares' | 'cash_percent'
   lot_size: number
   cash_allocation_pct: number

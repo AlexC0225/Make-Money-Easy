@@ -4,22 +4,22 @@ import pytest
 from backend.db.models.market_data import DailyPrice
 from backend.db.models.stock import Stock
 from backend.db.session import get_session_factory
-from tests.backtests.test_backtest_funds import run_rsi_backtest, seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import run_trend_backtest, seed_trend_entry_history
 
 
 pytestmark = pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], indirect=True)
 
 
 def test_saved_experiment_retains_actual_market_content_and_original_conditions(client):
-    start, end = seed_rsi_entry_history()
-    original = run_rsi_backtest(client, start, end, initial_cash=100_142)
+    start, end = seed_trend_entry_history()
+    original = run_trend_backtest(client, start, end, initial_cash=100_142)
     experiment = original['experiment']
     assert original['version_status'] == 'recorded'
     assert original['source_result_id'] is None
     assert experiment['request']['initial_cash'] == 100_142
     assert experiment['request']['codes'] == ['2330']
     assert experiment['strategy']['version'] == '1'
-    assert experiment['strategy']['parameters']['rsi_period'] == 2
+    assert experiment['strategy']['parameters']['minimum_required_history'] == 200
     assert experiment['execution_policy']['fee_rate'] == 0.001425
     snapshot_path = f"/api/v1/backtests/{original['id']}/snapshot"
     response = client.get(snapshot_path)
@@ -47,8 +47,8 @@ def test_rerun_uses_retained_prices_and_costs_and_creates_a_linked_result(client
     from sqlalchemy import delete
     from backend.config import get_settings
 
-    start, end = seed_rsi_entry_history()
-    original = run_rsi_backtest(client, start, end, initial_cash=100_142)
+    start, end = seed_trend_entry_history()
+    original = run_trend_backtest(client, start, end, initial_cash=100_142)
     with get_session_factory()() as db:
         db.execute(delete(DailyPrice))
         db.execute(update(Stock).where(Stock.code == '2330').values(name='Renamed stock'))
@@ -69,13 +69,15 @@ def test_rerun_uses_retained_prices_and_costs_and_creates_a_linked_result(client
     assert client.get(f"/api/v1/backtests/{replay['id']}/snapshot").json() == client.get(f"/api/v1/backtests/{original['id']}/snapshot").json()
 
 
-@pytest.mark.parametrize('missing', ['strategy', 'engine', 'market_content', 'request', 'start_indices', 'lot_size_setting'])
+@pytest.mark.parametrize('missing', [
+    'strategy', 'engine', 'market_content', 'request', 'start_indices', 'lot_size_setting', 'mismatched_rule',
+])
 def test_rerun_refuses_unavailable_versions_or_incomplete_saved_prices(client, missing):
     from copy import deepcopy
     from backend.db.models.strategy import BacktestResult
 
-    start, end = seed_rsi_entry_history()
-    original = run_rsi_backtest(client, start, end, initial_cash=100_142)
+    start, end = seed_trend_entry_history()
+    original = run_trend_backtest(client, start, end, initial_cash=100_142)
     # Restore an experiment from a retired application version or a damaged
     # backup. This is fixture preparation, not a replacement strategy/engine.
     with get_session_factory()() as db:
@@ -85,6 +87,8 @@ def test_rerun_refuses_unavailable_versions_or_incomplete_saved_prices(client, m
             snapshot['market']['2330']['prices'].pop()
         elif missing == 'request':
             del snapshot['request']['initial_cash']
+        elif missing == 'mismatched_rule':
+            snapshot['request']['strategy_name'] = 'donchian_20_10'
         elif missing == 'start_indices':
             del snapshot['start_indices']['2330']
         elif missing == 'lot_size_setting':
@@ -105,12 +109,12 @@ def test_rerun_refuses_unavailable_versions_or_incomplete_saved_prices(client, m
 def test_pagination_snapshot_and_rerun_never_cross_member_ownership(client):
     from tests.portfolio.test_member_portfolio import second_member
 
-    start, end = seed_rsi_entry_history()
-    first = run_rsi_backtest(client, start, end, initial_cash=100_142)
-    middle = run_rsi_backtest(client, start, end, initial_cash=10_000)
-    latest = run_rsi_backtest(client, start, end, initial_cash=20_000)
+    start, end = seed_trend_entry_history()
+    first = run_trend_backtest(client, start, end, initial_cash=100_142)
+    middle = run_trend_backtest(client, start, end, initial_cash=10_000)
+    latest = run_trend_backtest(client, start, end, initial_cash=20_000)
     with second_member(client)[0] as member:
-        other = run_rsi_backtest(member, start, end, initial_cash=777_000)
+        other = run_trend_backtest(member, start, end, initial_cash=777_000)
         assert [row['id'] for row in client.get('/api/v1/backtests?limit=2').json()] == [latest['id'], middle['id']]
         older = client.get(f"/api/v1/backtests?limit=2&before_id={middle['id']}")
         assert [row['id'] for row in older.json()] == [first['id']]
@@ -124,13 +128,12 @@ def test_pagination_snapshot_and_rerun_never_cross_member_ownership(client):
     assert client.get('/api/v1/backtests?limit=10000').status_code == 422
 
 
-@pytest.mark.parametrize('strategy', ['connors_rsi2_long', 'hybrid_tw_strategy',
-                                     'tw_daily_open_momentum_long', 'tw_momentum_breakout_long'])
+@pytest.mark.parametrize('strategy', ['sma200_trend', 'donchian_20_10', 'momentum_12_1'])
 def test_each_available_strategy_can_reproduce_a_retained_portfolio(client, strategy):
     from sqlalchemy import delete
     from tests.backtests.test_backtest_execution_policy import run_policy_backtest
 
-    start, end = seed_rsi_entry_history(('2330', '2317'))
+    start, end = seed_trend_entry_history(('2330', '2317'), closes=[80] * 230 + [90] * 22 + [100, 100])
     original = run_policy_backtest(client, start, end, codes='2330,2317', portfolio=True, strategy=strategy)
     with get_session_factory()() as db:
         db.execute(delete(DailyPrice))
@@ -141,15 +144,14 @@ def test_each_available_strategy_can_reproduce_a_retained_portfolio(client, stra
     assert replay['result'] == original['result']
     assert replay['portfolio_codes'] == ['2330', '2317']
     assert replay['source_result_id'] == original['id']
-    if strategy == 'connors_rsi2_long':
-        assert replay['result']['trades'], 'At least one scenario must reproduce actual fills.'
+    assert replay['result']['trades'], 'Every strategy must reproduce actual fills.'
 
 
 def test_experiment_migration_preserves_legacy_results_without_inventing_inputs(client):
     from backend.db.session import get_engine, create_db_and_tables
     from tests.backtests.test_backtest_funds import seed_legacy_backtest
 
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     result_id = seed_legacy_backtest()
     original = client.get(f'/api/v1/backtests/{result_id}').json()
     with get_engine().begin() as db:

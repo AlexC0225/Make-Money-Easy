@@ -17,7 +17,7 @@ from backend.services.backtests.legacy_backtest_ownership import assign_legacy_b
 from backend.services.accounts.user_service import UserService
 from tests.auth_helpers import TEST_PASSWORD
 from tests.trading.test_atomic_orders import prepare_buy
-from tests.backtests.test_backtest_funds import seed_legacy_backtest, run_rsi_backtest
+from tests.backtests.test_backtest_funds import seed_legacy_backtest, run_trend_backtest
 from tests.market.test_daily_data_readiness import market_clock
 from tests.backtests.test_member_backtests import downgrade_backtest_ownership
 from tests.market.test_quote_freshness import quote_source
@@ -100,7 +100,7 @@ def test_postgresql_restored_copy_preserves_ledger_and_quarantines_unverified_re
                 assert member.get('/api/v1/watchlist').json() == []
                 assert member.get(f'/api/v1/backtests/{confirmed_id}').status_code == 404
                 assert member.get(f'/api/v1/backtests/{unknown_id}').status_code == 404
-                research = run_rsi_backtest(member, date(2025, 10, 8), date(2025, 10, 9), initial_cash=10_000)
+                research = run_trend_backtest(member, date(2025, 10, 8), date(2025, 10, 9), initial_cash=10_000)
                 assert copy.get(f"/api/v1/backtests/{research['id']}").status_code == 404
                 assert copy.patch(f'/api/v1/members/{member_id}', json={'login_enabled': False}).status_code == 200
                 assert member.get('/api/v1/users/me').status_code == 401

@@ -5,7 +5,7 @@ import sqlite3
 
 from backend.services.evidence import research_archive
 
-VERSION = 'tw-listed-v1'
+VERSION = 'tw-listed-classic-v1'
 
 
 def _connect():

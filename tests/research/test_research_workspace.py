@@ -7,7 +7,7 @@ from sqlalchemy import select
 from backend.db.models.market_data import DailyPrice
 from backend.db.models.stock import Stock
 from backend.db.session import get_session_factory
-from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_trend_entry_history
 from tests.market.test_daily_data_readiness import market_clock
 from tests.portfolio.test_member_portfolio import second_member
 from tests.market.test_quote_freshness import quote_source
@@ -19,7 +19,7 @@ pytestmark = pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], i
 def test_default_research_limits_qualified_entries_and_does_not_union_watchlist(client, market_clock, quote_source):
     codes = ['1101', '1102', '1216', '1301', '1303', '1326', '1402', '2002', '2105', '2207',
              '2303', '2308', '2317', '2327', '2330', '2345', '2357', '2379', '2382', '2395', '2408', '2454']
-    _, end = seed_rsi_entry_history((*codes, '2603'))
+    _, end = seed_trend_entry_history((*codes, '2603'))
     market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
     with get_session_factory()() as db:
         illiquid = db.scalar(select(Stock).where(Stock.code == '2603'))
@@ -29,7 +29,7 @@ def test_default_research_limits_qualified_entries_and_does_not_union_watchlist(
                 bar.turnover = 100_000_000
         db.commit()
     assert client.post('/api/v1/watchlist', json={'code': '2603'}).status_code == 201
-    response = client.post('/api/v1/strategies/candidate-batches', json={'strategy_name': 'connors_rsi2_long'})
+    response = client.post('/api/v1/strategies/candidate-batches', json={'strategy_name': 'sma200_trend'})
     assert response.status_code == 201, response.text
     batch = response.json()
     assert batch['shortlist']['codes'] == sorted(codes)[:20]
@@ -50,7 +50,7 @@ def test_default_research_limits_qualified_entries_and_does_not_union_watchlist(
 
 
 def test_exclusion_is_private_and_does_not_remove_watchlist_or_shared_research(client):
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     assert client.post('/api/v1/watchlist', json={'code': '2330'}).status_code == 201
     response = client.put('/api/v1/watchlist/exclusions/2330')
     assert response.status_code == 204, response.text
@@ -66,7 +66,7 @@ def test_exclusion_is_private_and_does_not_remove_watchlist_or_shared_research(c
 
 
 def test_screening_excludes_etf_otc_unknown_and_incomplete_history(client, market_clock):
-    _, end = seed_rsi_entry_history(('2330', '2317', '0050', '6488', '999999'))
+    _, end = seed_trend_entry_history(('2330', '2317', '0050', '6488', '999999'))
     market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
     with get_session_factory()() as db:
         db.query(DailyPrice).update({'turnover': 200_000_000})
@@ -79,7 +79,7 @@ def test_screening_excludes_etf_otc_unknown_and_incomplete_history(client, marke
                           open_price=100, high_price=101, low_price=99, close_price=100,
                           volume=2_000_000, turnover=200_000_000, source_fetched_at=market_clock['now']))
         db.commit()
-    batch = client.post('/api/v1/strategies/candidate-batches', json={'strategy_name': 'connors_rsi2_long'}).json()
+    batch = client.post('/api/v1/strategies/candidate-batches', json={'strategy_name': 'sma200_trend'}).json()
     assert batch['shortlist']['codes'] == []
     assert all(not row['qualification']['eligible'] for row in batch['results'])
     assert client.get('/api/v1/jobs/sync/targets').json()['entry_candidate_codes'] == []

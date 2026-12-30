@@ -2,8 +2,8 @@ const portfolio: Record<string, string> = {
   history: '股數紀錄', holding: '持股研究', journal: '交易日誌', paper: '持倉與模擬',
 }
 const research: Record<string, string> = {
-  market: '市場探索', revenue: '基本面', disclosures: '事件', candidates: '精選股票',
-  chart: '行情與理由', us: '美股研究', watchlist: '關注清單', validation: '策略研究', backtest: '回測驗證',
+  market: '今日盤後', coverage: '資料範圍', industry: '產業強弱', 'us-backtest': '美股回測', revenue: '基本面', disclosures: '事件', candidates: '今日機會',
+  chart: '個股判讀', us: '美股研究', watchlist: '關注清單', validation: '策略驗證', backtest: '回測驗證',
 }
 const pages: Record<string, string> = {
   '/settings': '設定', '/login': '登入', '/setup': '初始設定', '/members': '成員管理',
@@ -16,7 +16,7 @@ export function workspaceTitle(pathname: string, search: string) {
   const view = new URLSearchParams(search).get('view') ?? ''
   let label = pages[path]
   if (path === '/investments') label = Object.hasOwn(portfolio, view) ? portfolio[view] : '資產總覽'
-  if (path === '/research') label = Object.hasOwn(research, view) ? research[view] : '精選股票'
+  if (path === '/research') label = Object.hasOwn(research, view) ? research[view] : '今日盤後'
   if (!label && /^\/backtests(?:\/\d+)?$/.test(path)) label = '回測驗證'
   return label ? label + '｜Make Money Easy' : 'Make Money Easy'
 }

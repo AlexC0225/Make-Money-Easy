@@ -106,6 +106,7 @@ export function AutomationConfigEditor({ config, strategies, onSaved }: {
       <label>目前策略
         <select value={values.strategy_name} onChange={(event) => change({ strategy_name: event.target.value })}
           aria-invalid={Boolean(errors.strategy_name)} aria-describedby="strategy-error">
+          {!selected && <option value={values.strategy_name} disabled>原規則已停用，請重新選擇</option>}
           {strategies.map((strategy) => <option key={strategy.name} value={strategy.name}>{strategy.title}</option>)}
         </select>
       </label>

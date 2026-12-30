@@ -3,7 +3,7 @@ import pytest
 from backend.api.deps import get_twstock_client
 from tests.auth_helpers import TEST_PASSWORD
 from tests.browser.backtests.test_backtest_funds_browser import enter_workspace
-from tests.backtests.test_backtest_funds import run_rsi_backtest, seed_legacy_backtest, seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import run_trend_backtest, seed_legacy_backtest, seed_trend_entry_history
 from tests.portfolio.test_member_portfolio import second_member
 from tests.market.test_stocks import FakeTwStockClient
 
@@ -13,14 +13,14 @@ def test_backtest_history_and_unknown_versions_stay_with_verified_member(client,
     from playwright.sync_api import expect
 
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
-    start, end = seed_rsi_entry_history(('2330', '2317'))
+    start, end = seed_trend_entry_history(('2330', '2317'))
     first_id = seed_legacy_backtest()
     with second_member(client)[0] as member:
-        run_rsi_backtest(member, start, end, initial_cash=20_000, codes='2317')
+        run_trend_backtest(member, start, end, initial_cash=20_000, codes='2317')
     page, url = browser_page
     enter_workspace(client, page, url)
-    first = page.get_by_role('button', name='connors_rsi2_long / 2330 Stock 2330')
-    second = page.get_by_role('button', name='connors_rsi2_long / 2317 Stock 2317')
+    first = page.get_by_role('button', name='sma200_trend / 2330 Stock 2330')
+    second = page.get_by_role('button', name='sma200_trend / 2317 Stock 2317')
     first.click()
     expect(second).to_have_count(0)
     expect(page.get_by_text('引擎版本：未知；資料版本：未知', exact=True)).to_be_visible()

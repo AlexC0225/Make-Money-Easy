@@ -1,9 +1,11 @@
-export const defaultResearchStrategy = 'tw_trend_strength_long'
+import { coverageRules } from '../market/coverage'
 
-export function researchStrategy(params: URLSearchParams, integrated = true) {
-  // Early candidate links omitted the strategy when the workspace defaulted to RSI.
-  return params.get('candidate_strategy') || (integrated && !params.has('candidate_batch')
-    ? defaultResearchStrategy : 'connors_rsi2_long')
+export const defaultResearchStrategy = 'sma200_trend'
+
+export function researchStrategy(params: URLSearchParams, preserveBatch = true) {
+  const key = params.get('candidate_strategy') ?? ''
+  if (preserveBatch && params.has('candidate_batch') && key) return key
+  return Object.hasOwn(coverageRules, key) ? key : defaultResearchStrategy
 }
 
 export function withResearchStrategy(params: URLSearchParams, name: string) {

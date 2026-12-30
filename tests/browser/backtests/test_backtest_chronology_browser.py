@@ -1,17 +1,17 @@
 from tests.browser.backtests.test_backtest_funds_browser import enter_workspace
 from tests.backtests.test_backtest_chronology import set_last_bar
-from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_trend_entry_history
 
 
 def test_member_sees_signal_and_fill_dates_with_complete_equity_curve(client, browser_page):
     from playwright.sync_api import expect
 
-    start, end = seed_rsi_entry_history()
+    start, end = seed_trend_entry_history()
     set_last_bar(end, open_price=110, close_price=120)
     page, url = browser_page
     enter_workspace(client, page, url)
     page.get_by_label("股票代碼 / 投資清單").fill("2330")
-    page.get_by_label("回測策略").select_option("connors_rsi2_long")
+    page.get_by_label("回測策略").select_option("sma200_trend")
     page.get_by_label("開始日期").fill(start.isoformat())
     page.get_by_label("結束日期").fill(end.isoformat())
     page.get_by_label("初始資金").fill("200000")

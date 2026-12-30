@@ -1,6 +1,8 @@
 """Single-person UI, using a synthetic workbook only."""
+from backend.db.session import get_session_factory
 from backend.services.portfolio import personal_assets as assets
 from tests.browser.accounts.test_local_mode_browser import local_workspace
+from tests.market.test_market_coverage import seed
 from tests.portfolio.test_personal_assets import example, workbook
 
 
@@ -8,6 +10,9 @@ def test_import_and_compare_personal_assets_then_open_separate_market_research(l
     from playwright.sync_api import expect
 
     monkeypatch.setattr('backend.api.routes.holding_research.public_material', lambda *args: ([], []))
+    with get_session_factory()() as db:
+        seed(db, '0050', [])
+        db.commit()
     page, url = browser_page
     page.goto(url + '/investments')
     expect(page.get_by_text('尚未匯入本機快照', exact=True)).to_be_visible()
@@ -76,14 +81,15 @@ def test_import_and_compare_personal_assets_then_open_separate_market_research(l
     page.keyboard.press('Escape')
     board.get_by_role('button', name='QQQ').click()
     page.get_by_role('dialog').get_by_role('link', name='美股研究').click()
-    page.get_by_role('link', name='精選股票', exact=True).click()
+    page.get_by_role('link', name='今日機會', exact=True).click()
     assert 'QQQ' not in page.url
     page.goto(url + '/investments')
     scope.get_by_role('button', name='CCC', exact=True).click()
     filters.get_by_role('button', name='全部').click()
     table.get_by_role('button', name='0050 持股明細', exact=True).click()
-    page.get_by_role('dialog').get_by_role('link', name='台股行情與理由').click()
-    expect(page.get_by_role('combobox', name='股票代碼', exact=True)).to_have_value('0050')
+    page.get_by_role('dialog').get_by_role('link', name='台股個股判讀').click()
+    expect(page.get_by_role('heading', name='測試 0050 0050', exact=True)).to_be_visible()
+    expect(page.get_by_role('combobox', name='查詢台股')).to_be_visible()
     page.get_by_role('link', name='美股研究', exact=True).click()
     expect(page.get_by_label('美股代碼')).to_have_value('AAPL')
 

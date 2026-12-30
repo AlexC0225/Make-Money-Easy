@@ -8,10 +8,10 @@ from backend.db.session import get_session_factory
 from backend.db.session import get_engine
 from backend.main import create_app
 from fastapi.testclient import TestClient
-from tests.backtests.test_backtest_funds import seed_legacy_backtest, seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_legacy_backtest, seed_trend_entry_history
 
 
-def run_policy_backtest(client, start, end, *, codes="2330", portfolio=False, strategy="connors_rsi2_long"):
+def run_policy_backtest(client, start, end, *, codes="2330", portfolio=False, strategy="sma200_trend"):
     response = client.post("/api/v1/backtests/run", json={
         "code": codes, "strategy_name": strategy,
         "start_date": start.isoformat(), "end_date": end.isoformat(),
@@ -22,7 +22,7 @@ def run_policy_backtest(client, start, end, *, codes="2330", portfolio=False, st
 
 
 def test_single_stock_and_single_member_portfolio_use_identical_execution(client):
-    start, end = seed_rsi_entry_history()
+    start, end = seed_trend_entry_history()
     single = run_policy_backtest(client, start, end)
     portfolio = run_policy_backtest(client, start, end, portfolio=True)
 
@@ -37,7 +37,7 @@ def test_single_stock_and_single_member_portfolio_use_identical_execution(client
 @pytest.mark.parametrize("codes", [("2330",), ("2330", "2317")])
 @pytest.mark.parametrize("volume", [0, None])
 def test_no_fill_when_daily_volume_cannot_support_a_trade(client, codes, volume):
-    start, end = seed_rsi_entry_history(codes)
+    start, end = seed_trend_entry_history(codes)
     with get_session_factory()() as session:
         for bar in session.query(DailyPrice).filter_by(trade_date=end):
             bar.volume = volume
@@ -51,7 +51,7 @@ def test_no_fill_when_daily_volume_cannot_support_a_trade(client, codes, volume)
 
 @pytest.mark.parametrize("codes", [("2330",), ("2330", "2317")])
 def test_dated_suspension_blocks_fills_without_using_current_stock_status(client, codes):
-    start, end = seed_rsi_entry_history(codes)
+    start, end = seed_trend_entry_history(codes)
     with get_session_factory()() as session:
         for bar in session.query(DailyPrice).filter_by(trade_date=end):
             bar.trading_status = "suspended"
@@ -63,7 +63,7 @@ def test_dated_suspension_blocks_fills_without_using_current_stock_status(client
 
 
 def test_existing_workspace_upgrades_without_losing_prices_or_backtests(client):
-    start, end = seed_rsi_entry_history()
+    start, end = seed_trend_entry_history()
     previous = run_policy_backtest(client, start, end)
     with get_engine().begin() as connection:
         connection.exec_driver_sql("ALTER TABLE daily_prices DROP COLUMN trading_status")
@@ -77,7 +77,7 @@ def test_existing_workspace_upgrades_without_losing_prices_or_backtests(client):
 
 
 def test_legacy_same_close_result_is_labeled_without_recomputing_it(client):
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     result_id = seed_legacy_backtest()
     with get_session_factory()() as session:
         row = session.get(BacktestResult, result_id)
@@ -93,13 +93,14 @@ def test_legacy_same_close_result_is_labeled_without_recomputing_it(client):
 
 
 def test_portfolio_sells_before_using_proceeds_for_another_entry(client):
-    start, buy_date = seed_rsi_entry_history(("2330", "2317"))
+    start, buy_date = seed_trend_entry_history(("2330", "2317"))
     exit_date = buy_date + timedelta(days=1)
     with get_session_factory()() as session:
         bars = session.query(DailyPrice).filter_by(trade_date=buy_date).all()
         for bar in bars:
             is_first = bar.stock.code == "2330"
-            bar.close_price = 120 if is_first else 100
+            bar.close_price = 80 if is_first else 100
+            bar.low_price = bar.close_price - 1
             session.add(DailyPrice(
                 stock_id=bar.stock_id, trade_date=exit_date,
                 open_price=110 if is_first else 100, close_price=120 if is_first else 100,
@@ -107,7 +108,7 @@ def test_portfolio_sells_before_using_proceeds_for_another_entry(client):
             ))
         session.commit()
     response = client.post("/api/v1/backtests/run", json={
-        "code": "2330,2317", "strategy_name": "connors_rsi2_long",
+        "code": "2330,2317", "strategy_name": "sma200_trend",
         "start_date": start.isoformat(), "end_date": exit_date.isoformat(),
         "initial_cash": 100_142, "lot_size": 1000, "max_open_positions": 1,
     })
@@ -121,7 +122,7 @@ def test_portfolio_sells_before_using_proceeds_for_another_entry(client):
 
 
 def test_portfolio_rejects_missing_bar_instead_of_delaying_old_signal(client):
-    start, missing_date = seed_rsi_entry_history(("2330", "2317"))
+    start, missing_date = seed_trend_entry_history(("2330", "2317"))
     end = missing_date + timedelta(days=1)
     with get_session_factory()() as session:
         for bar in session.query(DailyPrice).filter_by(trade_date=missing_date).all():
@@ -149,7 +150,7 @@ def test_strategy_catalog_distinguishes_daily_backtest_from_live_paper_fills(cli
 
 @pytest.mark.parametrize("price", [None, 0, float("inf")])
 def test_invalid_portfolio_open_never_falls_back_to_close(client, price):
-    start, end = seed_rsi_entry_history(("2330", "2317"))
+    start, end = seed_trend_entry_history(("2330", "2317"))
     with get_session_factory()() as session:
         for bar in session.query(DailyPrice).filter_by(trade_date=end):
             bar.open_price = price
@@ -170,7 +171,7 @@ def test_invalid_portfolio_open_never_falls_back_to_close(client, price):
 
 
 def test_current_inactive_stock_does_not_rewrite_historical_tradability(client):
-    start, end = seed_rsi_entry_history()
+    start, end = seed_trend_entry_history()
     with get_session_factory()() as session:
         session.query(Stock).filter_by(code="2330").one().is_active = False
         session.commit()
@@ -182,7 +183,7 @@ def test_source_trading_status_survives_sync_and_an_unspecified_refresh(client):
     from backend.api.deps import get_twstock_client
     from backend.schemas.stock import HistoricalPriceRead
 
-    start, end = seed_rsi_entry_history()
+    start, end = seed_trend_entry_history()
     records = [HistoricalPriceRead(
         trade_date=end, open_price=100, close_price=100, high_price=101, low_price=99,
         volume=100_000, trading_status="suspended",

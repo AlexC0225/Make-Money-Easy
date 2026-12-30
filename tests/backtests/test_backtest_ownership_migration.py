@@ -6,12 +6,12 @@ from backend.config import get_settings
 from backend.db.session import create_db_and_tables, get_engine, get_session_factory
 from backend.main import create_app
 from backend.services.backtests.legacy_backtest_ownership import assign_legacy_backtests
-from tests.backtests.test_backtest_funds import seed_legacy_backtest, seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_legacy_backtest, seed_trend_entry_history
 from tests.backtests.test_member_backtests import downgrade_backtest_ownership
 
 
 def test_copied_legacy_results_keep_values_and_only_verified_owner_can_read(client, tmp_path, monkeypatch):
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     result_id = seed_legacy_backtest()
     before = client.get(f'/api/v1/backtests/{result_id}').json()
     source_url = get_settings().database_url

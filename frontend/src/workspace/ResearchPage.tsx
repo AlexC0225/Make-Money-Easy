@@ -16,7 +16,7 @@ const BacktestsPage = lazy(() => import('../features/backtests/BacktestsPage').t
 const BacktestComparisonPage = lazy(() => import('../features/backtests/BacktestComparisonPage').then(module => ({ default: module.BacktestComparisonPage })))
 const StrategyValidation = lazy(() => import('../features/strategies/StrategyValidation').then(module => ({ default: module.StrategyValidation })))
 const USResearch = lazy(() => import('../features/market/USResearch').then(module => ({ default: module.USResearch })))
-const SelectionWorkspace = lazy(() => import('../features/selection/SelectionWorkspace').then(module => ({ default: module.SelectionWorkspace })))
+import { CloseDesk } from './CloseDesk'
 
 export function ResearchPage() {
   const location = useLocation()
@@ -31,15 +31,12 @@ export function ResearchPage() {
     ?? (result.data && !result.data.is_portfolio ? result.data.stock_code : '')
   const [draft, setDraft] = useState({ value: selectedCode, code: selectedCode })
   const view = location.pathname === '/backtests/compare' ? 'compare'
-    : location.pathname.startsWith('/backtests') ? 'backtest' : params.get('view') ?? 'candidates'
-  const strategyViews = [['validation', '策略驗證'], ['backtest', '回測驗證']]
-  const classic = params.get('mode') === 'classic' || [...params.keys()].some(key => key.startsWith('candidate_'))
-  const marketViews = [['market', '市場總覽'], ['revenue', '基本面'], ['disclosures', '事件'], ['candidates', '精選股票'], ['chart', '行情與理由'], ['us', '美股研究']]
-  const tabs = !localPersonalMode
-    ? [['market', '市場總覽'], ['candidates', '精選股票'], ['chart', '行情與理由'], ['backtest', '回測驗證'], ['validation', '策略驗證'], ['us', '美股研究'], ['watchlist', '我的關注']]
-    : view === 'watchlist' ? [] : ['backtest', 'validation', 'compare'].includes(view) ? strategyViews : marketViews
+    : location.pathname.startsWith('/backtests') ? 'backtest' : params.get('view') ?? (localPersonalMode ? 'market' : 'candidates')
+  if (localPersonalMode) return <CloseDesk requested={view} symbol={selectedCode} />
+  const tabs = [['market', '市場總覽'], ['candidates', '精選股票'], ['chart', '行情與理由'], ['backtest', '回測驗證'], ['validation', '策略驗證'], ['us', '美股研究'], ['us-backtest', '美股回測'], ['watchlist', '我的關注']]
   function target(nextView: string) {
     if (view === 'us' && nextView !== 'us') return `/research?view=${nextView}`
+    if (nextView === 'us-backtest') return '/research?view=us-backtest'
     if (nextView === 'us' && view !== 'us') return '/research?view=us'
     const next = new URLSearchParams(params)
     next.set('view', nextView)
@@ -73,7 +70,7 @@ export function ResearchPage() {
         aria-current={view === key ? 'page' : undefined} to={target(key)}>{label}</Link>)}
     </nav>}
     <Suspense key={view} fallback={<p role="status">載入研究工具中…</p>}>
-      {view === 'us' ? <USResearch key={params.get('symbol') ?? ''} />
+      {view === 'us-backtest' ? <USResearch lab /> : view === 'us' ? <USResearch key={params.get('symbol') ?? ''} />
         : view === 'chart' ? <><DashboardPage key={params.get('symbol') ?? ''} section="market"
         onSymbolSelected={(code) => { if (code !== selectedCode) openStock(code) }} />
         <details><summary>選股理由與批次</summary><CandidateResearch integrated focusedCode={selectedCode || undefined} /></details></>
@@ -83,9 +80,7 @@ export function ResearchPage() {
             : view === 'backtest' ? <BacktestsPage />
               : view === 'compare' ? <BacktestComparisonPage />
                 : view === 'watchlist' ? <ResearchWatchlist />
-                  : localPersonalMode && !classic ? <SelectionWorkspace />
-                    : <>{localPersonalMode && <Link to="/research?view=candidates">返回五路選股</Link>}
-                      <CandidateResearch integrated /></>}
+                  : <CandidateResearch integrated />}
     </Suspense>
   </div>
 }

@@ -2,20 +2,20 @@ from backend.db.models.market_data import DailyPrice
 from backend.db.models.strategy import BacktestResult
 from backend.db.session import get_session_factory
 from tests.browser.backtests.test_backtest_funds_browser import enter_workspace
-from tests.backtests.test_backtest_funds import seed_legacy_backtest, seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_legacy_backtest, seed_trend_entry_history
 
 
 def test_member_sees_saved_policy_and_portfolio_rejection(client, browser_page):
     from playwright.sync_api import expect
 
-    start, end = seed_rsi_entry_history()
+    start, end = seed_trend_entry_history()
     with get_session_factory()() as session:
         session.query(DailyPrice).filter_by(trade_date=end).one().trading_status = "suspended"
         session.commit()
     page, url = browser_page
     enter_workspace(client, page, url)
     page.get_by_label("股票代碼 / 投資清單").fill("2330")
-    page.get_by_label("回測策略").select_option("connors_rsi2_long")
+    page.get_by_label("回測策略").select_option("sma200_trend")
     page.get_by_label("開始日期").fill(start.isoformat())
     page.get_by_label("結束日期").fill(end.isoformat())
     page.get_by_label("以投組模式回測").check()
@@ -29,7 +29,7 @@ def test_member_sees_saved_policy_and_portfolio_rejection(client, browser_page):
 def test_legacy_hybrid_is_not_relabelled_as_the_current_open_policy(client, browser_page):
     from playwright.sync_api import expect
 
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     result_id = seed_legacy_backtest()
     with get_session_factory()() as session:
         session.get(BacktestResult, result_id).strategy_name = "hybrid_tw_strategy"

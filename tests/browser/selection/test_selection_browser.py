@@ -3,10 +3,13 @@ import json
 from urllib.parse import urlsplit
 
 import pytest
+import twstock
 
 from backend.api.deps import get_twstock_client
 from backend.api.routes import selection
-from backend.services.evidence import public_analysis
+from backend.db.session import get_session_factory
+from backend.services.evidence import listed_disclosures, public_analysis
+from tests.market.test_market_coverage import DAYS, NOW, seed
 from tests.browser.accounts.test_local_mode_browser import local_workspace
 from tests.selection.test_selection import BASE, setup
 from tests.market.test_stocks import FakeTwStockClient
@@ -17,6 +20,18 @@ def selection_page(local_workspace, setup, client, browser_page, monkeypatch):
     page, url = browser_page
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
     materials, prompts = [], []
+    # Match the synthetic replay panel's 15 symbols in the independent coverage query.
+    with get_session_factory()() as db:
+        for number in range(2330, 2345):
+            code = str(number)
+            monkeypatch.setitem(twstock.codes, code, twstock.codes['2330'])
+            seed(db, code, DAYS[-21:], last=103, industry='第二產業' if number == 2344 else '示意產業')
+        db.commit()
+    monkeypatch.setattr(listed_disclosures, 'listed_disclosures', lambda: dict(
+        published=NOW.date().isoformat(), fetched_at=NOW.isoformat(), source=listed_disclosures.SOURCE,
+        rows=[dict(symbol='2330', name='測試公司', subject='測試股利公告', description='測試公告原文',
+                   announced_at=NOW.replace(hour=16).isoformat())],
+    ))
 
     def public_material(currency, code):
         materials.append((currency, code))
@@ -49,57 +64,46 @@ def test_selection_filters_replay_and_explicit_one_company_review(selection_page
     from playwright.sync_api import expect
 
     page, materials, prompts = selection_page
-    view = page.locator('.selection-view')
-    rows = view.locator('.sel-row')
-    detail = view.locator('.sel-detail')
+    view = page.locator('.close-opportunities')
+    rows = view.locator('.pick-list button')
+    detail = view.locator('.pick-reading')
 
     def button(name):
         return page.get_by_role('button', name=name, exact=True)
 
-    expect(page.get_by_text('尚無選股紀錄')).to_be_visible()
-    batch = post(page, button('更新選股'), BASE + '/refresh')
+    expect(rows).to_have_count(3)
+    expect(button('查閱公開資料')).to_have_count(0)
+    view.locator('summary').first.click()
+    batch = post(page, button('更新盤後資料'), BASE + '/refresh')
     assert batch['owner'] == 'CCC' and batch['validation_current']
-    expect(rows).to_have_count(10)
-    expect(rows.first).to_contain_text('0050')
-    expect(detail).to_contain_text('跌破支撐')
+    assert batch['validation']['batch_id'] == batch['batch_id']
+    assert set(batch['routes']) == {'sma200_trend', 'momentum_12_1', 'donchian_20_10'}
+    assert batch['routes']['donchian_20_10']['ranked'] == 15
     button('YA').click()
     expect(rows.first).to_contain_text('2330')
-    expect(rows.filter(has_text='0050')).to_have_count(0)
-
-    button('顯示其餘 5 檔').click()
+    expect(rows.first).to_contain_text('持有')
+    expect(detail).to_contain_text('前 20 日最高價')
+    expect(detail).to_contain_text('前 10 日最低價')
+    button('查看符合條件的全部 15 檔 ↓').click()
     expect(rows).to_have_count(15)
     rows.filter(has_text='2344').click()
-    expect(detail).to_contain_text('僅開放優先名單')
+    expect(detail).to_contain_text('2344')
     expect(button('查閱公開資料')).to_have_count(0)
-    button('只看優先名單').click()
-    routes = view.get_by_role('group', name='選股路線')
-    for label in ('產業趨勢', '事件驅動', '動能交易', '技術型態', '基本面成長'):
-        choice = routes.get_by_role('button', name=label)
-        choice.click()
-        expect(choice).to_have_attribute('aria-pressed', 'true')
-        expect(view.locator('.sel-rules')).to_contain_text(label + '門檻')
-        expect(rows).to_have_count(15 if label == '基本面成長' else 0)
-
-    button('查看驗證結果').click()
-    results = view.get_by_role('region', name='五條路線績效')
-    expect(results.locator('tbody tr')).to_have_count(5)
-    for days in ('5 交易日', '20 交易日'):
-        button(days).click()
-        expect(button(days)).to_have_attribute('aria-pressed', 'true')
-        sample = batch['validation']['out_of_sample']['routes']['growth'][days.split()[0]]
-        expect(results.locator('tbody tr').first.locator('td').first).to_contain_text(str(sample['count']))
-    button('樣本內').click()
-    expect(results).to_contain_text(batch['validation']['in_sample']['start'])
-    button('樣本外').click()
-    expect(results).to_contain_text(batch['validation']['out_of_sample']['start'])
-    updated = post(page, button('驗證五條路線'), BASE + '/validate')
-    assert updated['owner'] == 'YA' and updated['batch_id'] != batch['batch_id']
-    assert updated['validation']['batch_id'] == updated['batch_id']
-
+    button('只看優先三檔 ↑').click()
+    for rule in ('sma200_trend', 'momentum_12_1'):
+        page.get_by_label('篩選規則').select_option(rule)
+        expect(view.get_by_text('目前條件 0 檔', exact=False)).to_be_visible()
+        expect(rows).to_have_count(0)
+    page.get_by_label('篩選規則').select_option('donchian_20_10')
+    page.get_by_label('篩選產業').select_option('第二產業')
+    expect(rows).to_have_count(1)
+    expect(detail).to_contain_text('2344')
+    expect(detail).to_contain_text('第 15 ／ 15 檔')
+    page.get_by_label('篩選產業').select_option('')
     rows.filter(has_text='2331').click()
     expect(detail).to_contain_text('2331')
     assert post(page, button('加入關注'), '/api/v1/watchlist')['code'] == '2331'
-    expect(button('已關注')).to_be_disabled()
+    expect(detail.get_by_role('link', name='已關注', exact=False)).to_be_visible()
     rows.filter(has_text='2330').click()
     expect(detail).to_contain_text('2330')
     generate = button('用 ChatGPT 整理')
@@ -117,18 +121,19 @@ def test_selection_filters_replay_and_explicit_one_company_review(selection_page
     page.set_viewport_size({'width': 390, 'height': 844})
     expect(detail).to_be_visible()
     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1')
-    rows.filter(has_text='2331').click()
-    expect(detail).to_be_focused()
-    button('返回清單').click()
-    expect(rows.filter(has_text='2331')).to_be_focused()
     button('CCC').click()
-    expect(rows.first).to_contain_text('0050')
     expect(view).not_to_contain_text('測試公司營收成長。')
     button('YA').click()
     rows.filter(has_text='2330').click()
-    detail.get_by_role('link', name='查行情').click()
-    expect(page.get_by_role('combobox', name='股票代碼', exact=True)).to_have_value('2330')
-    page.get_by_role('link', name='精選股票', exact=True).click()
-    page.get_by_role('link', name='原有技術策略').click()
-    expect(page.get_by_label('候選策略', exact=True)).to_be_visible()
+    detail.get_by_role('link', name='事件').click()
+    expect(page.get_by_label('代碼、公司或公告主旨')).to_have_value('2330')
+    page.get_by_text('測試股利公告').click()
+    expect(page.get_by_text('測試公告原文')).to_be_visible()
+    page.get_by_role('link', name='看個股').click()
+    expect(page.get_by_role('heading', name='測試 2330 2330')).to_be_visible()
+    expect(page.get_by_role('button', name='唐奇安通道突破', exact=False)).to_have_attribute('aria-pressed', 'true')
+    page.get_by_role('link', name='帶入策略驗證', exact=False).click()
+    expect(page.get_by_role('heading', name='策略驗證')).to_be_visible()
+    expect(page.locator('.lab-rules a[aria-current=true]')).to_contain_text('唐奇安通道突破')
+    assert 'owner=YA' in page.url and 'symbol=2330' in page.url
     assert len(prompts) == 1

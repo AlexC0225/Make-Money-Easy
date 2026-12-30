@@ -8,17 +8,17 @@ from backend.db.models.candidate_prices import CandidatePriceSlice
 from backend.db.models.market_data import DailyPrice
 from backend.db.models.stock import Stock
 from backend.db.session import get_session_factory
-from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_trend_entry_history
 from tests.market.test_daily_data_readiness import market_clock
 
 pytestmark = pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], indirect=True)
 
 def test_large_batch_keeps_full_source_price_history_with_shared_slices(client, market_clock):
     codes = ['2330', '2317'] + [str(7000 + n) for n in range(20)]
-    _, end = seed_rsi_entry_history(codes)
+    _, end = seed_trend_entry_history(codes)
     market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
     path = '/api/v1/strategies/candidate-batches'
-    request = {'codes': codes, 'strategy_name': 'connors_rsi2_long'}
+    request = {'codes': codes, 'strategy_name': 'sma200_trend'}
     batch = client.post(path, json=request).json()
     first = path + '/' + batch['id']
     with get_session_factory()() as db:

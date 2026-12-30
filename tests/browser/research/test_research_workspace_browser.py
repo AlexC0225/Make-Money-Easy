@@ -2,7 +2,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from tests.browser.backtests.test_backtest_funds_browser import enter_workspace
-from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_trend_entry_history
 from tests.market.test_daily_data_readiness import market_clock
 from backend.db.models.market_data import DailyPrice
 from backend.db.session import get_session_factory
@@ -13,7 +13,7 @@ from tests.market.test_stocks import FakeTwStockClient
 def test_two_primary_destinations_and_stock_research_stays_in_workspace(client, browser_page, market_clock):
     from playwright.sync_api import expect
 
-    _, end = seed_rsi_entry_history()
+    _, end = seed_trend_entry_history()
     market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
     with get_session_factory()() as db:
         db.query(DailyPrice).update({'turnover': 100_000_000})
@@ -25,8 +25,8 @@ def test_two_primary_destinations_and_stock_research_stays_in_workspace(client, 
     expect(primary.get_by_role('link')).to_have_count(2)
     expect(primary.get_by_role('link', name='股票研究', exact=True)).to_be_visible()
     expect(primary.get_by_role('link', name='我的投資', exact=True)).to_be_visible()
-    expect(page.get_by_label('候選策略', exact=True)).to_have_value('tw_trend_strength_long')
-    page.get_by_label('候選策略', exact=True).select_option('connors_rsi2_long')
+    expect(page.get_by_label('候選策略', exact=True)).to_have_value('sma200_trend')
+    page.get_by_label('候選策略', exact=True).select_option('sma200_trend')
     page.get_by_role('button', name='更新精選清單', exact=True).click()
     row = page.get_by_role('article', name='股票 2330 研究詳情', exact=True)
     expect(row).to_be_visible()
@@ -42,10 +42,10 @@ def test_two_primary_destinations_and_stock_research_stays_in_workspace(client, 
 def test_candidate_identity_survives_tabs_submission_and_result_link(client, browser_page, market_clock):
     from playwright.sync_api import expect
 
-    start, end = seed_rsi_entry_history(('2454',))
+    start, end = seed_trend_entry_history(('2454',))
     market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
-    batch = client.post('/api/v1/strategies/candidate-batches', json={'strategy_name': 'connors_rsi2_long'}).json()
+    batch = client.post('/api/v1/strategies/candidate-batches', json={'strategy_name': 'sma200_trend'}).json()
     page, url = browser_page
     enter_workspace(client, page, url)
     page.goto(f"{url}/research?candidate_batch={batch['id']}")
@@ -70,14 +70,14 @@ def test_candidate_identity_survives_tabs_submission_and_result_link(client, bro
 def test_editing_general_backtest_uses_the_submitted_stock_identity(client, browser_page, market_clock):
     from playwright.sync_api import expect
 
-    start, end = seed_rsi_entry_history(('2330', '2454'))
+    start, end = seed_trend_entry_history(('2330', '2454'))
     market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
     page, url = browser_page
     enter_workspace(client, page, url)
     page.goto(f'{url}/research?view=backtest&symbol=2454')
     page.get_by_label('股票代碼 / 投資清單', exact=True).fill('2330')
-    page.get_by_label('回測策略', exact=True).select_option('connors_rsi2_long')
+    page.get_by_label('回測策略', exact=True).select_option('sma200_trend')
     page.get_by_label('開始日期', exact=True).fill(start.isoformat())
     page.get_by_label('結束日期', exact=True).fill(end.isoformat())
     page.get_by_role('button', name='檢查回測資料', exact=True).click()

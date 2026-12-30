@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
-import { price, type TechnicalBar, type TechnicalReview } from './technicals'
+import { currentPriceLevel, price, type TechnicalBar, type TechnicalReview } from './technicals'
 
 const averages = {
   ma5: '#c17426', ma10: 'var(--ma10,#39586b)', ma20: '#416eb0',
@@ -32,7 +32,10 @@ function seriesPath(bars: TechnicalBar[], key: Average | 'volume_ma20', x: (i: n
   return line
 }
 
-export function KLineChart({ review }: { review: TechnicalReview }) {
+type ChartReview = Pick<TechnicalReview, 'entry' | 'bars' | 'strategy'>
+  & Partial<Pick<TechnicalReview, 'holding' | 'holding_strategy'>>
+
+export function KLineChart({ review }: { review: ChartReview }) {
   const { entry, holding, bars, strategy } = review
   const frame = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(800)
@@ -44,12 +47,7 @@ export function KLineChart({ review }: { review: TechnicalReview }) {
   const [period, setPeriod] = useState(60)
   const [offset, setOffset] = useState(0)
   const [cursor, setCursor] = useState<number | null>(null)
-  const [active, setActive] = useState<Average[]>(() => {
-    if (strategy === 'connors_rsi2_long') return ['ma20', 'ma200']
-    if (strategy === 'tw_momentum_breakout_long') return ['ma10', 'ma20', 'ma60']
-    if (strategy === 'tw_daily_open_momentum_long') return ['ma20', 'ma60', 'ma120']
-    return ['ma20', 'ma60']
-  })
+  const [active, setActive] = useState<Average[]>(() => strategy === 'sma200_trend' ? ['ma200'] : [])
 
   const count = period || bars.length
   const maxOffset = Math.max(0, bars.length - count)
@@ -58,13 +56,14 @@ export function KLineChart({ review }: { review: TechnicalReview }) {
   const index = Math.min(cursor ?? rows.length - 1, rows.length - 1)
   const bar = rows[index]
   const assessment = holding ?? entry
+  const exitStrategy = review.holding_strategy?.strategy_name ?? strategy
   // Price lines only apply to the last analysed day. Hide them during historical panning.
-  const levels = end < bars.length ? [] : [
-    { title: entry?.trigger_label, value: entry?.trigger, colour: '#9e600c' },
-    { title: assessment?.structure_label, value: assessment?.structure_level, colour: '#416eb0' },
-    { title: holding ? '持倉保護價' : '試算保護價', value: assessment?.protective_stop, colour: '#b44033' },
+  const latestLevels = [
+    { title: entry?.trigger_label, value: currentPriceLevel(strategy, entry?.trigger), colour: 'var(--accent,#9e600c)' },
+    { title: assessment?.structure_label, value: currentPriceLevel(exitStrategy, assessment?.structure_level), colour: 'var(--fall,#416eb0)' },
     { title: '進場參考價', value: holding?.entry_price, colour: 'var(--dim,#4b5752)' },
   ].filter((level, i, all) => level.value != null && level.value > 0 && all.findIndex(item => item.value === level.value) === i)
+  const levels = end < bars.length ? [] : latestLevels
   const validRows = rows.filter(isCandle)
   const prices = [
     ...validRows.flatMap(item => [item.low_price!, item.high_price!]),
@@ -99,7 +98,10 @@ export function KLineChart({ review }: { review: TechnicalReview }) {
         {timeframes.map(days => <button type="button" aria-pressed={period === days} key={days}
           onClick={() => { setPeriod(days); setOffset(0); setCursor(null) }}>{days ? `${days} 日` : '全部'}</button>)}
       </div>
-      <span>紅 K 收高於開・綠 K 收低於開 · {rows[0]?.trade_date} — {rows.at(-1)?.trade_date}</span>
+      <span style={{ color: 'var(--dim,#536c66)' }}>
+        <span style={{ color: 'var(--rise,#c3473d)' }}>收高於開</span> · <span style={{ color: 'var(--fall,#0b805e)' }}>收低於開</span>
+        {' · '}{rows[0]?.trade_date} — {rows.at(-1)?.trade_date}
+      </span>
     </div>
     <div className="daily-chart__legend" role="group" aria-label="切換均線">
       {averageKeys.map(key => <button type="button" key={key} aria-pressed={active.includes(key)}
@@ -167,7 +169,7 @@ export function KLineChart({ review }: { review: TechnicalReview }) {
         onChange={event => scrollTo(maxOffset - Number(event.currentTarget.value))} />
       <button type="button" disabled={!offset} onClick={() => scrollTo(offset - count)} aria-label="較新行情"><ArrowRight size={16} /></button>
     </div>}
-    <small id="chart-keyboard-help">在圖上移動游標，或聚焦後用 ← → 逐日檢視。{offset ? '回到最新區間可查看價位線。' : '虛線為分析日價位。'}
+    <small id="chart-keyboard-help">在圖上移動游標，或聚焦後用 ← → 逐日檢視。{latestLevels.length > 0 && (offset ? '回到最新區間可查看價位線。' : '虛線為分析日價位。')}
       {validRows.length !== rows.length && ' × 表示當日價量不完整，未補價。'}</small>
   </div>
 }

@@ -67,12 +67,12 @@ def archive_reports() -> dict[str, str]:
     return status
 
 
-def recent_disclosures(symbol: str, days: int = 30) -> list[dict]:
-    """Read the latest complete edition per publication day, newest statements first."""
+def recent_disclosures(symbol: str | None, days: int = 30, *, now: datetime | None = None) -> list[dict]:
+    """Read one latest edition per day. A null symbol requests the whole market in one query."""
     path = ARCHIVE_DIR / 'disclosures.sqlite3'
     if days < 1 or not path.is_file():
         return []
-    now = _now()
+    now = (now or _now()).astimezone(timezone.utc)
     today = now.astimezone(TAIPEI).date()
     start = today - timedelta(days=days - 1)
     query = '''
@@ -94,12 +94,12 @@ def recent_disclosures(symbol: str, days: int = 30) -> list[dict]:
                 if report['source'] != DISCLOSURES_SOURCE:
                     continue
                 for row in report['rows']:
-                    if row['symbol'] != symbol:
+                    if symbol is not None and row['symbol'] != symbol:
                         continue
                     announced = datetime.fromisoformat(row['announced_at'])
                     if announced > now or announced.astimezone(TAIPEI).date() < start:
                         continue
-                    key = (row['announced_at'], row['subject'])
+                    key = (row['symbol'], row['announced_at'], row['subject'])
                     rows.setdefault(key, dict(row, published=published, source=DISCLOSURES_SOURCE,
                                               fetched_at=datetime.fromisoformat(fetched_at).isoformat()))
     except (sqlite3.Error, ValueError, TypeError, KeyError) as exc:

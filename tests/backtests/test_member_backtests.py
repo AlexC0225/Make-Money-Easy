@@ -1,6 +1,6 @@
 import pytest
 
-from tests.backtests.test_backtest_funds import run_rsi_backtest, seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import run_trend_backtest, seed_trend_entry_history
 from tests.portfolio.test_member_portfolio import second_member
 
 
@@ -31,12 +31,12 @@ def downgrade_backtest_ownership(engine):
 
 
 def test_members_only_list_and_read_their_own_backtest_results(client):
-    start, end = seed_rsi_entry_history()
-    first = run_rsi_backtest(client, start, end, initial_cash=100_142)
+    start, end = seed_trend_entry_history()
+    first = run_trend_backtest(client, start, end, initial_cash=100_142)
     with second_member(client)[0] as member:
         assert member.get('/api/v1/backtests').json() == []
         assert member.get(f"/api/v1/backtests/{first['id']}").status_code == 404
-        second = run_rsi_backtest(member, start, end, initial_cash=10_000)
+        second = run_trend_backtest(member, start, end, initial_cash=10_000)
         assert [row['id'] for row in member.get('/api/v1/backtests').json()] == [second['id']]
         assert member.get(f"/api/v1/backtests/{second['id']}").json()['result']['final_equity'] == 10_000
         assert client.get(f"/api/v1/backtests/{second['id']}").status_code == 404
@@ -47,7 +47,7 @@ def test_members_only_list_and_read_their_own_backtest_results(client):
 def test_legacy_results_keep_unknown_versions_and_original_values(client):
     from tests.backtests.test_backtest_funds import seed_legacy_backtest
 
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     result_id = seed_legacy_backtest()
     response = client.get(f'/api/v1/backtests/{result_id}')
     assert response.status_code == 200
@@ -63,7 +63,7 @@ def test_migration_quarantines_unknown_owners_until_operator_confirms_provenance
     from backend.db.session import create_db_and_tables, get_engine, get_session_factory
     from tests.backtests.test_backtest_funds import seed_legacy_backtest
 
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     confirmed = seed_legacy_backtest()
     uncertain = seed_legacy_backtest()
     original = client.get(f'/api/v1/backtests/{confirmed}').json()
@@ -87,11 +87,11 @@ def test_migration_quarantines_unknown_owners_until_operator_confirms_provenance
 
 
 def test_member_cannot_create_backtests_for_another_member(client):
-    start, end = seed_rsi_entry_history()
+    start, end = seed_trend_entry_history()
     with second_member(client)[0] as member:
         for caller, claimed in ((client, 2), (member, 1)):
             response = caller.post('/api/v1/backtests/run', json={
-                'user_id': claimed, 'code': '2330', 'strategy_name': 'connors_rsi2_long',
+                'user_id': claimed, 'code': '2330', 'strategy_name': 'sma200_trend',
                 'start_date': start.isoformat(), 'end_date': end.isoformat(), 'initial_cash': 10_000,
             })
             assert response.status_code == 404
@@ -103,7 +103,7 @@ def test_operator_recovery_cannot_reassign_results_or_partially_apply_invalid_id
     from backend.services.backtests.legacy_backtest_ownership import assign_legacy_backtests
     from tests.backtests.test_backtest_funds import seed_legacy_backtest
 
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     owned = seed_legacy_backtest()
     unknown = seed_legacy_backtest(owner_id=None)
     with second_member(client)[0] as member:
@@ -122,7 +122,7 @@ def test_operator_recovery_requires_successful_outer_commit(client):
     from backend.services.backtests.legacy_backtest_ownership import assign_legacy_backtests
     from tests.backtests.test_backtest_funds import seed_legacy_backtest
 
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     unknown = seed_legacy_backtest(owner_id=None)
     with get_session_factory()() as db:
         assign_legacy_backtests(db, login='researcher', result_ids=[unknown], evidence='Verified result, but operator transaction was cancelled.')

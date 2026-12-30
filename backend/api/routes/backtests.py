@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from backend.api.deps import get_db_session, get_twstock_client, owned_user_id, require_member
+from backend.api.deps import get_db_session, get_twstock_client, owned_user_id, require_member, simulation_cash
 from backend.services.research.research_history import HistoryRequest, prepare_history
 from backend.services.research.strategy_service import StrategyServiceError
 from backend.services.market.trading_calendar_service import TradingCalendarServiceError
@@ -30,16 +30,19 @@ def _normalize_codes(raw_value: str) -> list[str]:
     return normalized
 
 
-def _backtest_spec(payload: BacktestRunRequest, member: User) -> BacktestSpec:
+def _backtest_spec(payload: BacktestRunRequest, member: User, db: Session) -> BacktestSpec:
+    owner_id = owned_user_id(member, payload.user_id)
+    amount, source = simulation_cash(db, payload.cash_scope, payload.initial_cash)
     return BacktestSpec(
         source_candidate_batch_id=payload.source_candidate_batch_id,
         portfolio_mode=payload.portfolio_mode,
-        user_id=owned_user_id(member, payload.user_id),
+        user_id=owner_id,
         codes=_normalize_codes(payload.code),
         strategy_name=payload.strategy_name,
         start_date=payload.start_date,
         end_date=payload.end_date,
-        initial_cash=payload.initial_cash,
+        initial_cash=amount,
+        cash_source=source,
         position_sizing_mode=payload.position_sizing_mode,
         lot_size=payload.lot_size,
         cash_allocation_pct=payload.cash_allocation_pct,
@@ -54,7 +57,7 @@ def run_backtest(
     member: User = Depends(require_member),
 ) -> BacktestResultRead:
     service = BacktestService(db)
-    spec = _backtest_spec(payload, member)
+    spec = _backtest_spec(payload, member, db)
 
     for attempt in range(LOCK_RETRY_ATTEMPTS):
         try:
@@ -107,7 +110,7 @@ def get_backtest_result(
 
 @router.post('/preflight')
 def preflight_backtest(payload: BacktestRunRequest, db: Session = Depends(get_db_session), member: User = Depends(require_member)):
-    spec = _backtest_spec(payload, member)
+    spec = _backtest_spec(payload, member, db)
     try:
         return BacktestService(db).preflight(spec)
     except BacktestServiceError as exc:

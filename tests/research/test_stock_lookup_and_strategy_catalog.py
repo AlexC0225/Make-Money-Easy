@@ -45,7 +45,8 @@ def test_strategy_catalog_lists_available_strategies(client):
 
     assert catalog_response.status_code == 200
     catalog = catalog_response.json()
-    strategy_names = {item["name"] for item in catalog}
-    assert "hybrid_tw_strategy" in strategy_names
-    assert "connors_rsi2_long" in strategy_names
-    assert "tw_momentum_breakout_long" in strategy_names
+    assert {item['name']: item['minimum_required_history'] for item in catalog} == {
+        'sma200_trend': 200, 'donchian_20_10': 21, 'momentum_12_1': 253,
+    }
+    assert len(catalog) == 3
+    assert all(item['execution_timing'] == 'next_market_open' for item in catalog)

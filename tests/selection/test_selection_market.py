@@ -62,7 +62,7 @@ def test_120_sessions_with_local_receipts_and_fixed_query_budget(db, monkeypatch
     for day in panel.dates:
         eligible = panel.eligible(day)
         index = days.index(day)
-        assert [bar.trade_date for bar in eligible['2330']['bars']] == days[index - 64:index + 1]
+        assert [bar.trade_date for bar in eligible['2330']['bars']] == days[max(0, index - 252):index + 1]
         assert ('2317' in eligible) == (days[-21] not in days[index - 19:index + 1])
         assert eligible['2330']['name'] == '測試 2330'
         assert eligible['2330']['industry'] == '測試業'
@@ -97,14 +97,14 @@ def test_daily_exchange_receipts_can_confirm_days_before_monthly_refresh(db, mon
 
 
 def test_shallow_history_keeps_latest_but_excludes_warmup_from_replay(db):
-    seed(db, days=DAYS[-64:])
+    seed(db, days=DAYS[-20:])
     db.commit()
     panel = load_market(db, sessions=120)
     assert panel.dates == DAYS[-1:] and not panel.eligible(DAYS[-1])
     seed(db, code='2317', days=DAYS[-90:])
     db.commit()
     panel = load_market(db, sessions=120)
-    assert panel.dates == DAYS[-26:] and set(panel.eligible(panel.dates[0])) == {'2317'}
+    assert panel.dates == DAYS[-70:] and set(panel.eligible(panel.dates[0])) == {'2317'}
 
 
 def test_source_confirmation_calendar_outage_and_missing_latest_close(db, monkeypatch):
@@ -112,12 +112,12 @@ def test_source_confirmation_calendar_outage_and_missing_latest_close(db, monkey
         load_market(db)
     seed(db)
     other = seed(db, '2317')
-    db.execute(update(DailyPrice).where(DailyPrice.stock_id == other, DailyPrice.trade_date == DAYS[-65])
-               .values(source_fetched_at=datetime.combine(DAYS[-65], time(9, 59), timezone.utc)))
+    db.execute(update(DailyPrice).where(DailyPrice.stock_id == other, DailyPrice.trade_date == DAYS[-21])
+               .values(source_fetched_at=datetime.combine(DAYS[-21], time(9, 59), timezone.utc)))
     db.commit()
     panel = load_market(db)
     assert set(panel.eligible(DAYS[-1])) == {'2330'}
-    assert set(panel.bars[DAYS[-65]]) == {'2330'}
+    assert set(panel.bars[DAYS[-21]]) == {'2330'}
     with monkeypatch.context() as m:
         m.setattr(daily_data_readiness, 'market_now', lambda: NOW.replace(hour=17, minute=59))
         assert load_market(db).dates == [DAYS[-2]]
@@ -143,11 +143,11 @@ def test_source_confirmation_calendar_outage_and_missing_latest_close(db, monkey
 def test_invalid_price_breaks_history_without_removing_other_stocks(db, change):
     seed(db)
     other = seed(db, '2317')
-    db.execute(update(DailyPrice).where(DailyPrice.stock_id == other, DailyPrice.trade_date == DAYS[-42])
+    db.execute(update(DailyPrice).where(DailyPrice.stock_id == other, DailyPrice.trade_date == DAYS[-12])
                .values(**change))
     db.commit()
     panel = load_market(db)
-    assert set(panel.bars[DAYS[-42]]) == {'2330'}
+    assert set(panel.bars[DAYS[-12]]) == {'2330'}
     assert set(panel.eligible(DAYS[-1])) == {'2330'}
 
 
@@ -223,3 +223,19 @@ def test_disclosure_revisions_replace_the_entire_day_and_dedupe_across_days(db):
     assert [e['description'] for e in panel.reports(DAYS[-2])['disclosures']['2330']] == ['修訂']
     events = panel.reports(DAYS[-1])['disclosures']['2330']
     assert [(e['subject'], e['description']) for e in events] == [('新公告', '原文'), ('得標', '再修訂')]
+
+
+def test_a_gap_only_blocks_rules_still_relying_on_it(db):
+    from backend.services.selection.selection_rules import screen
+
+    seed(db, days=DAYS)
+    other = seed(db, '2317', DAYS)
+    db.execute(delete(DailyPrice).where(DailyPrice.stock_id == other, DailyPrice.trade_date == DAYS[-42]))
+    db.commit()
+    today = DAYS[-1]
+    stocks = load_market(db).eligible(today)
+    assert len(stocks['2317']['bars']) == 41
+    results = screen(stocks, today)
+    assert results['donchian_20_10']['pool'] == {'2330', '2317'}
+    assert results['sma200_trend']['pool'] == {'2330'}
+    assert results['momentum_12_1']['pool'] == set()

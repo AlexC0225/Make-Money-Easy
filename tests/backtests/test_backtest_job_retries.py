@@ -1,6 +1,6 @@
 import pytest
 
-from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_trend_entry_history
 from tests.backtests.test_backtest_jobs import job_request, run_worker_once
 
 
@@ -8,7 +8,7 @@ pytestmark = pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], i
 
 
 def test_repeated_submission_finds_original_job_before_and_after_completion(client):
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     headers = {'Idempotency-Key': 'research-submission-001'}
     original = client.post('/api/v1/backtest-jobs', json=job_request(), headers=headers)
     assert original.status_code == 202, original.text
@@ -37,7 +37,7 @@ def test_repeated_submission_finds_original_job_before_and_after_completion(clie
 def test_existing_jobs_survive_idempotency_schema_upgrade(client):
     from backend.db.session import create_db_and_tables, get_engine
 
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     original = client.post('/api/v1/backtest-jobs', json=job_request()).json()
     with get_engine().begin() as db:
         if db.dialect.name == 'sqlite':
@@ -78,7 +78,7 @@ def test_concurrent_submissions_and_member_scopes_keep_one_job_per_intent(client
     from fastapi.testclient import TestClient
     from tests.portfolio.test_member_portfolio import second_member
 
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     headers = {'Idempotency-Key': 'parallel-research-001', 'X-MME-Request': '1'}
     barrier = Barrier(3)
 
@@ -108,7 +108,7 @@ def test_failed_retry_preserves_original_and_repeated_retry_finds_same_attempt(c
     from backend.db.session import get_session_factory
     from tests.portfolio.test_member_portfolio import second_member
 
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     original = client.post('/api/v1/backtest-jobs', json=job_request()).json()
     path = f"/api/v1/backtest-jobs/{original['id']}"
     assert client.post(path + '/retry', headers={'Idempotency-Key': 'not-failed-yet-001'}).status_code == 409
@@ -138,3 +138,28 @@ def test_failed_retry_preserves_original_and_repeated_retry_finds_same_attempt(c
     assert client.get(path).json() == failed
     assert client.post(path + '/retry', headers=headers).json()['id'] == attempt['id']
     assert len(client.get('/api/v1/backtests').json()) == 1
+
+
+def test_retired_job_is_readable_but_cannot_run_or_return_to_the_queue(client):
+    from copy import deepcopy
+    from backend.db.models.backtest_job import BacktestJob
+    from backend.db.session import get_session_factory
+    from backend.jobs.backtests import run_once
+
+    seed_trend_entry_history()
+    queued = client.post('/api/v1/backtest-jobs', json=job_request()).json()
+    path = f"/api/v1/backtest-jobs/{queued['id']}"
+    with get_session_factory()() as db:
+        row = db.get(BacktestJob, queued['id'])
+        snapshot = deepcopy(row.experiment_json)
+        snapshot['strategy']['name'] = snapshot['request']['strategy_name'] = 'retired'
+        row.experiment_json = snapshot
+        db.commit()
+    assert run_once()
+    archived = client.get(path).json()
+    assert archived['status'] == 'failed' and archived['error_code'] == 'snapshot_unavailable'
+    assert archived['request']['strategy_name'] == 'retired'
+    assert client.post(path + '/retry').status_code == 409
+    assert not run_once()
+    assert client.get(path).json() == archived
+    assert client.get('/api/v1/backtests').json() == []

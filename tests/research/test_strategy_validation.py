@@ -28,17 +28,17 @@ def seed_validation():
             db.add(stock)
             db.flush()
             # 2330 gets a higher entry score than 2317. 2308 fails liquidity. 0050 is an ETF.
-            closes = [90] * 197 + [105, 100, 100.1 if code == '2317' else 99, 110, 109, 108, 107, 111, 113, 115]
+            closes = [90] * 197 + [105, 100, 99 if code == '2317' else 100.1, 80, 109, 108, 107, 111, 113, 115]
             for i, (trade_date, close) in enumerate(zip(days, closes, strict=True)):
                 db.add(DailyPrice(
                     stock_id=stock.id, trade_date=trade_date, close_price=close,
-                    high_price=close + 1, low_price=min(close, 100) - 1,
+                    high_price=max(close, 100) + 1, low_price=min(close, 100) - 1,
                     open_price=100 if i == 200 else close,
                     volume=2_000_000, turnover=1 if code == '2308' or i == 200 else 200_000_000,
                     source_fetched_at=datetime.combine(trade_date, time(11), timezone.utc),
                 ))
         db.commit()
-    return dict(strategy_name='connors_rsi2_long', start_date=days[199].isoformat(),
+    return dict(strategy_name='sma200_trend', start_date=days[199].isoformat(),
                 split_date=days[203].isoformat(), end_date=days[-1].isoformat(), initial_cash=1_000_000,
                 max_open_positions=1, cash_allocation_pct=50, slippage_bps=10), days
 
@@ -150,8 +150,8 @@ def test_liquid_lower_rank_is_filled_after_an_exit_frees_the_slot(client):
         ('2330', 'SELL'), ('2317', 'BUY')]
 
 
-@pytest.mark.parametrize('strategy', ['tw_trend_strength_long', 'tw_base_breakout_long', 'tw_trend_pullback_long'])
-def test_structural_holdout_matches_live_research_entry_evidence(client, strategy, monkeypatch):
+@pytest.mark.parametrize('strategy', ['sma200_trend', 'donchian_20_10', 'momentum_12_1'])
+def test_classic_holdout_matches_live_research_entry_evidence(client, strategy, monkeypatch):
     from zoneinfo import ZoneInfo
     from backend.services.market import daily_data_readiness
     from tests.research.test_technical_workspace import seed_pattern
@@ -172,20 +172,21 @@ def test_structural_holdout_matches_live_research_entry_evidence(client, strateg
     assert holdout['trades'][0]['date'] > split.isoformat()
 
 
-def test_gap_during_persistent_trend_is_visible_even_after_another_warmup(client):
+def test_gap_blocks_exit_only_until_rolling_history_is_complete_again(client):
     from tests.research.test_technical_workspace import seed_pattern
 
     seed_pattern({})
     with get_session_factory()() as db:
         bars = db.query(DailyPrice).order_by(DailyPrice.trade_date).all()
-        payload = dict(strategy_name='tw_trend_strength_long', start_date=bars[65].trade_date.isoformat(),
+        payload = dict(strategy_name='donchian_20_10', start_date=bars[65].trade_date.isoformat(),
                        split_date=bars[185].trade_date.isoformat(), end_date=bars[200].trade_date.isoformat())
         db.delete(bars[90])
         db.commit()
     study = validate(client, payload)['result']['samples'][0]
     assert study['trades'][0]['side'] == 'BUY'
     assert study['days'][-1]['ready'] == 1
-    assert study['days'][-1]['unchecked_holdings'] == ['2330']
+    assert any(day['unchecked_holdings'] == ['2330'] for day in study['days'])
+    assert study['days'][-1]['unchecked_holdings'] == []
 
 
 def test_repeated_submission_is_private_and_does_not_duplicate_pending_work(client):
@@ -196,6 +197,24 @@ def test_repeated_submission_is_private_and_does_not_duplicate_pending_work(clie
     assert len(client.get(PATH).json()) == 1
     assert run_once()
     assert client.post(PATH, json={**payload, 'slippage_bps': 0}).status_code == 202
+
+
+def test_retired_rule_cannot_start_validation_or_be_substituted_for_a_queued_study(client):
+    from backend.db.models.strategy_validation import StrategyValidationJob
+
+    payload, _ = seed_validation()
+    assert client.post(PATH, json={**payload, 'strategy_name': 'retired'}).status_code == 400
+    queued = client.post(PATH, json=payload).json()
+    with get_session_factory()() as db:
+        row = db.get(StrategyValidationJob, queued['id'])
+        row.request = dict(row.request, strategy_name='retired')
+        db.commit()
+    assert run_once()
+    archived = client.get(f"{PATH}/{queued['id']}").json()
+    assert archived['status'] == 'failed' and archived['result'] is None
+    assert archived['request']['strategy_name'] == 'retired'
+    assert not run_once()
+    assert client.get('/api/v1/portfolio/trades').json() == []
 
 
 def test_market_top20_is_frozen_before_personal_exclusions_and_holdings(client):
@@ -213,10 +232,10 @@ def test_market_top20_is_frozen_before_personal_exclusions_and_holdings(client):
             for i, day in enumerate(days):
                 close = 100 + i
                 db.add(DailyPrice(stock_id=stock.id, trade_date=day, close_price=close, open_price=close,
-                                  high_price=close + 1, low_price=close - 1, volume=2_000_000, turnover=200_000_000,
+                                  high_price=close + .5, low_price=close - 1, volume=2_000_000, turnover=200_000_000,
                                   source_fetched_at=datetime.combine(day, time(11), timezone.utc)))
         db.commit()
-    payload = dict(strategy_name='tw_trend_strength_long', start_date=days[64].isoformat(),
+    payload = dict(strategy_name='donchian_20_10', start_date=days[64].isoformat(),
                    split_date=days[72].isoformat(), end_date=days[-1].isoformat(), use_exclusions=True)
     assert client.put('/api/v1/watchlist/exclusions/' + codes[0]).status_code == 204
     created = client.post(PATH, json=payload)

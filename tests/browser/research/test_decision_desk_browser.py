@@ -2,14 +2,14 @@ from datetime import datetime, time
 from zoneinfo import ZoneInfo
 
 from tests.browser.backtests.test_backtest_funds_browser import enter_workspace
-from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_trend_entry_history
 from tests.market.test_daily_data_readiness import market_clock
 
 
 def test_member_opens_breadth_and_records_a_skipped_trade_without_placing_orders(client, browser_page, market_clock):
     from playwright.sync_api import expect
 
-    _, end = seed_rsi_entry_history()
+    _, end = seed_trend_entry_history()
     market_clock['now'] = datetime.combine(end, time(19), ZoneInfo('Asia/Taipei'))
     page, url = browser_page
     enter_workspace(client, page, url)
@@ -17,8 +17,10 @@ def test_member_opens_breadth_and_records_a_skipped_trade_without_placing_orders
     page.get_by_role('link', name='市場總覽', exact=True).click(timeout=5000)
     expect(page.get_by_text('2025-10-09', exact=True).first).to_be_visible()
     page.get_by_role('link', name='精選股票', exact=True).click()
-    expect(page.get_by_role('button', name='趨勢動能')).to_have_attribute('aria-pressed', 'true')
-    page.get_by_label('候選策略', exact=True).select_option('connors_rsi2_long')
+    expect(page.get_by_role('button', name='200 日均線趨勢')).to_have_attribute('aria-pressed', 'true')
+    page.get_by_role('button', name='唐奇安通道突破').click()
+    expect(page.get_by_label('候選策略', exact=True)).to_have_value('donchian_20_10')
+    page.get_by_label('候選策略', exact=True).select_option('sma200_trend')
     page.get_by_role('button', name='更新精選清單').click()
     card = page.get_by_role('article', name='股票 2330 研究詳情')
     card.get_by_text('記錄交易決策', exact=True).click()

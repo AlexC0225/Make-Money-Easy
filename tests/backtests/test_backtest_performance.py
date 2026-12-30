@@ -4,15 +4,18 @@ import pytest
 
 from backend.db.models.market_data import DailyPrice
 from backend.db.session import get_session_factory
-from tests.backtests.test_backtest_funds import seed_rsi_entry_history, seed_legacy_backtest
+from tests.backtests.test_backtest_funds import seed_trend_entry_history, seed_legacy_backtest
 
 
 def seed_drawdown_history():
-    start, buy_date = seed_rsi_entry_history()
+    start, buy_date = seed_trend_entry_history()
     end = buy_date + timedelta(days=1)
     with get_session_factory()() as session:
         bar = session.query(DailyPrice).filter_by(trade_date=buy_date).one()
+        session.query(DailyPrice).filter(DailyPrice.trade_date < start).update({
+            'open_price': 80, 'high_price': 81, 'low_price': 79, 'close_price': 80})
         bar.close_price = 89
+        bar.low_price = 88
         session.add(DailyPrice(
             stock_id=bar.stock_id, trade_date=end, open_price=95, close_price=94.5555555556,
             high_price=96, low_price=94, volume=100_000,
@@ -23,7 +26,7 @@ def seed_drawdown_history():
 
 def run_performance_backtest(client, start, end, **overrides):
     response = client.post('/api/v1/backtests/run', json={
-        'code': '2330', 'strategy_name': 'connors_rsi2_long',
+        'code': '2330', 'strategy_name': 'sma200_trend',
         'start_date': start.isoformat(), 'end_date': end.isoformat(),
         'initial_cash': 1000, 'position_sizing_mode': 'cash_percent',
         'cash_allocation_pct': 100, **overrides,
@@ -62,7 +65,7 @@ def test_performance_includes_initial_capital_and_explains_open_loss(client, por
 
 @pytest.mark.parametrize('one_day', [False, True])
 def test_undefined_metrics_are_null_with_explicit_states(client, one_day):
-    start, end = seed_rsi_entry_history()
+    start, end = seed_trend_entry_history()
     created = run_performance_backtest(client, start, start if one_day else end, initial_cash=100)
     metrics = created['result']['performance']['metrics']
     assert metrics['win_rate'] == {'value': None, 'status': 'no_trades'}
@@ -93,16 +96,16 @@ def test_closed_pnl_includes_both_fees_and_sell_tax(client, sell_price, expected
     assert report['metrics']['sharpe_ratio']['status'] == 'ok'
     assert report['return_sample_count'] == 3
     if sell_price == 110:
-        # Returns: 0, .179, -93/1179; population deviation, annualization sqrt(252).
-        assert created['sharpe_ratio'] == pytest.approx(4.910326, abs=0.000001)
+        # Returns: 0, -.181, 267/819; population deviation, annualization sqrt(252).
+        assert created['sharpe_ratio'] == pytest.approx(3.657537, abs=0.000001)
 
 
 def seed_exit_history(sell_price=110):
-    start, buy_date = seed_rsi_entry_history()
+    start, buy_date = seed_trend_entry_history()
     end = buy_date + timedelta(days=1)
     with get_session_factory()() as session:
         bar = session.query(DailyPrice).filter_by(trade_date=buy_date).one()
-        bar.close_price = 120  # Real RSI strategy exits after this close.
+        bar.close_price, bar.low_price = 80, 79  # Below the 200-day average, so exit at the next open.
         session.add(DailyPrice(
             stock_id=bar.stock_id, trade_date=end, open_price=sell_price, close_price=sell_price,
             high_price=121, low_price=94, volume=100_000,
@@ -112,7 +115,7 @@ def seed_exit_history(sell_price=110):
 
 
 def test_legacy_performance_is_unknown_without_rewriting_saved_values(client):
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     result_id = seed_legacy_backtest()
     saved = client.get(f'/api/v1/backtests/{result_id}').json()
     assert saved['performance_status'] == 'unknown'
@@ -121,11 +124,11 @@ def test_legacy_performance_is_unknown_without_rewriting_saved_values(client):
 
 
 def test_portfolio_profit_factor_and_win_rate_include_winners_and_losers(client):
-    start, buy_date = seed_rsi_entry_history(('2330', '2317'))
+    start, buy_date = seed_trend_entry_history(('2330', '2317'))
     end = buy_date + timedelta(days=1)
     with get_session_factory()() as session:
         for bar in session.query(DailyPrice).filter_by(trade_date=buy_date):
-            bar.close_price = 120
+            bar.close_price, bar.low_price = 80, 79
             sell_price = 110 if bar.stock.code == '2330' else 90
             session.add(DailyPrice(
                 stock_id=bar.stock_id, trade_date=end, open_price=sell_price, close_price=sell_price,
@@ -145,7 +148,7 @@ def test_portfolio_profit_factor_and_win_rate_include_winners_and_losers(client)
 
 
 def test_zero_variance_is_not_a_zero_sharpe_score(client):
-    start, end = seed_rsi_entry_history()
+    start, end = seed_trend_entry_history()
     with get_session_factory()() as session:
         session.query(DailyPrice).filter_by(trade_date=end).one().close_price = 100.1111111111
         session.commit()

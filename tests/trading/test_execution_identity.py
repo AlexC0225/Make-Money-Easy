@@ -33,12 +33,12 @@ def test_concurrent_executions_keep_one_fill_and_conserve_cash(client, market_cl
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
     from fastapi.testclient import TestClient
-    from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+    from tests.backtests.test_backtest_funds import seed_trend_entry_history
 
     request = prepare_buy(client, market_clock, quote_source)
     extra_codes = tuple(code for code in codes if code != '2330')
     if extra_codes:
-        seed_rsi_entry_history(extra_codes)
+        seed_trend_entry_history(extra_codes)
     barrier = Barrier(3)
 
     def execute(code):
@@ -137,8 +137,8 @@ def test_new_completed_daily_signal_on_same_calendar_day_is_not_a_replay(client,
     with get_session_factory()() as db:
         stock_id = db.scalar(select(Stock.id).where(Stock.code == '2330'))
         db.add(DailyPrice(stock_id=stock_id, trade_date=market_clock['now'].date(),
-                         open_price=100, high_price=111, low_price=99, close_price=110,
-                         volume=100000, turnover=11000000, transaction_count=1000,
+                         open_price=100, high_price=101, low_price=89, close_price=90,
+                         volume=100000, turnover=9500000, transaction_count=1000,
                          source_fetched_at=market_clock['now']))
         db.commit()
     current = client.post('/api/v1/strategies/run', json=request).json()

@@ -5,7 +5,7 @@ import pytest
 
 from tests.market.test_daily_data_readiness import market_clock
 from tests.market.test_daily_data_readiness import workspace_user
-from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_trend_entry_history
 from backend.services.market.twstock_client import TwStockClient
 
 
@@ -88,7 +88,7 @@ def test_invalid_source_price_is_unavailable_not_executable(client, quote_source
 @pytest.mark.parametrize('age,expected', [(0, 'fresh'), (120, 'fresh'), (121, 'stale'), (None, 'unknown_time'), (-1, 'future_time')])
 @pytest.mark.parametrize('use_cache', [False, True])
 def test_execution_checks_price_age_and_saves_its_policy(client, market_clock, quote_source, age, expected, use_cache):
-    _, end = seed_rsi_entry_history()
+    _, end = seed_trend_entry_history()
     market_clock['now'] = datetime.combine(end + timedelta(days=1), datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=10)
     quote_source['payload']['timestamp'] = (market_clock['now'] - timedelta(seconds=age)).timestamp() if age is not None else None
     if use_cache:
@@ -98,7 +98,7 @@ def test_execution_checks_price_age_and_saves_its_policy(client, market_clock, q
         assert client.get('/api/v1/stocks/2330/quote?force_refresh=true').json()['latest_trade_price_source'] == 'cache'
     user_id = workspace_user(client)
     response = client.post('/api/v1/strategies/run', json={
-        'user_id': user_id, 'code': '2330', 'strategy_name': 'connors_rsi2_long', 'execute_trade': True,
+        'user_id': user_id, 'code': '2330', 'strategy_name': 'sma200_trend', 'execute_trade': True,
     })
     assert response.status_code == 200, response.text
     execution = response.json()['execution']

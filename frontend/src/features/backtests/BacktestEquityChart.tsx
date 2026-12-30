@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import {
   Brush,
   CartesianGrid,
@@ -14,6 +15,7 @@ import type { BacktestResult, BacktestTrade } from '../../api/contracts'
 import { formatCurrency, formatNumber } from '../../shared/format'
 
 type BacktestEquityChartProps = {
+  compact?: boolean
   equityCurve: BacktestResult['result']['equity_curve']
   trades: BacktestTrade[]
 }
@@ -57,7 +59,7 @@ function EquityTooltip({ active, payload }: EquityTooltipProps) {
   )
 }
 
-export function BacktestEquityChart({ equityCurve, trades }: BacktestEquityChartProps) {
+export const BacktestEquityChart = memo(function BacktestEquityChart({ equityCurve, trades, compact = false }: BacktestEquityChartProps) {
   const tradesByDate = new Map<string, { buyCount: number; sellCount: number }>()
   for (const trade of trades) {
     const current = tradesByDate.get(trade.date) ?? { buyCount: 0, sellCount: 0 }
@@ -89,6 +91,7 @@ export function BacktestEquityChart({ equityCurve, trades }: BacktestEquityChart
 
   return (
     <div className="backtest-chart-card">
+      {!compact && <>
       <div className="backtest-chart-head">
         <div>
           <strong>資產與現金變化</strong>
@@ -115,60 +118,64 @@ export function BacktestEquityChart({ equityCurve, trades }: BacktestEquityChart
         </article>
       </div>
 
+      </>}
       <div className="chart-surface">
-        <ResponsiveContainer width="100%" height={420}>
+        <ResponsiveContainer width="100%" height={compact ? 300 : 420}>
           <ComposedChart data={points} margin={{ top: 12, right: 16, bottom: 24, left: 0 }}>
-            <CartesianGrid stroke="rgba(16, 46, 42, 0.08)" strokeDasharray="4 4" vertical={false} />
+            <CartesianGrid stroke="var(--line,rgba(16, 46, 42, 0.08))" strokeDasharray="4 4" vertical={false} />
             <XAxis
               dataKey="chart_date"
               minTickGap={36}
               tickFormatter={formatAxisDate}
-              tick={{ fill: '#5b756f', fontSize: 12 }}
+              tick={{ fill: 'var(--dim,#5b756f)', fontSize: 12 }}
               tickLine={false}
               axisLine={false}
             />
             <YAxis
               tickFormatter={(value: number) => formatCurrency(value)}
-              tick={{ fill: '#5b756f', fontSize: 12 }}
+              tick={{ fill: 'var(--dim,#5b756f)', fontSize: 12 }}
               tickLine={false}
               axisLine={false}
               width={92}
             />
-            <Tooltip content={<EquityTooltip />} cursor={{ stroke: 'rgba(17, 49, 45, 0.18)', strokeWidth: 1 }} />
+            <Tooltip content={<EquityTooltip />} cursor={{ stroke: 'var(--line2,rgba(17, 49, 45, 0.18))', strokeWidth: 1 }} />
             <Legend wrapperStyle={{ fontSize: '12px' }} />
             <Line
-              type="monotone"
+              isAnimationActive={false}
+              type="linear"
               dataKey="equity"
               name="總資產"
-              stroke="#11312d"
+              stroke="var(--accent,#11312d)"
               strokeWidth={3}
               dot={false}
-              activeDot={{ r: 5, fill: '#11312d', stroke: '#fffaf1', strokeWidth: 2 }}
+              activeDot={{ r: 5, fill: 'var(--accent,#11312d)', stroke: 'var(--panel,#fffaf1)', strokeWidth: 2 }}
             />
             <Line
-              type="monotone"
+              isAnimationActive={false}
+              type="linear"
               dataKey="cash"
               name="現金"
-              stroke="#0c7c59"
+              stroke="var(--u,#0c7c59)"
               strokeWidth={2}
               dot={false}
             />
             <Line
-              type="monotone"
+              isAnimationActive={false}
+              type="linear"
               dataKey="holdings_value"
               name="持股市值"
-              stroke="#b07a24"
+              stroke="var(--ink,#b07a24)"
               strokeWidth={2}
               dot={false}
             />
-            <Brush
+            {points.length > 32 && <Brush
               dataKey="chart_date"
               height={28}
-              stroke="#5f7b74"
+              stroke="var(--subtle,#5f7b74)"
               travellerWidth={10}
-              fill="rgba(17, 49, 45, 0.05)"
+              fill="var(--soft,rgba(17, 49, 45, 0.05))"
               tickFormatter={formatAxisDate}
-            />
+            />}
           </ComposedChart>
         </ResponsiveContainer>
       </div>
@@ -179,4 +186,4 @@ export function BacktestEquityChart({ equityCurve, trades }: BacktestEquityChart
       </p>
     </div>
   )
-}
+})

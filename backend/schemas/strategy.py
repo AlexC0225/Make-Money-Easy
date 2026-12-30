@@ -7,11 +7,13 @@ from pydantic_core import PydanticCustomError
 from backend.config import get_settings
 from backend.core.research_context import INTRADAY_UNAVAILABLE_REASON
 from backend.schemas.stock import DailyDataReadinessRead
+from backend.services.portfolio.simulation_cash import CashScope
 from backend.services.trading.position_sizing_service import POSITION_SIZING_CASH_PERCENT, POSITION_SIZING_FIXED_SHARES
 
 
 class StrategyDefinitionRead(BaseModel):
     version: str
+    minimum_required_history: int
     analysis_context: str
     paper_execution_policy: dict = Field(default_factory=dict)
     name: str
@@ -161,7 +163,8 @@ class BacktestRunRequest(BaseModel):
     strategy_name: str = Field(min_length=1)
     start_date: date
     end_date: date
-    initial_cash: float = Field(gt=0)
+    initial_cash: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    cash_scope: CashScope | None = None
     position_sizing_mode: Literal["fixed_shares", "cash_percent"] = POSITION_SIZING_FIXED_SHARES
     lot_size: int = Field(default=1000, gt=0)
     cash_allocation_pct: float = Field(default=10.0, gt=0, le=100)

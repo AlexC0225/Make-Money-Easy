@@ -37,7 +37,7 @@ docker compose logs --tail=100 scheduler
 
 ## 行情與資產更新
 
-[上市日線](listed-history.md)會在排程啟動後分批回填。台北時間每天 21:30 保存公開報表，本機單人模式於 21:40 更新[五路選股與驗證](../guides/selection.md)。在專案根目錄執行 `python -m scripts.selection CCC` 可檢視結果。加上 `--refresh` 可更新公開來源，加上 `--validate` 可用本機存檔重算。
+[上市日線](listed-history.md)會在排程啟動後分批回填。台北時間每天 21:30 保存公開報表，本機單人模式於 21:40 更新[今日機會與驗證](../guides/selection.md)。在專案根目錄執行 `python -m scripts.selection CCC` 可檢視結果。加上 `--refresh` 可更新公開來源，加上 `--validate` 可用本機存檔重算。
 
 [試算表資產](../guides/personal-assets.md)有獨立的匯入流程。確認最新持股時要檢查最後成功匯入時間。行情更新、選股驗證及資產匯入都不會自動要求 ChatGPT 整理個股。
 

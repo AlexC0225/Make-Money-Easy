@@ -2,9 +2,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from backend.api.deps import get_db_session
-from backend.schemas.market import MarketOverviewRead
+from backend.schemas.market import MarketCoverageRead, MarketEventsRead, MarketOverviewRead
 from backend.services.market.market_service import MarketService, MarketServiceError
 from backend.services.market.market_breadth import market_breadth
+from backend.services.market.market_coverage import market_coverage
+from backend.services.market.market_events import market_events
 from backend.services.evidence.listed_revenue import RevenueUnavailable, listed_revenues
 from backend.services.evidence.listed_disclosures import DisclosureUnavailable, listed_disclosures
 from backend.services.market.trading_calendar_service import TradingCalendarServiceError
@@ -26,6 +28,16 @@ def disclosures():
         return listed_disclosures()
     except DisclosureUnavailable as exc:
         raise HTTPException(503, '無法取得近期的上市公司重大訊息。') from exc
+
+
+@router.get('/events', response_model=MarketEventsRead)
+def events():
+    return market_events()
+
+
+@router.get('/coverage', response_model=MarketCoverageRead)
+def coverage(db: Session = Depends(get_db_session)):
+    return market_coverage(db)
 
 
 @router.get('/breadth')

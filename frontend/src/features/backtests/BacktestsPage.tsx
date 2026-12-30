@@ -1,3 +1,9 @@
+import { useSession } from '../../shared/session/session'
+import { useCapital } from './capital'
+import { CapitalInput } from './CapitalInput'
+import { coverageRules } from '../market/coverage'
+import { StockAutocompleteInput } from '../../shared/ui/StockAutocompleteInput'
+import { ResultBrief } from './ResultBrief'
 import { BacktestPerformanceReport } from './BacktestPerformanceReport'
 import { BacktestBenchmark } from './BacktestBenchmark'
 import { useState } from 'react'
@@ -24,19 +30,6 @@ import { clsx, formatCurrency, formatPercent } from '../../shared/format'
 import { getActiveUserId, getBacktestStrategy, setBacktestStrategy } from '../../shared/storage'
 import type { BacktestResult, BacktestRunPayload, BacktestTrade, CandidateBacktestContext } from '../../api/contracts'
 
-function describeStrategy(strategyName?: string) {
-  switch (strategyName) {
-    case 'hybrid_tw_strategy':
-      return '用 MA20、MA60 與 Best Four Point 條件判斷趨勢切入與出場。'
-    case 'connors_rsi2_long':
-      return '用 SMA200 與 RSI(2) 尋找超跌反彈，偏向短波段操作。'
-    case 'tw_momentum_breakout_long':
-      return '用趨勢、突破、量能與 RSI 一起確認強勢動能進場。'
-    default:
-      return '依策略條件在指定區間內重建交易，評估報酬、回撤與持倉表現。'
-  }
-}
-
 type BacktestForm = Omit<BacktestRunPayload, 'initial_cash'> & { initial_cash: string }
 
 type HistoryFill = {
@@ -55,10 +48,10 @@ function createInitialBacktestForm(source?: CandidateBacktestContext): BacktestF
   return {
     ...(source ? { source_candidate_batch_id: source.batch_id } : {}),
     code: source?.stock_code ?? '',
-    strategy_name: source?.strategy?.name ?? getBacktestStrategy() ?? 'hybrid_tw_strategy',
+    strategy_name: source?.strategy?.name ?? getBacktestStrategy() ?? 'sma200_trend',
     start_date: source?.available_start ?? lookbackStartDate(today, 12)!,
     end_date: source?.available_end ?? today,
-    initial_cash: '1000000',
+    initial_cash: '',
     position_sizing_mode: 'fixed_shares',
     lot_size: 1000,
     cash_allocation_pct: 10,
@@ -103,8 +96,16 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
   const [comparisonIds, setComparisonIds] = useState<number[]>([])
   const activeUserId = getActiveUserId()
   const queryClient = useQueryClient()
+  const { localPersonalMode: local } = useSession()
+  const budget = useCapital('TWD')
   const [form, setForm] = useState<BacktestForm>(() => {
     const initial = createInitialBacktestForm(candidateSource)
+    if (local) {
+      initial.position_sizing_mode = 'cash_percent'
+      initial.cash_allocation_pct = 100
+    } else {
+      initial.initial_cash = '1000000'
+    }
     return { ...initial, code: candidateSource?.stock_code ?? initialCode, strategy_name: initialStrategy || initial.strategy_name }
   })
   const [useSaved, setUseSaved] = useState(!!candidateSource)
@@ -117,7 +118,7 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
   const selectedJobQuery = useQuery({
     queryKey: ['backtest-job', activeUserId, selectedJobId],
     queryFn: () => api.getBacktestJob(selectedJobId!), enabled: selectedJobId !== null,
-    refetchInterval: (query) => query.state.data?.status === 'succeeded' || query.state.data?.status === 'failed' ? false : 1000,
+    refetchInterval: query => ['running', 'queued'].includes(query.state.data?.status ?? '') ? 1000 : false,
     staleTime: 1000, retry: false,
   })
   const selectedBacktestId = resultId && /^\d+$/.test(resultId) && Number(resultId) > 0
@@ -147,18 +148,22 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
     queryFn: () => api.getSyncTargets(activeUserId ?? undefined, selectedStrategyName),
     staleTime: 60_000,
     retry: false,
-    enabled: !form.code.trim(),
+    enabled: !local && !form.code.trim(),
   })
 
-  const initialCash = Number(form.initial_cash)
-  const cashError = !form.initial_cash.trim() ? '請輸入預計投入的本金。'
+  const initialCash = local ? budget.amount : Number(form.initial_cash)
+  const cashError = local ? budget.problem : !form.initial_cash.trim() ? '請輸入預計投入的本金。'
     : !Number.isFinite(initialCash) || initialCash <= 0 ? '預計投入本金必須是大於 0 的有效金額。' : undefined
   const datesError = !lookbackStartDate(form.start_date, 0) || !lookbackStartDate(form.end_date, 0)
     ? '請填寫有效的開始日期與結束日期。'
     : form.end_date < form.start_date ? '結束日期不可早於開始日期。' : undefined
-  const validPlan = !cashError && !datesError
-  const preflightPayload = { ...form, initial_cash: initialCash, strategy_name: selectedStrategyName,
+  const validPlan = !cashError && !datesError && (!local || Boolean(form.code.trim()))
+  const preflightPayload: BacktestRunPayload = { ...form, initial_cash: initialCash, strategy_name: selectedStrategyName,
     user_id: activeUserId ?? undefined, source_candidate_batch_id: useSaved ? form.source_candidate_batch_id : undefined }
+  if (local && !budget.custom) {
+    delete preflightPayload.initial_cash
+    preflightPayload.cash_scope = budget.scope
+  }
   const preflightMutation = useMutation({
     mutationFn: async ({ payload, fill }: { payload: BacktestRunPayload; fill: boolean }) => {
       const fills: HistoryFill[] = []
@@ -190,10 +195,14 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
       const request = { ...payload, user_id: activeUserId ?? undefined }
       return submitWithIdentity(activeUserId, backtestSubmissionIntent(request), (key) => api.submitBacktestJob(request, key))
     },
-    onSuccess: async (job) => {
+    onMutate: () => window.location.href,
+    onSuccess: async (job, payload, originUrl) => {
+      // A confirmed local submission can be repeated after the next asset import.
+      // Keep the key for a lost response, so retrying it cannot enqueue twice.
+      if (local) startNewBacktestSubmission(activeUserId, backtestSubmissionIntent(payload))
       setBacktestStrategy(job.request.strategy_name)
       const current = new URLSearchParams(window.location.search)
-      if (!candidateSource || (current.get('candidate_batch') === candidateSource.batch_id && current.get('candidate_code') === candidateSource.stock_code)) {
+      if (window.location.href === originUrl) {
         navigate(backtestJobUrl(`/backtests?job=${job.id}`, job, current))
       }
       await queryClient.invalidateQueries({ queryKey: ['backtest-jobs', activeUserId] })
@@ -232,7 +241,7 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
     onSuccess: async (result, _sourceId, originUrl) => {
       // The URL can change before React commits the newly selected result.
       if (window.location.href === originUrl) navigate(withResearchContext(`/backtests/${result.id}`, searchParams))
-      await queryClient.invalidateQueries({ queryKey: ['backtests', activeUserId] })
+      void queryClient.invalidateQueries({ queryKey: ['backtests', activeUserId] })
     },
   })
   const rerunError = rerunMutation.variables !== selectedBacktestId ? undefined
@@ -269,8 +278,182 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
   )
   const defaultPoolPreview = defaultPoolCodes.slice(0, 8).join(', ')
 
+  const busy = preflightMutation.isPending || runBacktestMutation.isPending
+  const resultOpen = Boolean(selectedJobId || resultId)
+  const hasHistory = pageResults.length > 0 || Boolean(beforeId)
+  async function verifyAndRun(fill: boolean) {
+    if (!validPlan || busy) return
+    const payload = fill ? { ...preflightPayload, source_candidate_batch_id: undefined } : preflightPayload
+    if (fill) setUseSaved(false)
+    try {
+      const { report } = await preflightMutation.mutateAsync({ payload, fill })
+      if (report.can_run) runBacktestMutation.mutate(payload)
+    } catch {
+      // The preflight mutation exposes its error alongside the original inputs.
+    }
+  }
+  function chooseSymbol(code: string) {
+    setForm(current => ({ ...current, code }))
+    if (resultOpen || candidateSource || searchParams.get('symbol') === code) return
+    const next = new URLSearchParams(searchParams)
+    next.set('symbol', code)
+    setSearchParams(next, { replace: true })
+  }
+  const localForm = local && <section className="lab-plan">
+    <fieldset disabled={busy}>
+      <div className="lab-columns">
+        <div>
+          <h2>{form.portfolio_mode ? '用固定清單驗證進出時機' : '用一檔股票驗證進出時機'}</h2>
+          {candidateSource ? <CandidateBacktestSource source={candidateSource} /> : null}
+          <div className="lab-target">
+            {form.portfolio_mode
+              ? <label>股票清單<input value={form.code} placeholder="代碼以逗號分隔" onChange={event =>
+                setForm({ ...form, code: event.target.value })} /></label>
+              : <label>台股名稱或代碼<StockAutocompleteInput value={form.code} placeholder="輸入名稱或代碼"
+                  onChange={value => setForm(prev => ({ ...prev, code: value }))}
+                  onResolved={stock => chooseSymbol(stock.code)} /></label>}
+              <label>回溯期間
+                <select aria-label="回溯期間" value={lookback} onChange={(event) => {
+                  const next = event.target.value
+                  const start = next === 'custom' ? undefined : lookbackStartDate(form.end_date, Number(next))
+                  setLookback(start ? next : 'custom')
+                  if (start) setForm((current) => ({ ...current, start_date: start }))
+                }}>
+                  <option value="custom">自訂日期</option>
+                  <option value="1">近 1 個月</option>
+                  <option value="3">近 3 個月</option>
+                  <option value="6">近 6 個月</option>
+                  <option value="12">近 1 年</option>
+                  <option value="36">近 3 年</option>
+                  <option value="60">近 5 年</option>
+                </select>
+              </label>
+          </div>
+          <p>{form.start_date} 至 {form.end_date} · 收盤判斷，次日開盤模擬成交</p>
+          <details open={lookback === 'custom' || undefined} className="lab-advanced">
+            <summary>調整日期與部位</summary>
+            <div className="lab-target">
+              <label>
+                開始日期
+                <input
+                  type="date"
+                  value={form.start_date}
+                  aria-invalid={Boolean(datesError)} aria-describedby={datesError ? 'backtest-dates-error' : undefined}
+                  onChange={(event) => { setLookback('custom'); setForm((current) => ({ ...current, start_date: event.target.value })) }}
+                />
+              </label>
+
+              <label>
+                結束日期
+                <input
+                  type="date"
+                  value={form.end_date}
+                  aria-invalid={Boolean(datesError)} aria-describedby={datesError ? 'backtest-dates-error' : undefined}
+                  onChange={(event) => {
+                    const end = event.target.value
+                    setForm((current) => ({ ...current, end_date: end,
+                      start_date: lookback === 'custom' ? current.start_date : lookbackStartDate(end, Number(lookback)) ?? current.start_date }))
+                  }}
+                />
+              </label>
+              {datesError ? <p id="backtest-dates-error" role="alert">{datesError}</p> : null}
+              <label>
+                部位計算
+                <select
+                  value={form.position_sizing_mode}
+                  onChange={(event) =>
+                    setForm((current) => ({
+                      ...current,
+                      position_sizing_mode: event.target.value as 'fixed_shares' | 'cash_percent',
+                    }))
+                  }
+                >
+                  <option value="fixed_shares">固定張數</option>
+                  <option value="cash_percent">資金百分比</option>
+                </select>
+              </label>
+
+              {form.position_sizing_mode === 'fixed_shares' ? (
+                <label>
+                  每次買進股數
+                  <input
+                    type="number"
+                    min={1000}
+                    step={1000}
+                    value={form.lot_size}
+                    onWheel={(event) => event.currentTarget.blur()}
+                    onChange={(event) => setForm((current) => ({ ...current, lot_size: Number(event.target.value) }))}
+                  />
+                </label>
+              ) : (
+                <label>
+                  每次投入資金比例（%）
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    step="0.5"
+                    value={form.cash_allocation_pct}
+                    onWheel={(event) => event.currentTarget.blur()}
+                    onChange={(event) =>
+                      setForm((current) => ({ ...current, cash_allocation_pct: Number(event.target.value) }))
+                    }
+                  />
+                </label>
+              )}
+
+              <label>
+                最多持倉數量
+                <input
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={form.max_open_positions}
+                  onWheel={(event) => event.currentTarget.blur()}
+                  onChange={(event) => setForm((current) => ({ ...current, max_open_positions: Number(event.target.value) }))}
+                />
+              </label>
+              <label>
+                <input type="checkbox" checked={form.portfolio_mode ?? false} disabled={!!candidateSource}
+                  onChange={(event) => setForm((current) => ({ ...current, portfolio_mode: event.target.checked }))} />
+                以投組模式回測
+              </label>
+
+            </div>
+          </details>
+          <small>{form.position_sizing_mode === 'cash_percent' ? '每筆按可用現金的 ' + form.cash_allocation_pct + '% 計算可負擔股數' : '每次模擬買進 ' + form.lot_size + ' 股'}，計入費稅。實際持股不變。</small>
+        </div>
+        <div className="lab-side">
+          <CapitalInput budget={budget} disabled={busy} />
+          <div className="close-actions">
+            <button type="button" className="primary-button" disabled={!validPlan || busy}
+              onClick={() => void verifyAndRun(false)}>{busy ? '處理中…' : '開始驗證'}</button>
+            {(!preflightReport?.can_run && (preflightReport || preflightError)) &&
+              <button type="button" disabled={!validPlan || busy} onClick={() => void verifyAndRun(true)}>補齊日線再驗證</button>}
+          </div>
+          <small>先自動檢查資料，若有缺口會列出原因。</small>
+        </div>
+      </div>
+    </fieldset>
+            {preflightMutation.isPending && <p role="status">{progress}</p>}
+            {preflightMatchesForm && preflightMutation.data?.fills.map(fill => <div key={fill.code} className="info-card">
+              <strong>{fill.code} 已補入 {fill.added} 筆日線</strong>
+              <p>含暖機期間 {fill.required_start} ～ {fill.through}</p>
+              {fill.before_listing > 0 && <p>上市前 {fill.before_listing} 個交易日沒有行情。</p>}
+              {fill.remaining > 0 && <p role="alert">仍有 {fill.remaining} 個交易日缺少可用行情。請核對下方有效區間。{fill.unavailable_months.length > 0 && ` 來源未提供完整資料的月份有 ${fill.unavailable_months.join('、')}。`}</p>}
+            </div>)}
+            {defaultTargetsQuery.error ? <p className="error-text">{defaultTargetsQuery.error.message}</p> : null}
+            {preflightMatchesForm && preflightError ? <p role="alert">{preflightError}</p> : null}
+
+    {preflightReport && !preflightReport.can_run && <BacktestDataPreflight report={preflightReport} />}
+    {runBacktestMutation.error && <p role="alert">{isApiError(runBacktestMutation.error)
+      && typeof runBacktestMutation.error.detail === 'string' ? runBacktestMutation.error.detail : runBacktestMutation.error.message}</p>}
+  </section>
+
   return (
-    <div className="page-grid">
+    <div className={local ? 'page-grid tw-lab' : 'page-grid'}>
+      {local ? (resultOpen ? <details key={selectedJobId ?? resultId} className="lab-fold">
+        <summary>調整條件，建立新驗證</summary>{localForm}</details> : localForm) : <>
       <section className="hero-strip">
         <div>
           <p className="hero-kicker">Backtest Lab</p>
@@ -279,7 +462,9 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
         </div>
       </section>
 
-      <div className="backtest-layout">
+      </>}
+      <div className={local ? 'lab-summary' : 'backtest-layout'}>
+        {!local && <>
         <Panel title="回測設定" subtitle="本金與回溯區間">
           <div className="stack-form">
             {candidateSource ? <CandidateBacktestSource source={candidateSource} /> : null}
@@ -374,7 +559,7 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
               {cashError ? <p id="backtest-cash-error" role="alert">{cashError}</p> : null}
 
               <label>
-                部位 sizing
+                部位計算
                 <select
                   value={form.position_sizing_mode}
                   onChange={(event) =>
@@ -444,7 +629,7 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
 
             <div className="info-card">
               <strong>{selectedStrategyMeta?.title ?? '策略說明'}</strong>
-              <p>{describeStrategy(selectedStrategyName)}</p>
+              <p>{selectedStrategyMeta?.description}</p>
               <p>{selectedStrategyMeta?.execution_timing === 'next_market_open' ? '訊號在收盤判斷，隔日開盤成交。' : '訊號在當日收盤判斷並成交。'}</p>
               <p>
                 {form.code.trim()
@@ -510,8 +695,17 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
           </div>
         </Panel>
 
-        <Panel title="回測摘要" subtitle="Backtest Snapshot">
-          {selectedJobId ? <QueryStatus query={selectedJobQuery} label="回測任務詳情" /> : null}
+        </>}
+        {(!local || resultOpen) && <Panel title={local ? '驗證結果' : '回測摘要'}>
+          {selectedJobId && (!local || !selectedJobQuery.data || selectedJobQuery.error) ? <QueryStatus query={selectedJobQuery} label="回測任務詳情" /> : null}
+
+          {local && highlightedResult && <>
+            <ResultBrief result={highlightedResult} />
+            {(highlightedResult.is_portfolio || highlightedResult.result.timeline_version === 2) &&
+              <BacktestEquityChart compact equityCurve={highlightedResult.result.equity_curve}
+                trades={highlightedResult.result.trades} />}
+          </>}
+          {local && highlightedResult ? null : <>
           {selectedJobQuery.data ? <BacktestJobDetails job={selectedJobQuery.data}
             retry={() => retryJobMutation.mutate(selectedJobQuery.data.id)}
             retryNew={() => {
@@ -519,13 +713,19 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
               retryJobMutation.mutate(selectedJobQuery.data.id)
             }}
             pending={retryJobMutation.isPending} error={retryJobError} /> : null}
-          {selectedBacktestId !== null ? <QueryStatus query={selectedResultQuery} label="回測詳情" /> : null}
+
+          </>}
+          {selectedBacktestId !== null && (!local || !highlightedResult || selectedResultQuery.error) ? <QueryStatus query={selectedResultQuery} label="回測詳情" /> : null}
           {resultId && selectedBacktestId === null ? <p role="alert">回測識別格式不正確。</p> : null}
           {highlightedResult ? (
             <div className="stack-form">
+
+
+              <details className="lab-fold" open={!local || undefined}>
+                <summary>模擬條件、資料版本與成交方式</summary>
               <div className="info-card">
                 <strong>
-                  {highlightedResult.strategy_name} / {targetSummary}
+                  {(local && coverageRules[highlightedResult.strategy_name]) || highlightedResult.strategy_name} / {targetSummary}
                 </strong>
                 <p>
                   要求區間：{highlightedResult.start_date} ~ {highlightedResult.end_date}
@@ -537,27 +737,33 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
               <BacktestExperimentDetails result={highlightedResult} pending={rerunMutation.isPending} error={rerunError}
                 rerun={() => rerunMutation.mutate(highlightedResult.id)} />
 
-              <BacktestPerformanceReport result={highlightedResult} />
-              <BacktestBenchmark result={highlightedResult} />
+
+              </details>
+              <details className="lab-fold" open={!local || undefined}>
+                <summary>績效指標與基準比較</summary>
+                <BacktestPerformanceReport result={highlightedResult} />
+                <BacktestBenchmark result={highlightedResult} />
+              </details>
 
 
             </div>
           ) : (
-            selectedBacktestId === null ? <div className="empty-card">執行回測或開啟歷史紀錄，即可查看摘要。</div> : null
+            !local && selectedBacktestId === null ? <div className="empty-card">執行回測或開啟歷史紀錄，即可查看摘要。</div> : null
           )}
-        </Panel>
+        </Panel>}
       </div>
-
-      <BacktestJobs ownerId={activeUserId} />
-
-      {highlightedResult && !highlightedResult.is_portfolio && highlightedResult.result.timeline_version === 2 ? (
-        <Panel title="回測權益曲線" subtitle="Backtest Equity">
+      {!local && <BacktestJobs ownerId={activeUserId} />}
+      {!local && highlightedResult && !highlightedResult.is_portfolio && highlightedResult.result.timeline_version === 2 ? (
+        <Panel title="回測權益曲線">
           <p className="muted-text">起始本金 → 每日開盤執行前一日訊號 → 收盤估值。成交只影響成交日以後的資產。</p>
           <BacktestEquityChart equityCurve={highlightedResult.result.equity_curve} trades={highlightedResult.result.trades} />
         </Panel>
       ) : null}
 
-      <Panel title={highlightedResult?.is_portfolio ? '投組權益曲線' : '回測價格圖'} subtitle="Backtest Chart">
+
+      {(!local || highlightedResult) && <details className="lab-fold" open={!local || undefined}>
+        <summary>{highlightedResult?.is_portfolio ? local ? '' : '投組權益曲線與' : '價格圖與'}交易明細 {trades.length} 筆</summary>
+      {(!local || !highlightedResult?.is_portfolio) && <Panel title={highlightedResult?.is_portfolio ? '投組權益曲線' : '回測價格圖'}>
         {highlightedResult ? (
           <div className="stack-form">
             {highlightedResult.is_portfolio ? (
@@ -580,9 +786,9 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
         ) : (
           <div className="empty-card">先執行一次回測，這裡才會顯示圖表。</div>
         )}
-      </Panel>
+      </Panel>}
 
-      <Panel title="交易明細" subtitle="Trade Ledger">
+      <Panel title="交易明細">
         {highlightedResult ? (
           highlightedResult.result.trades.length > 0 ? (
             <div className="stack-form">
@@ -667,9 +873,14 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
             )}
           </div>
         ) : null}
-      </Panel>
 
-      <Panel title="回測紀錄" subtitle="Backtest Logs">
+      </Panel>
+      </details>}
+      {local && <details className="lab-fold"><summary>背景任務</summary><BacktestJobs ownerId={activeUserId} /></details>}
+      {(!local || hasHistory || backtestsQuery.isError) && <details className="lab-fold" open={!local || undefined}>
+        <summary>歷次驗證與比較</summary>
+
+      <Panel title="回測紀錄">
         <QueryStatus query={backtestsQuery} label="回測紀錄" />
         <div className="inline-actions">
           <p>已選 {comparisonIds.length} 筆，選取 2 至 4 筆比較；跨頁保留選取順序。</p>
@@ -693,6 +904,10 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
               type="button"
               onClick={() => {
                 const context = new URLSearchParams()
+                if (local) {
+                  context.set('candidate_strategy', item.strategy_name)
+                  if (!item.is_portfolio) context.set('symbol', item.stock_code)
+                }
                 if ((searchParams.has('symbol') || searchParams.has('candidate_code')) && !item.is_portfolio) context.set('symbol', item.stock_code)
                 navigate(withResearchContext(`/backtests/${item.id}${beforeId ? `?before_id=${beforeId}` : ''}`, context, item.experiment?.source_candidate))
               }}
@@ -700,7 +915,7 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
               <div>
                 <p>回測 #{item.id}</p>
                 <strong>
-                  {item.strategy_name} / {summarizeTarget(item)}
+                  {(local && coverageRules[item.strategy_name]) || item.strategy_name} / {summarizeTarget(item)}
                 </strong>
                 <p>
                   {item.start_date} ~ {item.end_date}
@@ -715,6 +930,8 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
           {backtestsQuery.data?.length === 0 ? <div className="empty-card">{beforeId ? '沒有更早的回測紀錄。' : '目前還沒有回測紀錄。'}</div> : null}
         </div>
       </Panel>
+
+      </details>}
     </div>
   )
 }

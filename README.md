@@ -18,7 +18,9 @@ docker compose up --build -d --wait
 | --- | --- | --- |
 | 比對 CCC 和 YA 的持股與現金 | [資產總覽](http://127.0.0.1:5173/investments) | [持有理由與風險](docs/guides/investment-analysis.md) |
 | 核對相鄰快照間的股數變化 | [股數紀錄](http://127.0.0.1:5173/investments?view=history) | [試算表同步與股數計算](docs/guides/personal-assets.md) |
-| 檢查台股入選原因和歷史績效 | [精選股票](http://127.0.0.1:5173/research?view=candidates) | [五路選股與驗證](docs/guides/selection.md) |
+| 盤後核對持股、公告與機會 | [今日盤後](http://127.0.0.1:5173/research?view=market) | [每天 10 至 15 分鐘](docs/guides/selection.md) |
+| 確認已收哪些台股、哪些能分析 | [資料範圍](http://127.0.0.1:5173/research?view=coverage) | [三套規則與資料門檻](docs/guides/selection-rules.md) |
+| 以帳戶現金做逐日選股或個股回測 | [策略驗證](http://127.0.0.1:5173/research?view=validation) | [如何讀懂驗證結果](docs/guides/strategy-validation.md) |
 | 研究美股行情與策略 | [美股研究](http://127.0.0.1:5173/research?view=us) | [交易成本與資料限制](docs/guides/us-research.md) |
 
 資產頁顯示最近一次成功匯入的資料。持股和試算表對不上時，先核對來源時間及[同步方式](docs/guides/personal-assets.md)。需要整理一家公司時，可手動使用 [ChatGPT](docs/guides/chatgpt-research.md) 讀取公開資料。

@@ -12,7 +12,7 @@ class AutomationConfig(Base):
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True, index=True)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
-    strategy_name: Mapped[str] = mapped_column(String(64), default="connors_rsi2_long")
+    strategy_name: Mapped[str] = mapped_column(String(64), default="sma200_trend")
     position_sizing_mode: Mapped[str] = mapped_column(String(32), default="fixed_shares")
     buy_quantity: Mapped[int] = mapped_column(Integer, default=1000)
     cash_allocation_pct: Mapped[float] = mapped_column(Float, default=10.0)

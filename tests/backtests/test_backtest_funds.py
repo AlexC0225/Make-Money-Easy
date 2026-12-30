@@ -9,13 +9,14 @@ from backend.db.models.strategy import BacktestResult
 from backend.db.session import get_session_factory
 
 
-def seed_rsi_entry_history(codes=("2330",)):
-    """A real RSI entry: above the long trend, with two falling closes."""
-    closes = [90.0] * 197 + [102.0, 101.0, 100.0, 100.0]
+def seed_trend_entry_history(codes=("2330",), *, closes=None):
+    """The final two closes exceed their respective 200-day averages."""
+    if closes is None:
+        closes = [90.0] * 197 + [102.0, 101.0, 100.0, 100.0]
     dates = []
     current = date(2025, 1, 2)
     while len(dates) < len(closes):
-        if current.weekday() < 5:
+        if current.weekday() < 5 and (current.month, current.day) != (1, 1):
             dates.append(current)
         current += timedelta(days=1)
 
@@ -41,10 +42,10 @@ def seed_rsi_entry_history(codes=("2330",)):
     return dates[-2], dates[-1]
 
 
-def run_rsi_backtest(client, start, end, *, initial_cash, codes="2330", mode="fixed_shares"):
+def run_trend_backtest(client, start, end, *, initial_cash, codes="2330", mode="fixed_shares"):
     response = client.post("/api/v1/backtests/run", json={
         "code": codes,
-        "strategy_name": "connors_rsi2_long",
+        "strategy_name": "sma200_trend",
         "start_date": start.isoformat(),
         "end_date": end.isoformat(),
         "initial_cash": initial_cash,
@@ -59,9 +60,9 @@ def run_rsi_backtest(client, start, end, *, initial_cash, codes="2330", mode="fi
 @pytest.mark.parametrize("codes", [("2330",), ("2330", "2317")])
 @pytest.mark.parametrize("initial_cash", [10_000, 100_000, 100_141])
 def test_backtest_does_not_buy_more_shares_than_cash_can_cover(client, codes, initial_cash):
-    start, end = seed_rsi_entry_history(codes)
+    start, end = seed_trend_entry_history(codes)
 
-    result = run_rsi_backtest(client, start, end, initial_cash=initial_cash, codes=",".join(codes))["result"]
+    result = run_trend_backtest(client, start, end, initial_cash=initial_cash, codes=",".join(codes))["result"]
 
     assert result["trades"] == []
     assert result["open_position_quantity"] == 0
@@ -72,8 +73,8 @@ def test_backtest_does_not_buy_more_shares_than_cash_can_cover(client, codes, in
 
 @pytest.mark.parametrize("codes", [("2330",), ("2330", "2317")])
 def test_backtest_can_spend_exact_cash_including_fee(client, codes):
-    start, end = seed_rsi_entry_history(codes)
-    result = run_rsi_backtest(client, start, end, initial_cash=100_142, codes=",".join(codes))["result"]
+    start, end = seed_trend_entry_history(codes)
+    result = run_trend_backtest(client, start, end, initial_cash=100_142, codes=",".join(codes))["result"]
 
     assert len(result["trades"]) == 1
     assert result["trades"][0]["quantity"] == 1000
@@ -85,8 +86,8 @@ def test_backtest_can_spend_exact_cash_including_fee(client, codes):
 @pytest.mark.parametrize("codes", [("2330",), ("2330", "2317")])
 @pytest.mark.parametrize("initial_cash, expected_quantity, expected_cash", [(100, 0, 100), (101, 1, 0), (100_000, 998, 58)])
 def test_cash_allocation_reserves_fees_before_buying(client, codes, initial_cash, expected_quantity, expected_cash):
-    start, end = seed_rsi_entry_history(codes)
-    result = run_rsi_backtest(
+    start, end = seed_trend_entry_history(codes)
+    result = run_trend_backtest(
         client, start, end, initial_cash=initial_cash, codes=",".join(codes), mode="cash_percent"
     )["result"]
 
@@ -96,8 +97,8 @@ def test_cash_allocation_reserves_fees_before_buying(client, codes, initial_cash
 
 
 def test_backtest_keeps_unaffordable_order_reason_in_saved_result(client):
-    start, end = seed_rsi_entry_history()
-    created = run_rsi_backtest(client, start, end, initial_cash=100_000)
+    start, end = seed_trend_entry_history()
+    created = run_trend_backtest(client, start, end, initial_cash=100_000)
 
     response = client.get(f"/api/v1/backtests/{created['id']}")
     assert response.status_code == 200
@@ -116,7 +117,7 @@ def test_backtest_keeps_unaffordable_order_reason_in_saved_result(client):
     }]
 
 
-def seed_hybrid_entry_history(codes=("2330",)):
+def seed_breakout_entry_history(codes=("2330",)):
     start = date(2025, 1, 2)
     with get_session_factory()() as session:
         for code in codes:
@@ -127,10 +128,10 @@ def seed_hybrid_entry_history(codes=("2330",)):
             for offset in range(61):
                 while trade_date.weekday() >= 5:
                     trade_date += timedelta(days=1)
-                close = 40.0 + offset
+                close = 40.0 + offset if offset < 59 else 100.0
                 session.add(DailyPrice(
                     stock_id=stock.id, trade_date=trade_date, open_price=close,
-                    close_price=close, high_price=close + 2, low_price=close - 2,
+                    close_price=close, high_price=close + 1, low_price=close - 1,
                     volume=100_000 + offset * 10_000,
                 ))
                 if offset == 59:
@@ -142,10 +143,10 @@ def seed_hybrid_entry_history(codes=("2330",)):
 
 
 @pytest.mark.parametrize("codes", [("2330",), ("2330", "2317")])
-def test_hybrid_uses_next_open_and_the_same_cash_limit(client, codes):
-    start, end = seed_hybrid_entry_history(codes)
+def test_breakout_uses_next_open_and_the_same_cash_limit(client, codes):
+    start, end = seed_breakout_entry_history(codes)
     payload = {
-        "code": ",".join(codes), "strategy_name": "hybrid_tw_strategy",
+        "code": ",".join(codes), "strategy_name": "donchian_20_10",
         "start_date": start.isoformat(), "end_date": end.isoformat(),
         "initial_cash": 100_000, "position_sizing_mode": "fixed_shares", "lot_size": 1000,
     }
@@ -169,7 +170,7 @@ def seed_legacy_backtest(owner_id=1):
         stock = session.query(Stock).filter_by(code="2330").one()
         row = BacktestResult(
             owner_id=owner_id,
-            stock_id=stock.id, strategy_name="connors_rsi2_long",
+            stock_id=stock.id, strategy_name="sma200_trend",
             start_date=date(2025, 1, 2), end_date=date(2025, 1, 3),
             result_json={
                 "initial_cash": 10_000, "final_equity": 10_000, "realized_pnl": 0,
@@ -183,7 +184,7 @@ def seed_legacy_backtest(owner_id=1):
 
 
 def test_legacy_backtest_remains_readable_without_fabricated_diagnostics(client):
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     result_id = seed_legacy_backtest()
     response = client.get(f"/api/v1/backtests/{result_id}")
     assert response.status_code == 200

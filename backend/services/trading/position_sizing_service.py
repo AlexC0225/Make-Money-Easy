@@ -45,12 +45,19 @@ def resolve_buy_quantity(
         raise PositionSizingServiceError("Cash allocation percent must be between 0 and 100.")
 
     allocation_budget = available_cash * (cash_allocation_pct / 100)
-    quantity = floor(allocation_budget / fill_price)
+    budget = min(available_cash, allocation_budget)
+    # Fees may rule out millions of shares at high budgets. The exact cost,
+    # including minimum and rounded fees, increases monotonically by share.
+    affordable = 0
+    upper = floor(budget / fill_price)
+    while affordable < upper:
+        shares = (affordable + upper + 1) // 2
+        if calculate_buy_cost(fill_price, shares, fee_rate) <= budget:
+            affordable = shares
+        else:
+            upper = shares - 1
 
-    while quantity > 0:
-        total_cost = calculate_buy_cost(fill_price, quantity, fee_rate)
-        if total_cost <= available_cash and total_cost <= allocation_budget:
-            return quantity
-        quantity -= 1
+    if affordable:
+        return affordable
 
     raise PositionSizingServiceError("Cash allocation is insufficient to buy any shares.", "insufficient_cash")

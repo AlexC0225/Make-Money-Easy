@@ -11,6 +11,7 @@ from backend.db.models.stock import Stock
 from backend.db.repositories.stock_repository import StockRepository
 from backend.schemas.strategy import BacktestResultRead
 from backend.services.market.market_data_service import MarketDataService
+from backend.services.portfolio.simulation_cash import visible_study
 from backend.services.backtests.daily_backtest_engine import run_daily_backtest
 from backend.services.backtests.backtest_performance import build_performance_report
 from backend.services.backtests.backtest_benchmark import build_buy_and_hold_benchmark
@@ -47,6 +48,7 @@ class BacktestSpec:
     max_open_positions: int
     portfolio_mode: bool = False
     source_candidate_batch_id: str | None = None
+    cash_source: dict | None = None
 
 
 class BacktestService:
@@ -131,6 +133,9 @@ class BacktestService:
                     stocks[code] = stock
                     prices[code] = self.stock_repository.get_daily_prices(stock.id, end_date=payload.end_date)
         report, indices, prices = assess_backtest_data(payload, strategy, stocks, prices)
+        report['initial_cash'] = payload.initial_cash
+        if payload.cash_source:
+            report['cash_source'] = payload.cash_source
         if source:
             report['source_candidate'] = source
         return strategy, stocks, prices, report, indices
@@ -148,10 +153,14 @@ class BacktestService:
             self.settings.model_copy(update=snapshot['settings']), snapshot['data_version'],
         )
 
+    def _results(self, owner_id):
+        return select(BacktestResult).where(
+            BacktestResult.owner_id == owner_id,
+            visible_study(self.session, BacktestResult.experiment_json['request']),
+        )
+
     def get_experiment_snapshot(self, result_id: int, *, owner_id: int) -> dict:
-        row = self.session.scalar(select(BacktestResult).where(
-            BacktestResult.id == result_id, BacktestResult.owner_id == owner_id,
-        ))
+        row = self.session.scalar(self._results(owner_id).where(BacktestResult.id == result_id))
         if row is None:
             raise BacktestServiceError('找不到要求的回測。')
         if row.experiment_json is None:
@@ -159,9 +168,7 @@ class BacktestService:
         return row.experiment_json
 
     def rerun_backtest(self, result_id: int, *, owner_id: int) -> BacktestResultRead:
-        source = self.session.scalar(select(BacktestResult).where(
-            BacktestResult.id == result_id, BacktestResult.owner_id == owner_id,
-        ))
+        source = self.session.scalar(self._results(owner_id).where(BacktestResult.id == result_id))
         if source is None:
             raise BacktestServiceError('找不到要求的回測。')
         return self.execute_experiment(deepcopy(source.experiment_json), owner_id=owner_id, source_result_id=result_id)
@@ -195,7 +202,7 @@ class BacktestService:
         return self._serialize_backtest_result(row)
 
     def get_backtest_result(self, result_id: int, *, owner_id: int) -> BacktestResultRead:
-        statement = select(BacktestResult).where(BacktestResult.id == result_id, BacktestResult.owner_id == owner_id).options(selectinload(BacktestResult.stock))
+        statement = self._results(owner_id).where(BacktestResult.id == result_id).options(selectinload(BacktestResult.stock))
         row = self.session.scalar(statement)
         if row is None:
             raise BacktestServiceError("Backtest result not found.")
@@ -203,8 +210,7 @@ class BacktestService:
 
     def list_backtest_results(self, *, owner_id: int, limit: int = 20, before_id: int | None = None) -> list[BacktestResultRead]:
         statement = (
-            select(BacktestResult)
-            .where(BacktestResult.owner_id == owner_id)
+            self._results(owner_id)
             .options(selectinload(BacktestResult.stock))
             .order_by(BacktestResult.id.desc())
             .limit(limit)
@@ -254,6 +260,9 @@ class BacktestService:
         unavailable = replay_unavailable_reason(snapshot, self.strategy_service.strategies, self.settings)
         stock_code = PORTFOLIO_DISPLAY_CODE if is_portfolio else original_stock['code'] if original_stock else row.stock.code
         stock_name = f"{len(portfolio_codes)}-stock portfolio" if is_portfolio else original_stock['name'] if original_stock else row.stock.name
+        # Read-only provenance. Pre-policy results from this retired strategy
+        # assumed a same-close fill and cannot be compared to next-open trades.
+        same_close = row.strategy_name == "hybrid_tw_strategy" and not result_json.get("execution_timing")
 
         return BacktestResultRead(
             experiment=experiment_summary(snapshot),
@@ -266,13 +275,13 @@ class BacktestService:
             performance_status="recorded" if result_json.get('performance') else "unknown",
             execution_policy_status=(
                 "recorded" if result_json.get("execution_policy") else
-                "legacy_same_close" if row.strategy_name == "hybrid_tw_strategy" and not result_json.get("execution_timing") else
+                "legacy_same_close" if same_close else
                 "unknown"
             ),
             execution_policy_notice=(
                 None if result_json.get("execution_policy") else
                 "舊版同收盤回測（理想化）：保留原結果，未保存完整成交政策，不能套用目前的隔日開盤假設。"
-                if row.strategy_name == "hybrid_tw_strategy" and not result_json.get("execution_timing") else
+                if same_close else
                 "舊版回測未保存完整成交政策，無法直接與新政策結果對照。"
             ),
             id=row.id,

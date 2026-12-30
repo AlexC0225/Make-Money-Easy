@@ -3,7 +3,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_trend_entry_history
 from tests.market.test_daily_data_readiness import market_clock
 from tests.portfolio.test_member_portfolio import second_member
 
@@ -11,8 +11,8 @@ from tests.portfolio.test_member_portfolio import second_member
 pytestmark = pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], indirect=True)
 
 
-def candidate_source(client, clock, strategy_name='connors_rsi2_long'):
-    start, end = seed_rsi_entry_history()
+def candidate_source(client, clock, strategy_name='sma200_trend'):
+    start, end = seed_trend_entry_history()
     clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
     response = client.post('/api/v1/strategies/candidate-batches', json={
         'strategy_name': strategy_name, 'codes': ['2330'],
@@ -29,9 +29,9 @@ def test_member_can_inspect_the_saved_candidate_backtest_conditions(client, mark
     context = response.json()
     assert context['batch_id'] == batch['id']
     assert context['stock_code'] == '2330'
-    assert context['strategy']['name'] == 'connors_rsi2_long'
+    assert context['strategy']['name'] == 'sma200_trend'
     assert context['strategy']['version'] == '1'
-    assert context['strategy']['parameters']['entry_rsi'] == 5
+    assert context['strategy']['parameters']['minimum_required_history'] == 200
     assert context['strategy']['analysis_context'] == 'after_close'
     assert context['data_version'] == batch['data_version']
     assert context['available_start'] == '2025-01-02'
@@ -54,7 +54,7 @@ def test_candidate_starts_private_job_using_saved_conditions_and_market(client, 
         db.query(DailyPrice).update({'close_price': 1, 'open_price': 1, 'high_price': 1, 'low_price': 1})
         db.commit()
     request = {
-        'source_candidate_batch_id': batch['id'], 'strategy_name': 'connors_rsi2_long', 'code': '2330',
+        'source_candidate_batch_id': batch['id'], 'strategy_name': 'sma200_trend', 'code': '2330',
         'start_date': start.isoformat(), 'end_date': end.isoformat(), 'initial_cash': 100_142, 'lot_size': 1000,
     }
     report = client.post('/api/v1/backtests/preflight', json=request)
@@ -71,7 +71,7 @@ def test_candidate_starts_private_job_using_saved_conditions_and_market(client, 
     result = client.get(f"/api/v1/backtests/{completed['result_id']}").json()
     assert result['result']['trades'][0]['price'] == 100
     assert result['result']['trades'][0]['date'] == end.isoformat()
-    assert result['experiment']['strategy']['parameters']['entry_rsi'] == 5
+    assert result['experiment']['strategy']['parameters']['minimum_required_history'] == 200
     assert result['experiment']['source_candidate']['data_version'] == batch['data_version']
     assert client.get('/api/v1/portfolio/trades').json() == []
     with second_member(client)[0] as member:
@@ -114,7 +114,7 @@ def test_unavailable_candidate_conditions_are_explained_and_cannot_be_submitted(
     context = client.get(f"/api/v1/strategies/candidate-batches/{batch['id']}/backtest-context?code=2330")
     assert context.status_code == 200, context.text
     assert context.json()['unavailable_reason']
-    request = {'source_candidate_batch_id': batch['id'], 'code': '2330', 'strategy_name': 'connors_rsi2_long',
+    request = {'source_candidate_batch_id': batch['id'], 'code': '2330', 'strategy_name': 'sma200_trend',
                'start_date': start.isoformat(), 'end_date': end.isoformat(), 'initial_cash': 100_142}
     for endpoint in ('/api/v1/backtests/preflight', '/api/v1/backtest-jobs', '/api/v1/backtests/run'):
         response = client.post(endpoint, json=request)
@@ -126,12 +126,12 @@ def test_unavailable_candidate_conditions_are_explained_and_cannot_be_submitted(
 
 @pytest.mark.parametrize('override', [
     {'strategy_version': 'another-version'},
-    {'strategy_parameters': {'entry_rsi': 99}},
+    {'strategy_parameters': {'minimum_required_history': 99}},
     {'analysis_context': 'intraday'},
 ])
 def test_candidate_cannot_silently_ignore_submitted_version_parameter_or_context_changes(client, market_clock, override):
     batch, start, end = candidate_source(client, market_clock)
-    request = {'source_candidate_batch_id': batch['id'], 'code': '2330', 'strategy_name': 'connors_rsi2_long',
+    request = {'source_candidate_batch_id': batch['id'], 'code': '2330', 'strategy_name': 'sma200_trend',
                'start_date': start.isoformat(), 'end_date': end.isoformat(), 'initial_cash': 100_142, **override}
     response = client.post('/api/v1/backtest-jobs', json=request)
     assert response.status_code == 422, response.text
@@ -148,8 +148,8 @@ def test_submission_identity_distinguishes_candidate_sources_and_preserves_legac
     request = job_request()
     legacy = client.post('/api/v1/backtest-jobs', json=request, headers={'Idempotency-Key': 'legacy-submission'}).json()
     with get_session_factory()() as db:
-        # Canonical fingerprint for this exact request before source_candidate_batch_id existed.
-        db.get(BacktestJob, legacy['id']).request_fingerprint = '0c82eaba03a493700c70635578e5bc407c712f9741d5ce1b9c295442e2479fa7'
+        # Canonical fingerprint for this rule using the pre-candidate request shape.
+        db.get(BacktestJob, legacy['id']).request_fingerprint = '92d104f7b5ba3bb2521d07cc67b4b43a8cb05665a88dd887fcb09f745c9ecb69'
         db.commit()
     replay = client.post('/api/v1/backtest-jobs', json=request, headers={'Idempotency-Key': 'legacy-submission'})
     assert replay.status_code == 202, replay.text
@@ -157,7 +157,7 @@ def test_submission_identity_distinguishes_candidate_sources_and_preserves_legac
     assert 'source_candidate_batch_id' not in replay.json()['request']
     sourced_request = {**request, 'source_candidate_batch_id': batch['id']}
     original = client.post('/api/v1/backtest-jobs', json=sourced_request, headers={'Idempotency-Key': 'sourced-submission'}).json()
-    newer = client.post('/api/v1/strategies/candidate-batches', json={'strategy_name': 'connors_rsi2_long', 'codes': ['2330']}).json()
+    newer = client.post('/api/v1/strategies/candidate-batches', json={'strategy_name': 'sma200_trend', 'codes': ['2330']}).json()
     conflict = client.post('/api/v1/backtest-jobs', json={**sourced_request, 'source_candidate_batch_id': newer['id']},
                            headers={'Idempotency-Key': 'sourced-submission'})
     assert conflict.status_code == 409
@@ -167,7 +167,7 @@ def test_submission_identity_distinguishes_candidate_sources_and_preserves_legac
 
 @pytest.mark.parametrize('override', [
     {'code': '9999'}, {'code': ''}, {'code': '2330,2454'},
-    {'strategy_name': 'hybrid_tw_strategy'}, {'portfolio_mode': True},
+    {'strategy_name': 'donchian_20_10'}, {'portfolio_mode': True},
 ])
 def test_candidate_rejects_mismatched_targets_strategy_and_implicit_portfolio(client, market_clock, override):
     from tests.backtests.test_backtest_jobs import job_request

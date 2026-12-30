@@ -10,7 +10,7 @@ def run_listed_history_job() -> dict:
     """A bounded sweep covering five calendar years plus a warm-up buffer."""
     today = daily_data_readiness.market_now().date()
     # More than five calendar years including leap days, plus ~13 months
-    # for the longest current (200-session) strategy. No synthetic warm-up.
+    # for the 253-session momentum window. No synthetic warm-up.
     start = today - timedelta(days=5 * 366 + 400)
     with get_session_factory()() as db:
         service = ListedHistoryService(db, TwStockClient())

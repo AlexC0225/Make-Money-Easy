@@ -7,6 +7,8 @@ from backend.api.local_access import local_personal_request
 from backend.db.session import get_db
 from backend.services.market.twstock_client import TwStockClient
 from backend.services.accounts.auth_service import AuthService, SESSION_COOKIE
+from backend.services.portfolio.personal_assets import AssetError
+from backend.services.portfolio.simulation_cash import CashScope, personal_cash
 from backend.config import get_settings
 
 
@@ -22,6 +24,7 @@ def require_member(request: Request, db: Session = Depends(get_db_session)):
     auth = AuthService(db)
     user = auth.local_owner() if local_personal_request(request) else None
     request.state.local_personal_mode = user is not None
+    db.info['local_personal_mode'] = request.state.local_personal_mode
     if user is None:
         user = auth.current_user(request.cookies.get(SESSION_COOKIE))
     if user is None:
@@ -33,6 +36,26 @@ def require_local_personal(request: Request, member=Depends(require_member)):
     if not request.state.local_personal_mode:
         raise HTTPException(status_code=403, detail='此資料僅限本機單人工作區。')
     return member
+
+
+def simulation_cash(db: Session, scope: CashScope | None, amount: float | None, *, currency='TWD', default=None):
+    local = db.info.get('local_personal_mode')
+    if scope and amount is not None:
+        raise HTTPException(422, '請選擇帳戶現金或手動輸入本金，不能同時指定。')
+    if amount is not None:
+        return amount, None
+    if not local:
+        if scope:
+            raise HTTPException(403, '帳戶現金僅限本機單人工作區。')
+        if default is None:
+            raise HTTPException(422, '請輸入本次模擬的本金。')
+        return default, None
+    try:
+        return personal_cash(scope or 'CCC', currency)
+    except AssetError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(503, '本機資產快照暫時無法讀取，請稍後再試或手動輸入本金。') from exc
 
 
 def require_admin(user=Depends(require_member)):

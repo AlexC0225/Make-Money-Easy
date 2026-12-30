@@ -120,9 +120,9 @@ def test_failed_refresh_keeps_real_data_with_last_success_time_and_can_retry(cli
     page.goto(f'{url}/{path}')
     if label == '候選詳情':
         market = page.locator('section').filter(has=page.get_by_role('heading', name='市場股票候選', exact=True))
-        evidence = market.get_by_text('策略理由：收盤價高於 200 日均線，且 RSI(2) 低於 5。', exact=True)
+        evidence = market.get_by_text('策略理由：收盤價 100 高於200 日簡單移動平均線 90.215。', exact=True)
     elif label == '回測紀錄':
-        evidence = page.get_by_role('button', name=re.compile('connors_rsi2_long.*2330'))
+        evidence = page.get_by_role('button', name=re.compile('sma200_trend.*2330'))
     elif label == '持倉':
         evidence = page.get_by_role('cell', name='1,000', exact=True)
     else:

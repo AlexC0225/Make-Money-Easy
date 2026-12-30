@@ -1,7 +1,6 @@
 """Read a bounded, compact daily panel once. Streaks are strictly backward looking."""
 from dataclasses import dataclass
 from datetime import date, timedelta
-from math import isfinite
 
 from sqlalchemy import select
 
@@ -9,7 +8,7 @@ from backend.db.models.market_data import DailyPrice
 from backend.services.market import daily_data_readiness
 from backend.services.market.daily_data_readiness import DailyDataReadiness, confirmed_daily_source
 from backend.services.research.research_history import required_sessions
-from backend.services.research.research_qualification import is_liquid_day
+from backend.services.research.research_qualification import bar_issue, is_liquid_day
 from backend.services.market.trading_calendar_service import TradingCalendarService
 from backend.services.research.validation_universe import ValidationError
 
@@ -26,13 +25,6 @@ class ValidationBar:
     trading_status: str | None
     valid_days: int = 0
     liquid_days: int = 0
-
-    def complete(self):
-        return (all(value is not None and isfinite(value) and value > 0
-                    for value in (self.open_price, self.high_price, self.low_price, self.close_price))
-                and self.low_price <= min(self.open_price, self.close_price)
-                and self.high_price >= max(self.open_price, self.close_price)
-                and self.volume is not None and self.volume >= 0)
 
 
 def read_market(db, stocks, plan, minimum):
@@ -69,7 +61,7 @@ def read_market(db, stocks, plan, minimum):
         previous = None
         for bar in bars:
             consecutive = previous and ordinals[bar.trade_date] == ordinals[previous.trade_date] + 1
-            if bar.complete():
+            if not bar_issue(bar):
                 bar.valid_days = 1 + (previous.valid_days if consecutive else 0)
                 if is_liquid_day(bar):
                     bar.liquid_days = 1 + (previous.liquid_days if consecutive else 0)

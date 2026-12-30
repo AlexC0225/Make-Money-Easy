@@ -3,16 +3,20 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from tests.market.test_daily_data_readiness import market_clock, workspace_user
-from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_trend_entry_history
 from tests.market.test_quote_freshness import quote_source
 
 
 def prepare_buy(client, market_clock, quote_source):
-    _, end = seed_rsi_entry_history()
+    return _prepare_order(client, market_clock, quote_source, closes=None)
+
+
+def _prepare_order(client, market_clock, quote_source, *, closes):
+    _, end = seed_trend_entry_history(closes=closes)
     market_clock['now'] = datetime.combine(end + timedelta(days=1), datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=10)
     quote_source['payload']['timestamp'] = market_clock['now'].timestamp()
     user_id = workspace_user(client)
-    return {'user_id': user_id, 'code': '2330', 'strategy_name': 'connors_rsi2_long', 'execute_trade': True}
+    return {'user_id': user_id, 'code': '2330', 'strategy_name': 'sma200_trend', 'execute_trade': True}
 
 
 def test_insufficient_cash_records_rejection_without_fill_or_balance_change(client, market_clock, quote_source):
@@ -20,7 +24,7 @@ def test_insufficient_cash_records_rejection_without_fill_or_balance_change(clie
     quote_source['payload']['realtime']['latest_trade_price'] = '300'
     response = client.post('/api/v1/strategies/run', json=request)
     assert response.status_code == 200
-    assert response.json()['signal_reason'] == 'trend_above_sma200_and_rsi2_below_5'
+    assert '高於200 日簡單移動平均線' in response.json()['signal_reason']
     assert response.json()['execution']['status'] == 'REJECTED'
     user_id = request['user_id']
     orders = client.get(f'/api/v1/portfolio/orders?user_id={user_id}')
@@ -99,7 +103,8 @@ def test_storage_failure_rolls_back_whole_fill_and_later_retry_succeeds(client, 
 def test_sell_validates_current_position_and_quote_with_atomic_accounting(client, market_clock, quote_source, scenario):
     from backend.db.session import get_engine
 
-    request = prepare_buy(client, market_clock, quote_source)
+    # The prior close crosses below SMA200. Execution must still use the fresh quote.
+    request = _prepare_order(client, market_clock, quote_source, closes=[90] * 200 + [89])
     user_id = request['user_id']
     boot = client.post('/api/v1/portfolio/bootstrap', json={
         'user_id': user_id, 'username': 'readiness', 'email': 'readiness@example.com',

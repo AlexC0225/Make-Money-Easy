@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 from tests.market.test_daily_data_readiness import market_clock
-from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_trend_entry_history
 
 from backend.api.deps import get_twstock_client
 from backend.db.models.market_data import DailyPrice
@@ -12,11 +12,11 @@ from backend.schemas.stock import RealtimeQuoteRead
 
 
 def _seed_strategy_stock(clock, buy=False):
-    _, end = seed_rsi_entry_history()
+    _, end = seed_trend_entry_history()
     clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
     if not buy:
         with get_session_factory()() as session:
-            session.query(DailyPrice).filter_by(trade_date=end).one().close_price = 120
+            session.query(DailyPrice).filter_by(trade_date=end).update({'close_price': 80, 'low_price': 79})
             session.commit()
 
 
@@ -32,7 +32,7 @@ def _seed_strategy_signal_history() -> None:
             [
                 StrategyRun(
                     scope='market', strategy_version='1', analysis_context='after_close', analysis_batch_id='verified-batch',
-                    strategy_name="connors_rsi2_long",
+                    strategy_name="sma200_trend",
                     stock_id=stock_a.id,
                     signal="BUY",
                     signal_reason="older-buy",
@@ -41,7 +41,7 @@ def _seed_strategy_signal_history() -> None:
                 ),
                 StrategyRun(
                     scope='market', strategy_version='1', analysis_context='after_close', analysis_batch_id='verified-batch',
-                    strategy_name="connors_rsi2_long",
+                    strategy_name="sma200_trend",
                     stock_id=stock_a.id,
                     signal="SELL",
                     signal_reason="latest-sell",
@@ -50,7 +50,7 @@ def _seed_strategy_signal_history() -> None:
                 ),
                 StrategyRun(
                     scope='market', strategy_version='1', analysis_context='after_close', analysis_batch_id='verified-batch',
-                    strategy_name="tw_momentum_breakout_long",
+                    strategy_name="donchian_20_10",
                     stock_id=stock_a.id,
                     signal="HOLD",
                     signal_reason="latest-hold",
@@ -59,7 +59,7 @@ def _seed_strategy_signal_history() -> None:
                 ),
                 StrategyRun(
                     scope='market', strategy_version='1', analysis_context='after_close', analysis_batch_id='verified-batch',
-                    strategy_name="connors_rsi2_long",
+                    strategy_name="sma200_trend",
                     stock_id=stock_b.id,
                     signal="BUY",
                     signal_reason="electronics-buy",
@@ -95,7 +95,7 @@ def test_run_strategy_can_record_signal_for_workspace_user(client, market_clock)
         json={
             "user_id": user_id,
             "code": "2330",
-            "strategy_name": "connors_rsi2_long",
+            "strategy_name": "sma200_trend",
             "execute_trade": True,
             "buy_quantity": 1000,
         },
@@ -103,7 +103,7 @@ def test_run_strategy_can_record_signal_for_workspace_user(client, market_clock)
 
     assert response.status_code == 200
     payload = response.json()
-    assert payload["strategy_name"] == "connors_rsi2_long"
+    assert payload["strategy_name"] == "sma200_trend"
     assert payload["stock_code"] == "2330"
     assert payload["execution"]["status"] == "SKIPPED"
 
@@ -163,7 +163,7 @@ def test_run_strategy_cash_percent_can_buy_odd_lot_when_budget_is_below_full_lot
         json={
             "user_id": user_id,
             "code": "2330",
-            "strategy_name": "connors_rsi2_long",
+            "strategy_name": "sma200_trend",
             "execute_trade": True,
             "position_sizing_mode": "cash_percent",
             "cash_allocation_pct": 10,
@@ -201,7 +201,7 @@ def test_list_portfolio_trades_returns_executed_trade_details(client, market_clo
         json={
             "user_id": user_id,
             "code": "2330",
-            "strategy_name": "connors_rsi2_long",
+            "strategy_name": "sma200_trend",
             "execute_trade": True,
             "position_sizing_mode": "cash_percent",
             "cash_allocation_pct": 10,
@@ -232,14 +232,14 @@ def test_list_signals_can_return_latest_signal_per_stock_strategy(client):
     assert payload[0]["stock_code"] == "2317"
     assert payload[0]["industry"] == "Electronics"
 
-    connors_tsmc = next(
+    trend_tsmc = next(
         item
         for item in payload
-        if item["stock_code"] == "2330" and item["strategy_name"] == "connors_rsi2_long"
+        if item["stock_code"] == "2330" and item["strategy_name"] == "sma200_trend"
     )
-    assert connors_tsmc["signal"] == "SELL"
-    assert connors_tsmc["signal_reason"] == "latest-sell"
-    assert connors_tsmc["created_at"] is not None
+    assert trend_tsmc["signal"] == "SELL"
+    assert trend_tsmc["signal_reason"] == "latest-sell"
+    assert trend_tsmc["created_at"] is not None
 
 
 def test_list_signals_can_filter_latest_signal_by_industry(client):

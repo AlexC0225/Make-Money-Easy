@@ -8,7 +8,7 @@ pytestmark = pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], i
 
 def test_selection_shows_only_the_members_compatible_completed_validation(client):
     payload, _ = seed_validation()
-    path = '/api/v1/strategy-validation/evidence/connors_rsi2_long'
+    path = '/api/v1/strategy-validation/evidence/sma200_trend'
     assert client.get(path).json() == {'evidence': None}
     job = validate(client, payload)
     response = client.get(path)
@@ -20,6 +20,6 @@ def test_selection_shows_only_the_members_compatible_completed_validation(client
     assert evidence['end'] == payload['end_date']
     assert evidence['closed_trades'] == job['result']['samples'][1]['performance']['closed_trade_count']
     assert 'days' not in evidence
-    assert client.get('/api/v1/strategy-validation/evidence/tw_trend_strength_long').json() == {'evidence': None}
+    assert client.get('/api/v1/strategy-validation/evidence/momentum_12_1').json() == {'evidence': None}
     with second_member(client)[0] as other:
         assert other.get(path).json() == {'evidence': None}

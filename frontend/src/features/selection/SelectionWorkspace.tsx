@@ -1,15 +1,14 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { api } from '../../api'
+import { WatchButton } from '../market/WatchButton'
+import { RuleExit } from '../market/StockReading'
+import { coverageRules } from '../market/coverage'
+import { ScopePicker } from '../../workspace/ScopePicker'
 import { isApiError, request } from '../../api/client'
-import { useSession } from '../../shared/session/session'
 import { usePublicResearch, type PublicReport } from '../holdings/holdingResearch'
-import type { SelectionBatch, SelectionResponse } from './selection'
-import type { AssetOwner } from '../portfolio/assetTypes'
+import { useOpportunities, type SelectionBatch } from './selection'
 import { PublicResearch } from '../holdings/ResearchReport'
-import { SelectionView } from './SelectionView'
-
-const classicUrl = '/research?view=candidates&mode=classic'
 
 function message(error: Error) {
   return isApiError(error) && [409, 503].includes(error.status) && typeof error.detail === 'string'
@@ -35,68 +34,101 @@ function CompanyEvidence({ code, batch }: { code: string; batch: SelectionBatch 
 }
 
 export function SelectionWorkspace() {
-  const { user } = useSession()
   const [params, setParams] = useSearchParams()
-  const owner = params.get('owner') === 'YA' ? 'YA' : 'CCC'
+  const [limit, setLimit] = useState(3)
+  const [term, setTerm] = useState('')
+  const [filter, setFilter] = useState('')
+  const [industry, setIndustry] = useState('')
+  const { coverage, ordered, held, watching, updates, scope, owners, evidence, loading, hiddenCount, incomplete } = useOpportunities()
   const client = useQueryClient()
-  const key = ['daily-selection', user?.id, owner]
-  const current = useQuery({
-    queryKey: key, enabled: !!user, retry: false, gcTime: 0, refetchOnWindowFocus: true,
-    queryFn: ({ signal }) => request<SelectionResponse>('/selection', { params: { owner }, cache: 'no-store', signal }),
-  })
-  const run = useMutation({
-    mutationFn: (action: 'refresh' | 'validate') =>
-      request<SelectionBatch>('/selection/' + action, { params: { owner }, method: 'POST' }),
-    retry: false, gcTime: 0, networkMode: 'always',
-    onSuccess: async data => {
-      const target = ['daily-selection', user?.id, data.owner]
-      await client.cancelQueries({ queryKey: target })
-      client.setQueryData(target, data)
-      if (owner !== data.owner) await current.refetch()
-    },
-  })
-  const watch = useMutation({
-    mutationFn: (code: string) => api.addWatchlist(user!.id, code),
-    retry: false, gcTime: 0,
+  const refresh = useMutation({
+    mutationFn: () => request('/selection/refresh', { params: { owner: owners[0] }, method: 'POST' }),
     onSuccess: () => Promise.all([
-      client.invalidateQueries({ queryKey: ['watchlist', user?.id] }),
-      client.invalidateQueries({ queryKey: ['daily-selection', user?.id] }),
+      client.invalidateQueries({ queryKey: ['daily-selection'] }),
+      client.invalidateQueries({ queryKey: ['market', 'coverage'] }),
     ]),
+    retry: false,
   })
-  function changeOwner(next: AssetOwner) {
-    if (next === owner || run.isPending || watch.isPending) return
-    watch.reset()
-    run.reset()
-    const query = new URLSearchParams(params)
-    query.set('owner', next)
-    setParams(query, { replace: true })
+  const data = coverage.data
+  const matches = ordered.filter(s => (!filter || s.matched_strategies.includes(filter))
+    && (!industry || s.industry === industry) && (s.code + s.name).includes(term.trim().toUpperCase()))
+  if (filter) matches.sort((a, b) => a.ranks[filter] - b.ranks[filter])
+  const list = matches.slice(0, limit)
+  const selected = list.find(s => s.code === params.get('symbol')) ?? list[0]
+  const batch = selected && evidence.get(selected.code)
+  const active = filter || selected?.matched_strategies[0]
+  const industries = [...new Set(ordered.map(row => row.industry))].sort()
+  const ranked = ordered.filter(row => Object.values(row.ranks).some(n => n <= 20)).length
+  const choose = (symbol: string) => {
+    const next = new URLSearchParams(params)
+    next.set('symbol', symbol)
+    setParams(next, { replace: true })
   }
-  const batch = current.data
-  const error = run.error ?? watch.error ?? current.error
-  const busy = run.isPending ? run.variables : null
-  return <>
-    {error && <div role="alert">{message(error)}{' '}
-      <button onClick={() => {
-        run.reset()
-        watch.reset()
-        void current.refetch()
-      }}>重新讀取選股</button></div>}
-    {busy && <div role="status">{busy === 'validate' ? '正在逐日驗證五條路線…' : '正在更新公開報表、選股及驗證…'}</div>}
-    {batch?.batch_id != null
-      ? <SelectionView key={owner} owner={owner} data={batch} classicUrl={classicUrl}
-        busy={busy} onOwner={changeOwner}
-        onRefresh={() => run.mutate('refresh')} onValidate={() => run.mutate('validate')}
-        onWatch={code => watch.mutate(code)} watching={watch.isPending ? watch.variables : null}
-        renderResearch={code => <CompanyEvidence key={batch.batch_id + code} code={code} batch={batch} />} />
-      : current.isLoading ? <p role="status">讀取選股清單…</p>
-        : <section className="panel">
-          <h2>精選股票</h2>
-          <p>{batch?.message ?? '尚未取得選股資料。'} 更新時會讀取本機日線及證交所報表，不使用 ChatGPT。</p>
-          <div className="inline-actions">
-            <button type="button" className="primary-button" disabled={!!busy}
-              onClick={() => run.mutate('refresh')}>更新選股</button>
-            <Link to={classicUrl}>原有技術策略</Link>
+  return <section className="close-opportunities">
+    <div className="close-line"><h1>今日機會</h1><ScopePicker /></div>
+    {coverage.error && <p role="alert">無法核對最新日線。<button onClick={() => void coverage.refetch()}>重試</button></p>}
+    {data && <>
+      <p>{data.as_of} {data.selection_eligible} 檔可選，{data.matched} 檔符合至少一套條件。
+        {hiddenCount > 0 && '個人排除 ' + hiddenCount + ' 檔。'} <Link to="/research?view=coverage">查看資料範圍 →</Link></p>
+      <details className="close-explain"><summary>為什麼先看這幾檔？</summary>
+        <p>上市普通股近 20 天的每日成交額都要達 1 億元，再依各規則檢查日線長度與進場條件。
+          先看持股異動、已關注和新進排名的標的，再依符合規則數量與最佳名次排序。單選規則時依門檻超過幅度排序。</p>
+        <p>逐日選股每套只取前 20 名。本頁也能查閱名次以外的股票，個人清單中有 {ranked} 檔在任一規則前 20 名。排名無法預測獲利機率。</p>
+        <button disabled={refresh.isPending} onClick={() => refresh.mutate()}>{refresh.isPending ? '更新中…' : '更新盤後資料'}</button>
+      </details>
+      {incomplete && <p>部分異動或關注資訊尚未齊全，仍可查看符合條件的標的。
+        <button type="button" className="close-text" disabled={refresh.isPending}
+          onClick={() => refresh.mutate()}>{refresh.isPending ? '更新中…' : '重新整理'}</button></p>}
+      {refresh.isError && <p role="alert">{message(refresh.error)}</p>}
+      {data.warning && <p className="close-warn">{data.warning}</p>}
+    </>}
+    {loading ? <p role="status">整理今日機會…</p> : data && <>
+      <div className="pick-filters">
+        <input aria-label="搜尋今日機會" placeholder="名稱或代碼" value={term} onChange={e => { setTerm(e.target.value); setLimit(3) }} />
+        <select aria-label="篩選規則" value={filter} onChange={e => { setFilter(e.target.value); setLimit(3) }}>
+          <option value="">全部規則</option>
+          {Object.entries(coverageRules).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+        </select>
+        <select aria-label="篩選產業" value={industry} onChange={e => { setIndustry(e.target.value); setLimit(3) }}>
+          <option value="">全部產業</option>
+          {industries.map(name => <option key={name}>{name}</option>)}
+        </select>
+        <small>目前條件 {matches.length} 檔 · 顯示 {list.length} 檔</small>
+      </div>
+      {!selected ? <p>目前篩選條件下沒有股票。<Link to="/research?view=industry">查看產業成分</Link></p> :
+        <div className="close-split">
+          <div>
+            <div className="pick-list">
+              {list.map(row => <button key={row.code} type="button" aria-pressed={row === selected}
+                onClick={() => choose(row.code)}>
+                <span><strong>{row.name}</strong><small>{row.code} {row.industry}</small></span>
+                <span>{row.signals[filter || row.matched_strategies[0]].reason}
+                  <small>{held.has(row.code) ? '持有 ' : watching.has(row.code) ? '已關注 ' : ''}
+                    {updates.get(row.code)?.new_signal ? '新進前 20 名 · ' : ''}
+                    {(filter ? [filter] : row.matched_strategies).map(key => coverageRules[key]).join(' · ')}</small></span>
+                <strong><small>收盤</small>{row.close?.toLocaleString('zh-TW')}</strong>
+              </button>)}
+            </div>
+            {matches.length > 3 && <div className="close-actions">
+              <button className="close-text" onClick={() => setLimit(limit === 3 ? matches.length : 3)}>
+                {limit === 3 ? '查看符合條件的全部 ' + matches.length + ' 檔 ↓' : '只看優先三檔 ↑'}</button></div>}
           </div>
-        </section>}
-  </>
+          <aside key={selected.code} className="pick-reading">
+            <div className="close-line"><h2>{selected.name} {selected.code}</h2><WatchButton code={selected.code} /></div>
+            {updates.get(selected.code)?.update && <p>{updates.get(selected.code)?.update}</p>}
+            {(filter ? [filter] : selected.matched_strategies).map(key => <div className="pick-rule" key={key}>
+              <strong>{coverageRules[key]}</strong> <small>第 {selected.ranks[key]} ／ {data.matched_counts[key]} 檔</small>
+              <p>{selected.signals[key].reason}</p>
+              <RuleExit stock={selected} rule={key} />
+            </div>)}
+            <div className="close-actions">
+              <Link className="close-cta" to={'/research?view=chart&owner=' + scope + '&symbol=' + selected.code + '&candidate_strategy=' + active}>個股判讀 →</Link>
+              <Link to={'/research?view=revenue&symbol=' + selected.code}>基本面</Link>
+              <Link to={'/research?view=disclosures&symbol=' + selected.code}>事件</Link>
+            </div>
+            {batch && <CompanyEvidence key={batch.batch_id + selected.code} code={selected.code} batch={batch} />}
+          </aside>
+        </div>}
+    </>}
+  </section>
 }

@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from tests.browser.backtests.test_backtest_funds_browser import enter_workspace
-from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_trend_entry_history
 from tests.market.test_daily_data_readiness import market_clock
 from tests.market.test_quote_freshness import quote_source
 
@@ -13,14 +13,14 @@ from tests.market.test_quote_freshness import quote_source
 def test_member_switches_from_dated_daily_research_to_quality_labelled_quote_observation(client, browser_page, market_clock, quote_source, price_age):
     from playwright.sync_api import expect
 
-    _, end = seed_rsi_entry_history()
+    _, end = seed_trend_entry_history()
     market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
     if price_age is None:
         quote_source['payload'].pop('timestamp')
     else:
         quote_source['payload']['timestamp'] = (market_clock['now'] - timedelta(seconds=price_age)).timestamp()
     batch = client.post('/api/v1/strategies/candidate-batches', json={
-        'strategy_name': 'connors_rsi2_long', 'codes': ['2330'],
+        'strategy_name': 'sma200_trend', 'codes': ['2330'],
     }).json()
     page, url = browser_page
     enter_workspace(client, page, url)

@@ -1,7 +1,8 @@
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, ChevronDown, ChevronRight, Clock3, Info, ListFilter, RefreshCw, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { isApiError } from '../../api/client'
+import { usePrefetchCoverage } from '../market/coverage'
 import { useAccountAssets } from '../holdings/holdingResearch'
 import { useAssetScope, type AssetScope } from './assetScope'
 import { formatPercent } from '../../shared/format'
@@ -162,6 +163,7 @@ function ComparedPositions({ snapshot, market, shared, insights, open }: {
   </table>
 }
 function AssetOverview({ snapshot, scope }: { snapshot: Snapshot; scope: AssetScope }) {
+  usePrefetchCoverage()
   const { insights } = useHoldingInsights(snapshot.imported_at)
   const [market, setMarket] = useViewSetting<Market>('market', ['all', 'TWD', 'USD'])
   const [attention, setAttention] = useViewSetting('attention', ['all', 'review'] as const)
@@ -302,6 +304,7 @@ export function PersonalAssets() {
             {key === 'both' ? '一起' : key}
           </button>)}
         </div>
+        <Link className="pa-brief" to={'/research?view=market&owner=' + scope}>查看今日盤後 →</Link>
       </div>
       {snapshot && <button type="button" className="pa-asof" aria-expanded={showSource}
         onClick={() => setShowSource(!showSource)}>

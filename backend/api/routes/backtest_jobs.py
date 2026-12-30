@@ -15,7 +15,7 @@ router = APIRouter(prefix='/backtest-jobs', tags=['backtests'])
 def submit_backtest_job(payload: BacktestRunRequest, db: Session = Depends(get_db_session),
                         member: User = Depends(require_member),
                         submission_key: str | None = Header(default=None, alias='Idempotency-Key', min_length=8, max_length=128)):
-    spec = _backtest_spec(payload, member)
+    spec = _backtest_spec(payload, member, db)
     try:
         job = BacktestJobService(db).submit(spec, submission_key)
         db.commit()

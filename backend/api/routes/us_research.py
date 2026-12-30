@@ -1,17 +1,32 @@
 from fastapi import APIRouter, Depends, HTTPException
 
-from backend.api.deps import require_member
+from backend.api.deps import get_db_session, require_member, simulation_cash
 from backend.services.market.us_daily import SourceUnavailable
-from backend.services.market.us_research import Study, analyze
+from backend.services.market.us_research import QuoteRequest, Study, analyze, quote
 
 router = APIRouter(prefix='/us-research', tags=['us-research'])
 
 
-@router.post('/analyze')
-def daily_analysis(study: Study, member=Depends(require_member)):
+def _read_daily(operation, spec):
     try:
-        return analyze(study)
+        return operation(spec)
     except SourceUnavailable as exc:
         raise HTTPException(502, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+
+
+@router.post('/quote')
+def daily_quote(request: QuoteRequest, member=Depends(require_member)):
+    return _read_daily(quote, request)
+
+
+@router.post('/analyze')
+def daily_analysis(study: Study, db=Depends(get_db_session), member=Depends(require_member)):
+    capital, source = simulation_cash(db, study.cash_scope,
+                                      study.capital if 'capital' in study.model_fields_set else None,
+                                      currency='USD', default=study.capital)
+    report = _read_daily(analyze, study.model_copy(update={'capital': capital}))
+    if source:
+        report['cash_source'] = source
+    return report

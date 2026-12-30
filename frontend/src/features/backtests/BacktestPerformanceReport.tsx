@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
 import type { BacktestResult, BacktestPerformance, PerformanceMetric } from '../../api/contracts'
@@ -11,7 +12,7 @@ const metricLabels: Record<keyof BacktestPerformance['metrics'], string> = {
   total_return: '總報酬', max_drawdown: '最大回撤', win_rate: '勝率', profit_factor: 'Profit Factor', sharpe_ratio: 'Sharpe',
 }
 
-export function BacktestPerformanceReport({ result }: { result: BacktestResult }) {
+export const BacktestPerformanceReport = memo(function BacktestPerformanceReport({ result }: { result: BacktestResult }) {
   const report = result.result.performance
   if (!report) {
     return <section aria-label="績效報告" className="info-card">
@@ -48,11 +49,11 @@ export function BacktestPerformanceReport({ result }: { result: BacktestResult }
     <strong>回撤曲線</strong>
     <ResponsiveContainer width="100%" height={200}>
       <LineChart data={points} margin={{ top: 10, right: 15, bottom: 5, left: 0 }}>
-        <CartesianGrid strokeDasharray="4 4" />
+        <CartesianGrid stroke="var(--line,#ccc)" strokeDasharray="4 4" />
         <XAxis dataKey="label" minTickGap={40} />
         <YAxis tickFormatter={(value: number) => formatPercent(value)} domain={[0, 'auto']} />
-        <Tooltip formatter={(value) => [formatPercent(Number(value)), '回撤']} />
-        <Line type="linear" dataKey="drawdown" name="回撤" stroke="#b34636" dot={false} />
+        <Tooltip contentStyle={{ background: 'var(--panel,white)', borderColor: 'var(--line2,#ccc)' }} formatter={(value) => [formatPercent(Number(value)), '回撤']} />
+        <Line type="linear" dataKey="drawdown" name="回撤" stroke="var(--alert,#b34636)" dot={false} />
       </LineChart>
     </ResponsiveContainer>
     {report.open_positions.length > 0 ? <div className="table-wrap"><table className="data-table">
@@ -70,4 +71,4 @@ export function BacktestPerformanceReport({ result }: { result: BacktestResult }
       {report.notes.map((note) => <p key={note}>{note}</p>)}
     </details>
   </section>
-}
+})

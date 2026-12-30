@@ -1,13 +1,9 @@
 import pytest
-from sqlalchemy import select, update
 
 from backend.api.deps import get_twstock_client
-from backend.db.models.market_data import DailyPrice
-from backend.db.models.stock import Stock
-from backend.db.session import get_session_factory
 from backend.services.market.twstock_client import TwStockClientError
 from tests.trading.test_atomic_orders import prepare_buy
-from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_trend_entry_history
 from tests.market.test_daily_data_readiness import market_clock
 from tests.market.test_quote_freshness import quote_source
 from tests.market.test_stocks import FakeTwStockClient
@@ -18,14 +14,9 @@ pytestmark = pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], i
 
 def prepare_mixed_execution(client, market_clock, quote_source, monkeypatch):
     prepare_buy(client, market_clock, quote_source)
-    seed_rsi_entry_history(('2317', '2454', '0050'))
-    with get_session_factory()() as db:
-        weak_id = select(Stock.id).where(Stock.code == '2454').scalar_subquery()
-        db.execute(update(DailyPrice).where(DailyPrice.stock_id == weak_id).values(open_price=90, high_price=91, low_price=89, close_price=90))
-        latest = db.scalars(select(DailyPrice).where(DailyPrice.stock_id == weak_id).order_by(DailyPrice.trade_date.desc())).first()
-        latest.open_price = latest.close_price = 89
-        latest.high_price, latest.low_price = 90, 88
-        db.commit()
+    # Held 2454 remains above SMA200. The ETF crosses below it and needs an exit quote.
+    seed_trend_entry_history(('2317', '2454'))
+    seed_trend_entry_history(('0050',), closes=[90] * 200 + [89])
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
     for code in reversed(['2330', '2317', '2454', '0050', '6505']):
         assert client.post('/api/v1/watchlist', json={'code': code}).status_code == 201

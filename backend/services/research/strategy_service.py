@@ -28,11 +28,7 @@ from backend.services.trading.position_sizing_service import (
 )
 from backend.services.market.twstock_client import TwStockClient, TwStockClientError
 from backend.strategies.base import StrategySignal
-from backend.strategies.hybrid_tw_strategy import HybridTwStrategy
-from backend.strategies.larry_connors_rsi2_strategy import LarryConnorsRsi2LongStrategy
-from backend.strategies.tw_daily_open_momentum_strategy import TaiwanDailyOpenMomentumLongStrategy
-from backend.strategies.tw_momentum_breakout_strategy import TaiwanMomentumBreakoutLongStrategy
-from backend.strategies.structure_strategy import StructureStrategy
+from backend.strategies.classic import STRATEGIES
 
 
 class StrategyServiceError(Exception):
@@ -44,18 +40,13 @@ class StrategyService:
         self.session = session
         self.settings = get_settings()
         self.stock_repository = StockRepository(session)
-        self.strategies = {
-            HybridTwStrategy.name: HybridTwStrategy(),
-            LarryConnorsRsi2LongStrategy.name: LarryConnorsRsi2LongStrategy(),
-            TaiwanDailyOpenMomentumLongStrategy.name: TaiwanDailyOpenMomentumLongStrategy(),
-            TaiwanMomentumBreakoutLongStrategy.name: TaiwanMomentumBreakoutLongStrategy(),
-            **StructureStrategy.catalog(),
-        }
+        self.strategies = STRATEGIES
 
     def list_strategy_definitions(self) -> list[StrategyDefinitionRead]:
         return [
             StrategyDefinitionRead(
                 version=strategy.version,
+                minimum_required_history=strategy.minimum_required_history,
                 analysis_context=strategy.analysis_context,
                 paper_execution_policy=paper_execution_policy(self.settings),
                 name=strategy.name,
@@ -73,28 +64,6 @@ class StrategyService:
         if strategy is None:
             raise StrategyServiceError(f"Unknown strategy: {strategy_name}")
         return strategy
-
-    @staticmethod
-    def holding_readiness(strategy, prices, position, readiness):
-        """A long-running position can need more than the entry lookback."""
-        if not isinstance(strategy, StructureStrategy) or not readiness.ready or not position:
-            return readiness
-        date = position.get('entry_date')
-        eligible = [bar for bar in prices if bar.trade_date <= readiness.expected_data_date]
-        index = next((i for i, bar in enumerate(eligible) if bar.trade_date == date), None)
-        if index is None or index < strategy.signal_history_days or not position.get('entry_price'):
-            return readiness.model_copy(update={
-                'ready': False, 'status': 'incomplete', 'retryable': True,
-                'reason': '缺少進場日期、成本或對應的收盤行情，無法還原進場結構，請人工評估。',
-            })
-        needed = len(eligible) - index + strategy.signal_history_days
-        if needed <= strategy.minimum_required_history:
-            return readiness
-        extended = DailyDataReadiness().assess(
-            eligible, minimum_history=needed, for_execution=True, now=readiness.checked_at)
-        if not extended.ready:
-            return extended.model_copy(update={'reason': '持倉期間資料不足。' + extended.reason + ' 請人工評估。'})
-        return extended
 
     def run_strategy(
         self,
@@ -173,7 +142,6 @@ class StrategyService:
                 retry_of_id = previous.id
 
         scope = 'personal' if user_id is not None else 'market'
-        readiness = self.holding_readiness(strategy, prices, position_context, readiness)
         if origin and origin.source == 'blocked':
             readiness = readiness.model_copy(update={
                 'ready': False, 'status': 'unknown', 'retryable': False, 'reason': origin.note})

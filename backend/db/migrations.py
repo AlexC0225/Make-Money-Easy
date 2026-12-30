@@ -73,6 +73,7 @@ REVISIONS = (
     ("0031_market_report_days", "market_report_days", ()),
     ("0032_trade_decisions", "trade_decisions", ()),
     ("0033_candidate_price_slices", "candidate_price_slices", ()),
+    ("0034_retire_previous_automation_rules", "automation_configs", ()),
 )
 
 
@@ -135,4 +136,13 @@ def upgrade_schema(engine, metadata) -> None:
                 connection.exec_driver_sql('CREATE UNIQUE INDEX IF NOT EXISTS uq_backtest_jobs_owner_submission ON backtest_jobs (owner_id, submission_key)')
             if revision == '0022_execution_identity':
                 connection.exec_driver_sql('CREATE UNIQUE INDEX IF NOT EXISTS uq_strategy_execution_attempt ON strategy_runs (owner_id, execution_key, execution_attempt)')
+            if revision == '0034_retire_previous_automation_rules':
+                # Retire the plan, never replay an old instruction with a new rule.
+                # Fills, originating strategy runs and research history stay intact.
+                connection.execute(text("""
+                    UPDATE automation_configs
+                       SET enabled = FALSE, version = version + 1, updated_at = CURRENT_TIMESTAMP
+                     WHERE enabled = TRUE AND strategy_name NOT IN
+                           ('sma200_trend', 'donchian_20_10', 'momentum_12_1')
+                """))
             connection.execute(revision_table.insert().values(revision=revision))

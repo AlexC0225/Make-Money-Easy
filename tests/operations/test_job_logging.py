@@ -7,7 +7,7 @@ from backend.jobs.sync_workspace_data import run_close_sync_workspace_data_job
 from backend.services.operations.job_logging_service import JobLoggingService
 from tests.market.test_stocks import FakeTwStockClient
 from tests.market.test_daily_data_readiness import market_clock
-from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_trend_entry_history
 from zoneinfo import ZoneInfo
 
 
@@ -44,7 +44,7 @@ def test_automation_job_writes_execution_status_details(client, tmp_path, monkey
     log_dir = tmp_path / "job-logs"
     monkeypatch.setenv("MME_JOB_LOG_DIR", str(log_dir))
     get_settings.cache_clear()
-    _, end = seed_rsi_entry_history()
+    _, end = seed_trend_entry_history()
     market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
 
     bootstrap_response = client.post(

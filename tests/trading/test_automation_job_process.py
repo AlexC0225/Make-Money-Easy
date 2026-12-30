@@ -8,7 +8,7 @@ import pytest
 
 from backend.api.deps import get_twstock_client
 from tests.trading.test_atomic_orders import prepare_buy
-from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_trend_entry_history
 from tests.market.test_daily_data_readiness import market_clock
 from tests.market.test_quote_freshness import quote_source
 from tests.market.test_stocks import FakeTwStockClient
@@ -17,7 +17,7 @@ from tests.market.test_stocks import FakeTwStockClient
 @pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], indirect=True)
 def test_killed_automation_retains_committed_fill_and_progress_together(client, market_clock, quote_source):
     prepare_buy(client, market_clock, quote_source)
-    seed_rsi_entry_history(('2317',))
+    seed_trend_entry_history(('2317',))
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
     for code in ('2317', '2330'):
         assert client.post('/api/v1/watchlist', json={'code': code}).status_code == 201

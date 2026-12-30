@@ -3,7 +3,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_trend_entry_history
 from tests.market.test_daily_data_readiness import market_clock
 from tests.portfolio.test_member_portfolio import second_member
 
@@ -12,9 +12,9 @@ pytestmark = pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], i
 
 
 def test_market_analysis_is_shared_but_member_holding_actions_are_private(client, market_clock):
-    _, end = seed_rsi_entry_history()
+    _, end = seed_trend_entry_history()
     market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
-    request = {'code': '2330', 'strategy_name': 'connors_rsi2_long'}
+    request = {'code': '2330', 'strategy_name': 'sma200_trend'}
     with second_member(client)[0] as member:
         assert member.post('/api/v1/portfolio/bootstrap', json={
             'username': 'second', 'email': 'second@example.com',
@@ -27,7 +27,7 @@ def test_market_analysis_is_shared_but_member_holding_actions_are_private(client
         first = client.post('/api/v1/strategies/run', json={**request, 'scope': 'personal'})
         second = member.post('/api/v1/strategies/run', json={**request, 'scope': 'personal'})
         assert first.json()['signal'] == 'BUY'
-        assert second.json()['signal'] == 'SELL'
+        assert second.json()['signal'] == 'HOLD'
         shared_path = '/api/v1/strategies/signals?scope=market&latest_only=true'
         shared = client.get(shared_path).json()
         assert [row['id'] for row in shared] == [market.json()['id']]
@@ -50,7 +50,7 @@ def test_latest_market_list_keeps_context_version_and_batch_boundaries(client, m
     from backend.db.models.strategy import StrategyRun
     from backend.db.session import get_session_factory
 
-    _, end = seed_rsi_entry_history(('2330', '2317'))
+    _, end = seed_trend_entry_history(('2330', '2317'))
     market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
     with get_session_factory()() as db:
         stocks = {stock.code: stock.id for stock in db.query(Stock).all()}
@@ -59,7 +59,7 @@ def test_latest_market_list_keeps_context_version_and_batch_boundaries(client, m
             ('2330', 'latest', '1', 'after_close'), ('2317', 'other-version', 'future', 'after_close'),
             ('2317', 'other-context', '1', 'intraday'),
         ):
-            db.add(StrategyRun(scope='market', strategy_name='connors_rsi2_long', stock_id=stocks[code],
+            db.add(StrategyRun(scope='market', strategy_name='sma200_trend', stock_id=stocks[code],
                                strategy_version=version, analysis_context=context, analysis_batch_id=batch,
                                signal='BUY', signal_reason=batch, signal_time=market_clock['now']))
         db.commit()
@@ -79,17 +79,17 @@ def test_unknown_legacy_signal_context_is_quarantined_and_market_analysis_never_
     from backend.db.models.strategy import StrategyRun
     from backend.db.session import create_db_and_tables, get_session_factory
 
-    _, end = seed_rsi_entry_history()
+    _, end = seed_trend_entry_history()
     market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
     with get_session_factory()() as db:
         stock = db.query(Stock).filter_by(code='2330').one()
-        db.add(StrategyRun(stock_id=stock.id, strategy_name='connors_rsi2_long', signal='SELL',
+        db.add(StrategyRun(stock_id=stock.id, strategy_name='sma200_trend', signal='SELL',
                            signal_time=market_clock['now'], snapshot_json={'entry_price': 90, 'execution_quantity': 1000}))
         db.commit()
     create_db_and_tables()
     for scope in ('market', 'personal'):
         assert client.get(f'/api/v1/strategies/signals?scope={scope}').json() == []
-    request = {'scope': 'market', 'code': '2330', 'strategy_name': 'connors_rsi2_long'}
+    request = {'scope': 'market', 'code': '2330', 'strategy_name': 'sma200_trend'}
     assert client.post('/api/v1/strategies/run', json={**request, 'execute_trade': True}).status_code == 422
     assert client.get('/api/v1/portfolio/trades').json() == []
     rebuilt = client.post('/api/v1/strategies/run', json=request)
@@ -102,10 +102,10 @@ def test_unknown_legacy_signal_context_is_quarantined_and_market_analysis_never_
 def test_blocked_personal_execution_keeps_the_attempt_without_publishing_market_signal(client, market_clock):
     from datetime import timedelta
 
-    _, end = seed_rsi_entry_history()
+    _, end = seed_trend_entry_history()
     market_clock['now'] = datetime.combine(end + timedelta(days=1), datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
     response = client.post('/api/v1/strategies/run', json={
-        'scope': 'personal', 'code': '2330', 'strategy_name': 'connors_rsi2_long', 'execute_trade': True,
+        'scope': 'personal', 'code': '2330', 'strategy_name': 'sma200_trend', 'execute_trade': True,
     })
     assert response.status_code == 200
     assert response.json()['execution']['status'] == 'BLOCKED'
@@ -119,9 +119,9 @@ def test_legacy_signal_schema_upgrade_keeps_ambiguous_records_out_of_both_lists(
     from sqlalchemy import Column, ForeignKeyConstraint, MetaData, Table, select
     from backend.db.session import create_db_and_tables, get_engine
 
-    _, end = seed_rsi_entry_history()
+    _, end = seed_trend_entry_history()
     market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
-    request = {'scope': 'market', 'code': '2330', 'strategy_name': 'connors_rsi2_long'}
+    request = {'scope': 'market', 'code': '2330', 'strategy_name': 'sma200_trend'}
     original = client.post('/api/v1/strategies/run', json=request).json()
     context_columns = ('scope', 'owner_id', 'portfolio_context', 'strategy_version', 'analysis_context', 'analysis_batch_id')
     with get_engine().begin() as db:

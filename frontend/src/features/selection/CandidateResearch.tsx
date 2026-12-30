@@ -138,9 +138,9 @@ export function CandidateResearch({ integrated = false, focusedCode }: { integra
     {integrated ? <>
       {!localPersonalMode && !focusedCode && <div className="setup-choices" aria-label="依交易理由研究">
         {[
-          ['tw_trend_strength_long', '趨勢動能', '量能配合，均線多頭延續'],
-          ['tw_base_breakout_long', '型態突破', '放量突破前 20 日箱頂'],
-          ['tw_trend_pullback_long', '趨勢回檔', '縮量回測後，收盤重新轉強'],
+          ['sma200_trend', '200 日均線趨勢', '收盤高於 200 日均線'],
+          ['donchian_20_10', '唐奇安通道突破', '突破前 20 日最高價'],
+          ['momentum_12_1', '12−1 個月動能', '略過最近一個月，檢查較長期報酬'],
         ].map(([id, title, description]) => <button key={id} type="button" aria-pressed={strategyName === id}
           disabled={generate.isPending} onClick={() => select('candidate_strategy', id, true)}>
           <strong>{title}</strong><span>{description}</span>

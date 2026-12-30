@@ -47,12 +47,12 @@ type Report = PublicReport & {
 type Connection = { connection: 'configured' | 'not_connected' | 'unavailable' | 'consent_required' | 'login_required' }
 const endpoint = '/personal-assets/research'
 
-export function useAccountAssets() {
+export function useAccountAssets(enabled = true) {
   const { user } = useSession()
   return useQuery({
     queryKey: ['personal-assets', user?.id],
     queryFn: ({ signal }) => request<PersonalAssetsResponse>('/personal-assets', { signal, cache: 'no-store' }),
-    enabled: !!user,
+    enabled: enabled && !!user,
     gcTime: 0, retry: false, refetchOnWindowFocus: 'always', refetchInterval: 60_000,
   })
 }

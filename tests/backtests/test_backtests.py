@@ -1,6 +1,6 @@
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
-from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_trend_entry_history
 from tests.market.test_daily_data_readiness import market_clock
 
 from backend.db.models.market_data import DailyPrice
@@ -28,7 +28,7 @@ def _seed_backtest_stocks(codes: list[str]) -> None:
             session.add(stock)
             session.flush()
 
-            for offset in range(240):
+            for offset in range(260):
                 trade_date = start_date + timedelta(days=offset)
                 close_price = 800.0 + (offset * (1.2 + (stock_index * 0.1)))
                 volume = 150_000 + (offset * 100)
@@ -58,7 +58,7 @@ def test_run_backtest_creates_single_stock_result(client):
         "/api/v1/backtests/run",
         json={
             "code": "2330",
-            "strategy_name": "connors_rsi2_long",
+            "strategy_name": "sma200_trend",
             "start_date": "2025-01-01",
             "end_date": "2025-08-28",
             "initial_cash": 1_000_000,
@@ -73,7 +73,7 @@ def test_run_backtest_creates_single_stock_result(client):
     assert payload["stock_code"] == "2330"
     assert payload["is_portfolio"] is False
     assert payload["portfolio_codes"] == []
-    assert payload["strategy_name"] == "connors_rsi2_long"
+    assert payload["strategy_name"] == "sma200_trend"
     assert payload["result"]["initial_cash"] == 1_000_000
     assert payload["result"]["position_sizing_mode"] == "cash_percent"
     assert payload["result"]["cash_allocation_pct"] == 25
@@ -91,7 +91,7 @@ def test_run_backtest_uses_warmup_history_before_selected_start_date(client):
         "/api/v1/backtests/run",
         json={
             "code": "2330",
-            "strategy_name": "connors_rsi2_long",
+            "strategy_name": "sma200_trend",
             "start_date": "2025-07-20",
             "end_date": "2025-08-28",
             "initial_cash": 1_000_000,
@@ -114,7 +114,7 @@ def test_run_backtest_creates_portfolio_result(client):
         "/api/v1/backtests/run",
         json={
             "code": "2330, 2317",
-            "strategy_name": "connors_rsi2_long",
+            "strategy_name": "sma200_trend",
             "start_date": "2025-01-01",
             "end_date": "2025-08-28",
             "initial_cash": 1_000_000,
@@ -133,18 +133,18 @@ def test_run_backtest_creates_portfolio_result(client):
     assert payload["result"]["is_portfolio"] is True
     assert payload["result"]["max_open_positions"] == 20
     assert "equity_curve" in payload["result"]
-    assert payload["result"]["open_positions"] == []
+    assert [p['stock_code'] for p in payload['result']['open_positions']] == ['2330', '2317']
 
 
 def test_run_backtest_uses_default_list_when_code_is_blank(client, market_clock):
-    start, end = seed_rsi_entry_history(('2330', '2317'))
+    start, end = seed_trend_entry_history(('2330', '2317'))
     market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
 
     response = client.post(
         "/api/v1/backtests/run",
         json={
             "code": "",
-            "strategy_name": "connors_rsi2_long",
+            "strategy_name": "sma200_trend",
             "start_date": start.isoformat(),
             "end_date": end.isoformat(),
             "initial_cash": 1_000_000,
@@ -161,7 +161,7 @@ def test_run_backtest_uses_default_list_when_code_is_blank(client, market_clock)
 
 
 def test_default_backtest_does_not_union_an_etf_watchlist(client, market_clock):
-    start, end = seed_rsi_entry_history(('2330',))
+    start, end = seed_trend_entry_history(('2330',))
     market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
 
     bootstrap_response = client.post(
@@ -190,7 +190,7 @@ def test_default_backtest_does_not_union_an_etf_watchlist(client, market_clock):
         session.flush()
 
         start_date = date(2025, 1, 1)
-        for offset in range(240):
+        for offset in range(260):
             trade_date = start_date + timedelta(days=offset)
             close_price = 120.0 + (offset * 0.2)
             volume = 1_000_000
@@ -223,7 +223,7 @@ def test_default_backtest_does_not_union_an_etf_watchlist(client, market_clock):
         json={
             "user_id": user_id,
             "code": "",
-            "strategy_name": "connors_rsi2_long",
+            "strategy_name": "sma200_trend",
             "start_date": start.isoformat(),
             "end_date": end.isoformat(),
             "initial_cash": 1_000_000,
@@ -258,7 +258,7 @@ def test_run_backtest_respects_custom_max_open_positions(client, monkeypatch):
         "/api/v1/backtests/run",
         json={
             "code": "2330, 2317",
-            "strategy_name": "connors_rsi2_long",
+            "strategy_name": "sma200_trend",
             "start_date": "2025-01-01",
             "end_date": "2025-08-28",
             "initial_cash": 1_000_000,
@@ -278,11 +278,11 @@ def test_run_backtest_respects_custom_max_open_positions(client, monkeypatch):
 
 def test_concurrent_backtest_requests_keep_both_results_readable(client):
     from concurrent.futures import ThreadPoolExecutor
-    from tests.backtests.test_backtest_funds import seed_rsi_entry_history, run_rsi_backtest
+    from tests.backtests.test_backtest_funds import seed_trend_entry_history, run_trend_backtest
 
-    start, end = seed_rsi_entry_history()
+    start, end = seed_trend_entry_history()
     with ThreadPoolExecutor(max_workers=2) as executor:
-        futures = [executor.submit(run_rsi_backtest, client, start, end, initial_cash=200_000) for _ in range(2)]
+        futures = [executor.submit(run_trend_backtest, client, start, end, initial_cash=200_000) for _ in range(2)]
         results = [future.result(timeout=30) for future in futures]
     assert results[0]["id"] != results[1]["id"]
     assert results[0]["result"] == results[1]["result"]
@@ -299,9 +299,9 @@ def test_run_backtest_handles_strategy_history_boundary_without_server_error(cli
         "/api/v1/backtests/run",
         json={
             "code": "2330",
-            "strategy_name": "tw_daily_open_momentum_long",
-            "start_date": "2025-04-30",
-            "end_date": "2025-08-28",
+            "strategy_name": "momentum_12_1",
+            "start_date": "2025-09-09",
+            "end_date": "2025-09-16",
             "initial_cash": 1_000_000,
             "position_sizing_mode": "cash_percent",
             "lot_size": 1000,
@@ -312,4 +312,4 @@ def test_run_backtest_handles_strategy_history_boundary_without_server_error(cli
     assert response.status_code == 201
     payload = response.json()
     assert payload["stock_code"] == "2330"
-    assert payload["result"]["equity_curve"][0]["date"] == "2025-05-01"
+    assert payload["result"]["equity_curve"][0]["date"] == "2025-09-10"

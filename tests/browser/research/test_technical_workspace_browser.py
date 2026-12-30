@@ -2,7 +2,7 @@ from backend.api.deps import get_twstock_client
 from tests.browser.backtests.test_backtest_funds_browser import enter_workspace
 from tests.market.test_daily_data_readiness import market_clock
 from tests.market.test_stocks import FakeTwStockClient
-from tests.research.test_technical_workspace import BREAKOUT, TREND, seed_pattern
+from tests.research.test_technical_workspace import BREAKOUT, MOMENTUM, TREND, seed_pattern
 
 
 def test_review_price_evidence_and_size_a_position(client, browser_page, market_clock):
@@ -22,7 +22,7 @@ def test_review_price_evidence_and_size_a_position(client, browser_page, market_
     chart = page.get_by_role('region', name='日線技術分析')
     expect(chart.get_by_role('img', name='日 K 線與成交量')).to_be_visible()
     expect(chart.get_by_text('符合進場條件', exact=True)).to_be_visible()
-    expect(chart.get_by_text('20 日報酬', exact=True)).to_be_visible()
+    expect(chart.get_by_text('收盤價高於200 日簡單移動平均線', exact=True)).to_be_visible()
     expect(chart.get_by_text('持有理由', exact=True)).to_be_visible()
     expect(chart.get_by_text('退出條件', exact=True)).to_be_visible()
     expect(chart.get_by_text('20 日均量', exact=True)).to_be_visible()
@@ -36,8 +36,13 @@ def test_review_price_evidence_and_size_a_position(client, browser_page, market_
     chart.get_by_label('預計退出價').fill('105')
     expect(chart.get_by_role('status', name='試算結果')).to_contain_text('退出價須低於進場價')
     chart.get_by_label('技術分析策略').select_option(BREAKOUT)
-    expect(chart.get_by_text('前 20 日箱體寬度', exact=True)).to_be_visible()
+    expect(chart.get_by_text('收盤價高於前 20 日最高價', exact=True)).to_be_visible()
+    expect(chart.locator('.daily-chart__levels')).to_be_visible()
     assert BREAKOUT in page.url
+    chart.get_by_label('技術分析策略').select_option(MOMENTUM)
+    expect(chart.get_by_text('21 個交易日前收盤價高於252 個交易日前收盤價', exact=True)).to_be_visible()
+    expect(chart.locator('.daily-chart__levels')).to_have_count(0)
+    expect(chart.get_by_label('預計退出價')).to_have_value('')
     page.set_viewport_size({'width': 390, 'height': 850})
     expect(chart.get_by_role('img', name='日 K 線與成交量')).to_be_visible()
     assert chart.evaluate('(node) => node.scrollWidth <= node.clientWidth + 1')
@@ -48,7 +53,7 @@ def test_saved_strategy_takes_priority_over_unsaved_draft_and_last_backtest(clie
 
     page, url = browser_page
     enter_workspace(client, page, url)
-    page.evaluate("localStorage.setItem('mme-backtest-strategy', 'hybrid_tw_strategy')")
+    page.evaluate("localStorage.setItem('mme-backtest-strategy', 'donchian_20_10')")
     page.goto(f'{url}/dashboard')
     plan = page.get_by_role('combobox', name='目前策略', exact=True)
     plan.select_option(TREND)

@@ -71,7 +71,7 @@ export function StrategySignalsPage({ section = 'all' }: { section?: 'all' | 'pe
   const activeUserId = getActiveUserId()
   const queryClient = useQueryClient()
   const [code, setCode] = useState('2330')
-  const [strategyName, setStrategyName] = useState('connors_rsi2_long')
+  const [strategyName, setStrategyName] = useState('sma200_trend')
   const tradesQuery = useQuery({
     queryKey: ['portfolio-trades', activeUserId],
     queryFn: () => api.getTrades(activeUserId!, 30),

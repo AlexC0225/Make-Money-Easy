@@ -61,7 +61,7 @@ def prioritize(batch, validation, held, watching, hidden, technicals):
         if dropped:
             reasons.append('退出前 20 名｜' + '、'.join(dropped))
         if new:
-            reasons.append('新進路線前 20 名')
+            reasons.append('新進策略前 20 名')
         for hit in backed:
             label = batch['routes'][hit['route']]['label']
             sample = validation['out_of_sample']['routes'][hit['route']]['20']
@@ -92,7 +92,11 @@ def view(db, member_id, owner, batch, validation):
     if stale:
         notices.append(stale)
     if not batch['eligible']:
-        notices.append('沒有通過 65 日完整行情及近 20 日成交額門檻的股票，請檢查日線涵蓋範圍。')
+        notices.append('沒有股票具備至少 21 筆完整日線，且近 20 日每日成交額達 1 億元。請檢查行情涵蓋範圍。')
+    else:
+        for info in batch['routes'].values():
+            if not info['evaluated']:
+                notices.append(f"{info['label']}缺少可評估股票，需要 {info['minimum_history']} 筆連續日線。")
     if batch['confirmed'] < batch['universe']:
         notices.append(f"有 {batch['universe'] - batch['confirmed']} 檔缺可用的當日行情。")
     feeds = {'revenue': '月營收', 'income': '損益表', 'disclosures': '公告'}

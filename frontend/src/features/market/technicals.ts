@@ -20,15 +20,10 @@ type Assessment = {
   trigger_label: string
   structure_level: number | null
   structure_label: string
-  protective_stop: number | null
-  protection_atr: number | null
-  atr14: number | null
-  rsi2: number | null
-  rsi14: number | null
+  exit_condition: ResearchCondition
+  holding_signal: 'HOLD' | 'SELL'
   hold_reason: string
   exit_rule: string
-  max_holding_days: number | null
-  holding_days: number | null
 }
 
 export type TechnicalReview = {
@@ -41,7 +36,7 @@ export type TechnicalReview = {
   entry: Assessment | null
   holding_strategy: { source: 'entry' | 'blocked' | 'plan'; strategy_name: string; version: string; note: string } | null
   holding: ((Assessment | {
-    signal: 'BLOCKED'; reason: string; protective_stop: null; structure_level: null; structure_label?: undefined
+    signal: 'BLOCKED'; reason: string; structure_level: null; structure_label?: undefined
   }) & { entry_price: number; quantity: number; entry_date: string | null }) | null
   qualification: { eligible: boolean; reason: string }
   readiness: DailyDataReadiness
@@ -70,6 +65,11 @@ export async function getTechnicals(code: string, strategy: string, start: strin
 
 export function price(value?: number | null) {
   return value == null ? '—' : value.toLocaleString('zh-TW', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
+// Momentum compares two historical closes. Its threshold cannot be applied to today's price.
+export function currentPriceLevel(strategy: string, level?: number | null) {
+  return strategy === 'momentum_12_1' ? null : level
 }
 
 // Use the same per-fill rounding as app/utils/fees.py. Both the cash cap and

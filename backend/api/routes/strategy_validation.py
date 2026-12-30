@@ -6,10 +6,11 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.api.deps import get_db_session, require_member
+from backend.api.deps import get_db_session, require_member, simulation_cash
 from backend.db.models.strategy_validation import StrategyValidationJob
 from backend.db.models.user import User
-from backend.schemas.strategy_validation import ValidationPlan
+from backend.schemas.strategy_validation import ValidationSubmission
+from backend.services.portfolio.simulation_cash import visible_study
 from backend.services.market import daily_data_readiness
 from backend.services.backtests.backtest_experiment import strategy_manifest
 from backend.services.market.twstock_client import TwStockClient
@@ -17,6 +18,11 @@ from backend.services.research.validation_universe import ValidationError, resol
 from backend.services.research.watchlist_service import WatchlistService
 
 router = APIRouter(prefix='/strategy-validation', tags=['strategy-validation'])
+
+
+def _studies(db, owner_id):
+    return select(StrategyValidationJob).where(
+        StrategyValidationJob.owner_id == owner_id, visible_study(db, StrategyValidationJob.request))
 
 
 def summary(row):
@@ -40,7 +46,7 @@ def latest_evidence(strategy_name: str, db: Session = Depends(get_db_session), m
         return {'evidence': None}
     manifest = strategy_manifest(strategy)
     job = StrategyValidationJob
-    matches = select(job).where(job.owner_id == member.id, job.status == 'succeeded',
+    matches = _studies(db, member.id).where(job.status == 'succeeded',
                                 job.request['strategy_name'].as_string() == strategy_name,
                                 job.request['implementation_version'].as_string() == manifest['implementation_version']
                                 ).order_by(job.created_at.desc(), job.id.desc())
@@ -65,7 +71,10 @@ def latest_evidence(strategy_name: str, db: Session = Depends(get_db_session), m
 
 
 @router.post('', status_code=202)
-def submit(plan: ValidationPlan, db: Session = Depends(get_db_session), member: User = Depends(require_member)):
+def submit(plan: ValidationSubmission, db: Session = Depends(get_db_session), member: User = Depends(require_member)):
+    amount, source = simulation_cash(db, plan.cash_scope,
+                                     plan.initial_cash if 'initial_cash' in plan.model_fields_set else None,
+                                     default=plan.initial_cash)
     strategy = supported_strategies(db).get(plan.strategy_name)
     if strategy is None:
         raise HTTPException(400, '此策略不支援收盤選股排序。')
@@ -78,10 +87,12 @@ def submit(plan: ValidationPlan, db: Session = Depends(get_db_session), member: 
     # Freeze universe membership before queueing. The worker reads bars at execution.
     manifest = strategy_manifest(strategy)
     exclusions = WatchlistService(db, TwStockClient()).exclusions(member.id) if plan.use_exclusions else []
-    request = {**plan.model_dump(mode='json'), 'universe': list(stocks),
+    request = {**plan.model_dump(mode='json', exclude={'cash_scope'}), 'initial_cash': amount, 'universe': list(stocks),
                'exclusions': [code for code in exclusions if code in stocks],
                'implementation_version': manifest['implementation_version'], 'parameters': manifest['parameters'],
                'strategy_title': strategy.title, 'strategy_version': strategy.version}
+    if source:
+        request['cash_source'] = source
     active = select(StrategyValidationJob).where(
         StrategyValidationJob.owner_id == member.id, StrategyValidationJob.status.in_(['queued', 'running']))
     pending = db.scalar(active)
@@ -106,15 +117,14 @@ def submit(plan: ValidationPlan, db: Session = Depends(get_db_session), member: 
 
 @router.get('')
 def recent(db: Session = Depends(get_db_session), member: User = Depends(require_member)):
-    query = select(StrategyValidationJob).where(StrategyValidationJob.owner_id == member.id).order_by(
+    query = _studies(db, member.id).order_by(
         StrategyValidationJob.created_at.desc(), StrategyValidationJob.id.desc()).limit(20)
     return [summary(row) for row in db.scalars(query)]
 
 
 @router.get('/{job_id}')
 def detail(job_id: str, db: Session = Depends(get_db_session), member: User = Depends(require_member)):
-    row = db.scalar(select(StrategyValidationJob).where(
-        StrategyValidationJob.owner_id == member.id, StrategyValidationJob.id == job_id))
+    row = db.scalar(_studies(db, member.id).where(StrategyValidationJob.id == job_id))
     if row is None:
         raise HTTPException(404, '找不到可檢視的策略驗證。')
     return {**summary(row), 'result': row.result}

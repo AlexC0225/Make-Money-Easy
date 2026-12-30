@@ -4,7 +4,7 @@ import pytest
 
 from backend.api.deps import get_twstock_client
 from tests.browser.backtests.test_backtest_funds_browser import enter_workspace
-from tests.backtests.test_backtest_funds import run_rsi_backtest, seed_legacy_backtest, seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import run_trend_backtest, seed_legacy_backtest, seed_trend_entry_history
 from tests.market.test_stocks import FakeTwStockClient
 
 
@@ -13,8 +13,8 @@ def test_member_opens_stable_experiment_url_and_reruns_original_snapshot(client,
     from playwright.sync_api import expect
 
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
-    start, end = seed_rsi_entry_history()
-    original = run_rsi_backtest(client, start, end, initial_cash=100_142)
+    start, end = seed_trend_entry_history()
+    original = run_trend_backtest(client, start, end, initial_cash=100_142)
     page, url = browser_page
     enter_workspace(client, page, url)
     history_requests = []
@@ -39,7 +39,7 @@ def test_member_can_page_to_older_results_and_legacy_results_explain_missing_sna
     from playwright.sync_api import expect
 
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     oldest = seed_legacy_backtest()
     for _ in range(12):
         seed_legacy_backtest()
@@ -61,9 +61,9 @@ def test_switching_history_keeps_pending_rerun_visible_and_does_not_redirect_lat
     from playwright.sync_api import expect
 
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
-    start, end = seed_rsi_entry_history()
-    original = run_rsi_backtest(client, start, end, initial_cash=100_142)
-    other = run_rsi_backtest(client, start, end, initial_cash=10_000)
+    start, end = seed_trend_entry_history()
+    original = run_trend_backtest(client, start, end, initial_cash=100_142)
+    other = run_trend_backtest(client, start, end, initial_cash=10_000)
     page, url = browser_page
     page.context.new_cdp_session(page).send('Emulation.setCPUThrottlingRate', {'rate': browser_cpu_rate})
     enter_workspace(client, page, url)

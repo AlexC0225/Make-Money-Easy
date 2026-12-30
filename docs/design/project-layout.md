@@ -32,7 +32,7 @@ Make-Money-Easy/
 | --- | --- | --- | --- |
 | 持股、現金與股數變化 | [portfolio](../../backend/services/portfolio/) | [portfolio](../../frontend/src/features/portfolio/) | [portfolio](../../tests/portfolio/) |
 | 公司資料與持有理由 | [evidence](../../backend/services/evidence/) | [holdings](../../frontend/src/features/holdings/) | [evidence](../../tests/evidence/) |
-| 五路選股、優先順序與驗證 | [selection](../../backend/services/selection/) | [selection](../../frontend/src/features/selection/) | [selection](../../tests/selection/) |
+| 今日機會、優先順序與驗證 | [selection](../../backend/services/selection/) | [selection](../../frontend/src/features/selection/) | [selection](../../tests/selection/) |
 | 行情、交易日曆及分鐘資料 | [market](../../backend/services/market/)、[intraday](../../backend/services/intraday/) | [market](../../frontend/src/features/market/)、[intraday](../../frontend/src/features/intraday/) | [market](../../tests/market/) |
 | 策略、技術研究與排名 | [research](../../backend/services/research/)、[strategies](../../backend/strategies/) | [strategies](../../frontend/src/features/strategies/) | [research](../../tests/research/) |
 | 回測與成交模擬 | [backtests](../../backend/services/backtests/)、[trading](../../backend/services/trading/) | [backtests](../../frontend/src/features/backtests/)、[trading](../../frontend/src/features/trading/) | [backtests](../../tests/backtests/)、[trading](../../tests/trading/) |

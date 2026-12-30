@@ -12,12 +12,12 @@ pytestmark = pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], i
 MEMBER_ENDPOINTS = [
     ('GET', '/selection'), ('POST', '/selection/refresh'),
     ('POST', '/selection/validate'), ('POST', '/selection/research'),
-    ('GET', '/market/revenue'), ('GET', '/market/disclosures'),
+    ('GET', '/market/revenue'), ('GET', '/market/disclosures'), ('GET', '/market/coverage'), ('GET', '/market/events'),
     ('GET', '/personal-assets/insights'), ('PUT', '/personal-assets/plan'),
     ('GET', '/personal-assets/research/status'), ('POST', '/personal-assets/research'),
     ('GET', '/personal-assets'), ('POST', '/personal-assets/import'),
     ('GET', '/personal-assets/history'), ('PUT', '/personal-assets/history/annotation'),
-    ('POST', '/us-research/analyze'),
+    ('POST', '/us-research/analyze'), ('POST', '/us-research/quote'),
     ('GET', '/market/breadth'), ('GET', '/technicals/{code}'), ('POST', '/backtests/prepare-history'),
     ('GET', '/trade-journal'), ('POST', '/trade-journal'), ('POST', '/trade-journal/{decision_id}/fills'),
     ('GET', '/strategy-validation/options'), ('GET', '/strategy-validation'), ('POST', '/strategy-validation'),
@@ -62,7 +62,7 @@ ADMIN_ENDPOINTS = [
 
 
 def concrete_path(path):
-    return '/api/v1' + path.format(user_id=1, code='2330', result_id=1, member_id=1, run_id='private-run', job_id='private-job', batch_id='market-batch', report_id='market-report', sync_id='market-sync', snapshot_id='market-snapshot', decision_id=1, strategy_name='connors_rsi2_long')
+    return '/api/v1' + path.format(user_id=1, code='2330', result_id=1, member_id=1, run_id='private-run', job_id='private-job', batch_id='market-batch', report_id='market-report', sync_id='market-sync', snapshot_id='market-snapshot', decision_id=1, strategy_name='sma200_trend')
 
 
 def test_every_business_endpoint_rejects_anonymous_logged_out_and_disabled_members(client):

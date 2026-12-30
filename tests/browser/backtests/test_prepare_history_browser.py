@@ -11,7 +11,7 @@ def test_member_prepares_missing_history_from_backtest_without_setting_sync_rang
     page, url = browser_page
     enter_workspace(client, page, url)
     page.get_by_label('股票代碼 / 投資清單').fill('2330')
-    page.get_by_label('回測策略').select_option('connors_rsi2_long')
+    page.get_by_label('回測策略').select_option('sma200_trend')
     page.get_by_label('開始日期').fill('2025-10-08')
     page.get_by_label('結束日期').fill('2025-10-10')
     page.get_by_role('button', name='自動補齊並檢查', exact=True).click(timeout=5000)

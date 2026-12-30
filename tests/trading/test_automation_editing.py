@@ -17,6 +17,24 @@ def update_payload(config, **changes):
     )}, 'expected_version': config['version'], **changes}
 
 
+@pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], indirect=True)
+def test_retired_rule_never_heads_into_another_automated_trade(client):
+    from sqlalchemy import text
+    from backend.db.session import create_db_and_tables, get_engine
+
+    user_id, config = read_config(client)
+    with get_engine().begin() as db:
+        db.execute(text("UPDATE automation_configs SET strategy_name='retired', enabled=TRUE WHERE user_id=:uid"),
+                   {'uid': user_id})
+        db.execute(text("DELETE FROM schema_revisions WHERE revision='0034_retire_previous_automation_rules'"))
+    create_db_and_tables()
+    create_db_and_tables()
+    current = client.get(f'/api/v1/strategies/automation/{user_id}').json()
+    assert current['strategy_name'] == 'retired'
+    assert not current['enabled'] and not current['policy_compatible']
+    assert current['version'] == config['version'] + 1
+
+
 def test_config_save_advances_version_and_stale_editor_cannot_overwrite(client):
     user_id, original = read_config(client)
     url = f'/api/v1/strategies/automation/{user_id}'

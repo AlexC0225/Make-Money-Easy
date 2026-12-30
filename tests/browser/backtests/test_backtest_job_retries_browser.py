@@ -1,14 +1,14 @@
 from backend.api.deps import get_twstock_client
 from tests.browser.backtests.test_backtest_funds_browser import enter_workspace
 from tests.browser.backtests.test_backtest_jobs_browser import browser_backtest_worker
-from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_trend_entry_history
 from tests.market.test_stocks import FakeTwStockClient
 from tests.backtests.test_backtest_jobs import job_request, run_worker_once
 
 
 def fill_request(page):
     page.get_by_label('股票代碼 / 投資清單').fill('2330')
-    page.get_by_label('回測策略').select_option('connors_rsi2_long')
+    page.get_by_label('回測策略').select_option('sma200_trend')
     page.get_by_label('開始日期').fill('2025-10-08')
     page.get_by_label('結束日期').fill('2025-10-09')
     page.get_by_role('button', name='檢查回測資料', exact=True).click()
@@ -18,7 +18,7 @@ def test_lost_submission_response_can_be_retried_after_reload_without_duplicate_
     from playwright.sync_api import expect
 
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     page, url = browser_page
     enter_workspace(client, page, url)
     lost = []
@@ -64,7 +64,7 @@ def test_failed_job_retry_keeps_source_and_survives_a_lost_response(client, brow
     from backend.db.session import get_session_factory
 
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     original = client.post('/api/v1/backtest-jobs', json=job_request()).json()
     with get_session_factory()() as db:
         row = db.get(BacktestJob, original['id'])

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import { backtestJobUrl } from './researchNavigation'
+import { coverageRules } from '../market/coverage'
 import { api } from '../../api'
 import type { BacktestJob } from '../../api/contracts'
 import { CandidateSourceLink } from './CandidateSourceLink'
@@ -20,7 +21,7 @@ export function BacktestJobDetails({ job, retry, retryNew, pending, error }: {
     <h3>回測任務</h3>
     <p>任務識別：{job.id}</p>
     <p role="status">{statusLabels[job.status]}</p>
-    <p>{job.request.strategy_name} / {job.request.codes.join('、')}</p>
+    <p>{coverageRules[job.request.strategy_name] ?? job.request.strategy_name} / {job.request.codes.join('、')}</p>
     <p>要求區間：{job.request.start_date} ～ {job.request.end_date}</p>
     <p>提交時間：{jobTime(job.created_at)}</p>
     {job.source_candidate ? <p><CandidateSourceLink source={job.source_candidate} /></p> : null}
@@ -41,7 +42,7 @@ export function BacktestJobs({ ownerId }: { ownerId: number | null }) {
   const beforeId = search.get('jobs_before') ?? undefined
   const pageSize = 20
   const jobs = useQuery({ queryKey: ['backtest-jobs', ownerId, beforeId], queryFn: () => api.listBacktestJobs(pageSize + 1, beforeId),
-    refetchInterval: 2000, staleTime: 2000, retry: false })
+    refetchInterval: query => query.state.data?.some(job => job.status === 'queued' || job.status === 'running') ? 2000 : false, staleTime: 2000, retry: false })
   const page = (jobs.data ?? []).slice(0, pageSize)
   function changePage(cursor?: string) {
     const next = new URLSearchParams(search)
@@ -51,12 +52,14 @@ export function BacktestJobs({ ownerId }: { ownerId: number | null }) {
   }
   return <Panel title="回測任務" subtitle="每頁 20 筆提交">
     <QueryStatus query={jobs} label="回測任務" />
+    <div className="close-actions">
     <button type="button" className="ghost-button" disabled={!beforeId || jobs.isFetching} onClick={() => changePage()}>最新任務</button>
     <button type="button" className="ghost-button" disabled={!jobs.data || jobs.data.length <= pageSize || jobs.isFetching}
       onClick={() => changePage(page.at(-1)?.id)}>較早任務</button>
+    </div>
     {jobs.data?.length === 0 ? <p>尚未提交回測任務。</p> : null}
     {page.map((job) => <div className="info-card" key={job.id}>
-      <p>{job.request.strategy_name} / {job.request.codes.join('、')} · {statusLabels[job.status]}</p>
+      <p>{coverageRules[job.request.strategy_name] ?? job.request.strategy_name} / {job.request.codes.join('、')} · {statusLabels[job.status]}</p>
       <p>{job.request.start_date} ～ {job.request.end_date} · {jobTime(job.created_at)}</p>
       <Link to={backtestJobUrl(`/backtests?job=${job.id}`, job)}>開啟任務</Link>
       {job.result_id !== null ? <> · <Link to={backtestJobUrl(`/backtests/${job.result_id}`, job)}>查看結果</Link></> : null}

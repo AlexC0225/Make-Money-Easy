@@ -8,13 +8,13 @@ import pytest
 from sqlalchemy import text
 
 from backend.db.session import get_engine
-from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_trend_entry_history
 from tests.backtests.test_backtest_jobs import job_request, run_worker_once
 
 
 @pytest.mark.parametrize('database_url', ['postgresql'], indirect=True)
 def test_killed_worker_is_explicitly_failed_and_retry_commits_only_one_result(client, tmp_path):
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     original = client.post('/api/v1/backtest-jobs', json=job_request(),
                            headers={'Idempotency-Key': 'process-interruption-001'}).json()
     path = f"/api/v1/backtest-jobs/{original['id']}"

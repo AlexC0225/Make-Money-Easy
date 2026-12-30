@@ -7,7 +7,7 @@ from sqlalchemy import update
 
 from backend.db.models.market_data import DailyPrice
 from backend.db.session import get_session_factory
-from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_trend_entry_history
 from tests.portfolio.test_member_portfolio import second_member
 
 
@@ -15,7 +15,7 @@ pytestmark = pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], i
 
 
 def job_request():
-    return {'code': '2330', 'strategy_name': 'connors_rsi2_long',
+    return {'code': '2330', 'strategy_name': 'sma200_trend',
             'start_date': '2025-10-08', 'end_date': '2025-10-09', 'initial_cash': 100_142,
             'position_sizing_mode': 'fixed_shares', 'lot_size': 1000,
             'cash_allocation_pct': 100, 'max_open_positions': 20}
@@ -28,7 +28,7 @@ def run_worker_once(*args):
 
 
 def test_submitted_job_retains_inputs_and_result_is_private_after_worker_process(client):
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     response = client.post('/api/v1/backtest-jobs', json=job_request())
     assert response.status_code == 202, response.text
     job = response.json()
@@ -63,7 +63,7 @@ def test_worker_restart_marks_interrupted_job_failed_without_creating_a_result(c
     from datetime import datetime, timezone
     from backend.db.models.backtest_job import BacktestJob
 
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     job = client.post('/api/v1/backtest-jobs', json=job_request()).json()
     path = f"/api/v1/backtest-jobs/{job['id']}"
     # Persisted state left by a terminated process, prepared as a fault fixture.
@@ -88,7 +88,7 @@ def test_unexecutable_job_records_failure_without_a_partial_result(client, failu
     from copy import deepcopy
     from backend.db.models.backtest_job import BacktestJob
 
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     with second_member(client)[0] as member:
         job = member.post('/api/v1/backtest-jobs', json=job_request()).json()
         path = f"/api/v1/backtest-jobs/{job['id']}"
@@ -115,7 +115,7 @@ def test_unexecutable_job_records_failure_without_a_partial_result(client, failu
 
 
 def test_invalid_or_foreign_submission_does_not_queue_a_job(client):
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     with second_member(client)[0] as member:
         assert member.post('/api/v1/backtest-jobs', json={**job_request(), 'user_id': 1}).status_code == 404
         assert member.post('/api/v1/backtest-jobs', json={**job_request(), 'initial_cash': -1}).status_code == 422
@@ -127,7 +127,7 @@ def test_invalid_or_foreign_submission_does_not_queue_a_job(client):
 def test_job_pages_have_private_cursors_and_unambiguous_timestamps(client):
     from datetime import datetime
 
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     for _ in range(3):
         assert client.post('/api/v1/backtest-jobs', json=job_request()).status_code == 202
     first = client.get('/api/v1/backtest-jobs', params={'limit': 2}).json()

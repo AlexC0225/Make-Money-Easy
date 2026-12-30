@@ -75,9 +75,9 @@ class AutomationService:
         if config is None:
             settings = get_settings()
             config = self.user_repository.create_automation_config(
-                **self._policies('connors_rsi2_long'),
+                **self._policies('sma200_trend'),
                 user_id=user_id,
-                strategy_name="connors_rsi2_long",
+                strategy_name="sma200_trend",
                 position_sizing_mode=POSITION_SIZING_FIXED_SHARES,
                 buy_quantity=1000,
                 cash_allocation_pct=settings.default_cash_allocation_pct,

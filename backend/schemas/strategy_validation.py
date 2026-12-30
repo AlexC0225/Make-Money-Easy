@@ -2,6 +2,8 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from backend.services.portfolio.simulation_cash import CashScope
+
 
 class ValidationPlan(BaseModel):
     model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
@@ -32,3 +34,8 @@ class ValidationPlan(BaseModel):
         if (self.end_date - self.start_date).days > 1827:
             raise ValueError('驗證期間最長為五年。')
         return self
+
+
+class ValidationSubmission(ValidationPlan):
+    """Only a new submission can select a snapshot. The worker always receives a fixed amount."""
+    cash_scope: CashScope | None = None

@@ -15,6 +15,7 @@ from backend.services.selection.selection_rules import ROUTES, screen
 from backend.utils.fees import calculate_buy_cost, calculate_fee, calculate_tax
 
 
+PUBLIC_CAPITAL = 100_000
 HORIZONS = (5, 20)
 MIN_COUNT = 30
 MIN_DAYS = 10
@@ -91,56 +92,72 @@ class _Sample:
         )
 
 
-def _stage(market, dates, costs):
-    samples = {route: {h: _Sample() for h in HORIZONS} for route in ROUTES}
+def _record_day(market, dates, index, stocks, results, costs, samples):
+    for h in HORIZONS:
+        # Both endpoints must lie in this segment. A cross-boundary trade
+        # contributes to neither the training nor the holdout statistics.
+        if index + h >= len(dates):
+            for route, result in results.items():
+                samples[route][h].pending += len(result['rows'])
+            continue
+        for route, result in results.items():
+            if result['evaluated']:
+                samples[route][h].evaluated_days += 1
+        if not any(result['rows'] for result in results.values()):
+            continue
+        opens = market.bars[dates[index + 1]]
+        closes = market.bars[dates[index + h]]
+        # Compute returns once, then compare each rule against the stocks
+        # with sufficient history at that close, before ranking or outcomes.
+        outcomes = {}
+        for code in stocks:
+            value = _return(opens.get(code), closes.get(code), costs)
+            if value is not None:
+                outcomes[code] = value
+        for route, result in results.items():
+            if result['rows']:
+                pool = result['pool']
+                paired = {code: value for code, value in outcomes.items() if code in pool}
+                benchmark = fmean(paired.values()) if paired else None
+                samples[route][h].record(index, h, result['rows'], paired, benchmark, len(pool))
+
+
+def _stage(market, dates, policies):
+    tables = {capital: {route: {h: _Sample() for h in HORIZONS} for route in ROUTES} for capital in policies}
     for index, day in enumerate(dates):
         stocks = market.eligible(day)
         if not stocks:
             continue
-        results = screen(stocks, market.reports(day), day)
-        for h in HORIZONS:
-            # Both endpoints must lie in this segment. A cross-boundary trade
-            # contributes to neither the training nor the holdout statistics.
-            if index + h >= len(dates):
-                for route, result in results.items():
-                    samples[route][h].pending += len(result['rows'])
-                continue
-            for route, result in results.items():
-                if result['evaluated']:
-                    samples[route][h].evaluated_days += 1
-            if not any(result['rows'] for result in results.values()):
-                continue
-            opens = market.bars[dates[index + 1]]
-            closes = market.bars[dates[index + h]]
-            # Same universe, costs and trading dates for every route. Keep
-            # membership fixed at the signal close even if liquidity later fades.
-            outcomes = {}
-            for code in stocks:
-                value = _return(opens.get(code), closes.get(code), costs)
-                if value is not None:
-                    outcomes[code] = value
-            benchmark = fmean(outcomes.values()) if outcomes else None
-            for route, result in results.items():
-                if result['rows']:
-                    samples[route][h].record(index, h, result['rows'], outcomes, benchmark, len(stocks))
-
-    return dict(
-        start=dates[0].isoformat() if dates else None,
-        end=dates[-1].isoformat() if dates else None,
-        sessions=len(dates),
-        routes={route: {str(h): sample.summary() for h, sample in by_horizon.items()}
-                for route, by_horizon in samples.items()},
-    )
+        # The signal and the benchmark universe are independent of the owner's cash.
+        results = screen(stocks, day)
+        for capital, costs in policies.items():
+            _record_day(market, dates, index, stocks, results, costs, tables[capital])
+    return {
+        capital: dict(
+            start=dates[0].isoformat() if dates else None,
+            end=dates[-1].isoformat() if dates else None,
+            sessions=len(dates),
+            routes={route: {str(h): sample.summary() for h, sample in by_horizon.items()}
+                    for route, by_horizon in samples.items()},
+        )
+        for capital, samples in tables.items()
+    }
 
 
-def replay(market) -> dict:
-    """Split trading dates before screening, without choosing rules from outcomes."""
+def replay_budgets(market, capitals) -> dict:
+    """Screen once per close, pricing the same selections separately for each budget."""
     dates = market.dates
     split = len(dates) * 2 // 3
-    costs = dict(execution_cost_policy(get_settings()), capital=100_000, slippage_bps=10)
-    return dict(
-        costs=costs,
-        minimums=dict(count=MIN_COUNT, days=MIN_DAYS, coverage=MIN_COVERAGE),
-        in_sample=_stage(market, dates[:split], costs),
-        out_of_sample=_stage(market, dates[split:], costs),
-    )
+    policy = execution_cost_policy(get_settings())
+    policies = {capital: dict(policy, capital=capital, slippage_bps=10) for capital in capitals}
+    inside = _stage(market, dates[:split], policies)
+    outside = _stage(market, dates[split:], policies)
+    return {
+        capital: dict(costs=costs, minimums=dict(count=MIN_COUNT, days=MIN_DAYS, coverage=MIN_COVERAGE),
+                      in_sample=inside[capital], out_of_sample=outside[capital])
+        for capital, costs in policies.items()
+    }
+
+
+def replay(market, *, capital=PUBLIC_CAPITAL) -> dict:
+    return replay_budgets(market, [capital])[capital]

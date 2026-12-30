@@ -3,7 +3,7 @@ from zoneinfo import ZoneInfo
 import re
 
 from tests.market.test_daily_data_readiness import market_clock
-from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_trend_entry_history
 from tests.browser.backtests.test_backtest_funds_browser import enter_workspace
 from backend.api.deps import get_twstock_client
 from backend.schemas.stock import HistoricalPriceRead
@@ -12,7 +12,7 @@ from backend.schemas.stock import HistoricalPriceRead
 def test_member_sees_blocked_signal_and_can_inspect_data_freshness(client, browser_page, market_clock):
     from playwright.sync_api import expect
 
-    _, end = seed_rsi_entry_history()
+    _, end = seed_trend_entry_history()
     expected = end + timedelta(days=1)
     market_clock['now'] = datetime.combine(expected, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
     page, url = browser_page
@@ -21,7 +21,7 @@ def test_member_sees_blocked_signal_and_can_inspect_data_freshness(client, brows
     enter_workspace(client, page, url)
     user_id = int(page.evaluate("localStorage.getItem('mme-active-user-id')"))
     response = client.post('/api/v1/strategies/run', json={
-        'scope': 'market', 'user_id': user_id, 'code': '2330', 'strategy_name': 'connors_rsi2_long',
+        'scope': 'market', 'user_id': user_id, 'code': '2330', 'strategy_name': 'sma200_trend',
     })
     assert response.status_code == 200
     page.goto(f'{url}/signals')

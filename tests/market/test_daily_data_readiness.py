@@ -9,7 +9,7 @@ from backend.db.models.stock import Stock
 from backend.api.deps import get_twstock_client
 from backend.schemas.stock import HistoricalPriceRead
 from backend.db.session import get_session_factory
-from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_trend_entry_history
 
 
 @pytest.fixture
@@ -17,7 +17,7 @@ def market_clock(monkeypatch):
     from backend.services.market import daily_data_readiness
 
     state = {'now': datetime(2025, 10, 10, 14, 10, tzinfo=ZoneInfo('Asia/Taipei')),
-             'calendar_rows': [['2025-01-01', '休市', '休市一天']]}
+             'calendar_rows': [['2025-01-01', '休市', '休市一天'], ['2026-01-01', '休市', '休市一天']]}
     monkeypatch.setattr(daily_data_readiness, 'market_now', lambda: state['now'])
     # Holiday schedule is the external calendar boundary; production parser still runs.
     class CalendarResponse:
@@ -48,14 +48,14 @@ def workspace_user(client):
 
 @pytest.mark.parametrize('hour,minute,status', [(14, 10, 'pending'), (18, 0, 'stale')])
 def test_stale_daily_data_cannot_create_executable_recommendation(client, market_clock, hour, minute, status):
-    _, last_day = seed_rsi_entry_history()
+    _, last_day = seed_trend_entry_history()
     expected = last_day + timedelta(days=1)
     while expected.weekday() >= 5:
         expected += timedelta(days=1)
     market_clock['now'] = datetime.combine(expected, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=hour, minute=minute)
     user_id = workspace_user(client)
     response = client.post('/api/v1/strategies/run', json={
-        'user_id': user_id, 'code': '2330', 'strategy_name': 'connors_rsi2_long', 'execute_trade': True,
+        'user_id': user_id, 'code': '2330', 'strategy_name': 'sma200_trend', 'execute_trade': True,
     })
     assert response.status_code == 200, response.text
     payload = response.json()
@@ -91,11 +91,11 @@ def test_calendar_opening_markers_are_trading_days_not_holidays(client, market_c
 
 
 def test_complete_data_allows_real_signal_but_saved_signal_expires_next_session(client, market_clock):
-    _, last_day = seed_rsi_entry_history()
+    _, last_day = seed_trend_entry_history()
     market_clock['now'] = datetime.combine(last_day, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
     user_id = workspace_user(client)
     created = client.post('/api/v1/strategies/run', json={
-        'user_id': user_id, 'code': '2330', 'strategy_name': 'connors_rsi2_long',
+        'user_id': user_id, 'code': '2330', 'strategy_name': 'sma200_trend',
     })
     assert created.status_code == 200
     assert created.json()['signal'] == 'BUY'
@@ -154,7 +154,7 @@ def test_sync_retries_today_even_when_yesterday_is_complete(client, market_clock
     ('missing_bar', 'incomplete'), ('invalid_bar', 'incomplete'), ('bad_calendar', 'calendar_unavailable'),
 ])
 def test_readiness_checks_calendar_history_and_completed_prices(client, market_clock, monkeypatch, scenario, expected_status):
-    _, last_day = seed_rsi_entry_history()  # Thursday; next day is a session unless declared a holiday.
+    _, last_day = seed_trend_entry_history()  # Thursday; next day is a session unless declared a holiday.
     market_clock['now'] = datetime.combine(last_day, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
     if scenario == 'before_close':
         market_clock['now'] += timedelta(days=1)
@@ -178,7 +178,7 @@ def test_readiness_checks_calendar_history_and_completed_prices(client, market_c
         market_clock['calendar_rows'] = []
     user_id = workspace_user(client)
     response = client.post('/api/v1/strategies/run', json={
-        'user_id': user_id, 'code': '2330', 'strategy_name': 'connors_rsi2_long',
+        'user_id': user_id, 'code': '2330', 'strategy_name': 'sma200_trend',
     })
     assert response.status_code == 200
     readiness = response.json()['data_readiness']
@@ -214,7 +214,7 @@ def test_legacy_prices_upgrade_with_unknown_confirmation_time(client, market_clo
     from backend.main import create_app
     from backend.db.session import get_engine
 
-    _, end = seed_rsi_entry_history()
+    _, end = seed_trend_entry_history()
     market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
     with get_engine().begin() as connection:
         connection.exec_driver_sql('ALTER TABLE daily_prices DROP COLUMN source_fetched_at')
@@ -229,7 +229,7 @@ def test_legacy_prices_upgrade_with_unknown_confirmation_time(client, market_clo
 
 @pytest.mark.parametrize('volume,status', [(0, None), (100_000, 'suspended')])
 def test_latest_nontradable_day_blocks_recommendation_and_trading(client, market_clock, volume, status):
-    _, end = seed_rsi_entry_history()
+    _, end = seed_trend_entry_history()
     market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
     with get_session_factory()() as session:
         bar = session.query(DailyPrice).filter_by(trade_date=end).one()
@@ -237,7 +237,7 @@ def test_latest_nontradable_day_blocks_recommendation_and_trading(client, market
         session.commit()
     user_id = workspace_user(client)
     response = client.post('/api/v1/strategies/run', json={
-        'user_id': user_id, 'code': '2330', 'strategy_name': 'connors_rsi2_long', 'execute_trade': True,
+        'user_id': user_id, 'code': '2330', 'strategy_name': 'sma200_trend', 'execute_trade': True,
     })
     assert response.status_code == 200
     assert response.json()['signal'] == 'BLOCKED'
@@ -247,14 +247,14 @@ def test_latest_nontradable_day_blocks_recommendation_and_trading(client, market
 
 
 def test_past_suspension_does_not_permanently_block_current_valid_data(client, market_clock):
-    _, end = seed_rsi_entry_history()
+    _, end = seed_trend_entry_history()
     market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
     with get_session_factory()() as session:
         bar = session.query(DailyPrice).filter_by(trade_date=end - timedelta(days=1)).one()
         bar.volume, bar.trading_status = 0, 'suspended'
         session.commit()
     response = client.post('/api/v1/strategies/run', json={
-        'user_id': workspace_user(client), 'code': '2330', 'strategy_name': 'connors_rsi2_long',
+        'user_id': workspace_user(client), 'code': '2330', 'strategy_name': 'sma200_trend',
     })
     assert response.json()['actionable'] is True
 
@@ -274,7 +274,7 @@ def test_calendar_outage_keeps_signal_list_responsive_and_nonactionable(client, 
             stock = Stock(code=str(1000 + index), name=f'Stock {index}', market='TSEC')
             session.add(stock)
             session.flush()
-            session.add(StrategyRun(stock_id=stock.id, strategy_name='connors_rsi2_long',
+            session.add(StrategyRun(stock_id=stock.id, strategy_name='sma200_trend',
                                     scope='personal', owner_id=1, strategy_version='1', analysis_context='after_close', analysis_batch_id='calendar-batch',
                                     signal='BUY', signal_time=market_clock['now']))
         session.commit()
@@ -304,15 +304,15 @@ def test_calendar_outage_keeps_signal_list_responsive_and_nonactionable(client, 
 def test_rerun_replaces_legacy_local_midnight_signal_in_latest_list(client, market_clock, old_signal, hour):
     from backend.db.models.strategy import StrategyRun
 
-    _, end = seed_rsi_entry_history()
+    _, end = seed_trend_entry_history()
     market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18)
     with get_session_factory()() as session:
         stock = session.query(Stock).filter_by(code='2330').one()
-        session.add(StrategyRun(stock_id=stock.id, strategy_name='connors_rsi2_long', signal=old_signal,
+        session.add(StrategyRun(stock_id=stock.id, strategy_name='sma200_trend', signal=old_signal,
                                 signal_time=datetime.combine(end, datetime.min.time()).replace(hour=hour)))
         session.commit()
     created = client.post('/api/v1/strategies/run', json={
-        'user_id': workspace_user(client), 'code': '2330', 'strategy_name': 'connors_rsi2_long',
+        'user_id': workspace_user(client), 'code': '2330', 'strategy_name': 'sma200_trend',
     })
     assert created.status_code == 200
     latest = client.get('/api/v1/strategies/signals?scope=personal&latest_only=true&limit=1').json()
@@ -322,12 +322,12 @@ def test_rerun_replaces_legacy_local_midnight_signal_in_latest_list(client, mark
 
 
 def test_premarket_retry_replaces_blocked_attempt_after_yesterday_is_confirmed(client, market_clock):
-    _, end = seed_rsi_entry_history()
+    _, end = seed_trend_entry_history()
     market_clock['now'] = datetime.combine(end + timedelta(days=1), datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=7)
     with get_session_factory()() as session:
         session.query(DailyPrice).filter_by(trade_date=end).one().source_fetched_at = None
         session.commit()
-    request = {'user_id': workspace_user(client), 'code': '2330', 'strategy_name': 'connors_rsi2_long'}
+    request = {'user_id': workspace_user(client), 'code': '2330', 'strategy_name': 'sma200_trend'}
     blocked = client.post('/api/v1/strategies/run', json=request)
     assert blocked.json()['signal'] == 'BLOCKED'
     with get_session_factory()() as session:

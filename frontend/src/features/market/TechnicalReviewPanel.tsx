@@ -3,7 +3,7 @@ import { Check, Minus } from 'lucide-react'
 import { withResearchStrategy } from '../strategies/researchStrategy'
 import { useSearchParams } from 'react-router-dom'
 import { strategyReason } from '../strategies/strategyReasons'
-import { price, sizePosition, type TechnicalReview } from './technicals'
+import { currentPriceLevel, price, sizePosition, type TechnicalReview } from './technicals'
 import type { ResearchCondition, StrategyDefinition } from '../../api/contracts'
 import { KLineChart } from './KLineChart'
 import './technical-review.css'
@@ -32,14 +32,15 @@ function PositionSizer({ review }: { review: TechnicalReview }) {
   const [risk, setRisk] = useState('1')
   const [buy, setBuy] = useState(review.bars.at(-1)?.close_price?.toFixed(2) ?? '')
   const [sell, setSell] = useState(() => {
-    const levels = [entry?.structure_level ?? 0, entry?.protective_stop ?? 0]
-    const stop = Math.max(0, ...levels.filter(level => Number(level.toFixed(2)) < Number(buy)))
-    return stop > 0 ? stop.toFixed(2) : ''
+    const level = currentPriceLevel(review.strategy, entry?.structure_level)
+    return level && Number(level.toFixed(2)) < Number(buy) ? level.toFixed(2) : ''
   })
   const result = sizePosition(Number(capital), Number(risk), Number(buy), Number(sell), costs)
   return <section className="technical-risk" aria-label="部位風險試算">
     <header><h4>部位風險試算</h4><span>做多 · 以股為單位</span></header>
-    <p>從收盤價試算新部位。預設退出價取收盤下方的結構與保護價中較高者。修改進場價後請自行確認退出價，不會變更帳戶或下單。</p>
+    <p>從收盤價試算新部位。{review.strategy === 'momentum_12_1'
+      ? '動能規則比較兩個歷史收盤價，請自行設定試算退出價。'
+      : '若策略的退出門檻低於收盤價，試算會先帶入該門檻。'}修改進場價後請自行確認退出價，不會變更帳戶或下單。</p>
     <div className="technical-risk__inputs">
       <label>試算資金（元）<input type="number" min="0" step="any" value={capital} onChange={event => setCapital(event.target.value)} /></label>
       <label>單筆風險（%）<input type="number" min="0" max="100" step="any" value={risk} onChange={event => setRisk(event.target.value)} /></label>
@@ -93,7 +94,7 @@ export function TechnicalReviewPanel({ review, strategies, strategy, code, error
     {error ? <p role="alert">{error}</p> : !review ? <p role="status">正在讀取日線與策略條件…</p> : <>
       {params.has('candidate_batch') && <p className="technical-note">圖表依所選日期與目前儲存行情重算。原批次證據可在下方對照，切換策略會離開原批次。</p>}
       {review.historical && <p className="technical-note">歷史分析不套用今天的持倉，也不代表目前仍有相同訊號。</p>}
-      {!review.readiness.ready && <p className="technical-note" role="status">{review.readiness.reason} 暫停進出場判斷。可將結束日期設為已完整同步的交易日，查看歷史條件。</p>}
+      {!review.readiness.ready && <p className="technical-note" role="status">{review.readiness.reason} 暫停所選策略的進場判斷。可將結束日期設為已完整同步的交易日，查看歷史條件。</p>}
       {review.analysis_error && <p role="alert">{review.analysis_error}</p>}
       {entry && <div className={`technical-review__summary signal-${entry.signal}`}>
         <strong>{entry.signal === 'BUY' ? '符合進場條件' : entry.signal === 'SELL' ? '出現賣出訊號' : '等待進場條件'}</strong>
@@ -102,29 +103,24 @@ export function TechnicalReviewPanel({ review, strategies, strategy, code, error
       </div>}
       {!review.qualification.eligible && review.readiness.ready && <p className="technical-note">未通過精選資格。{review.qualification.reason}</p>}
       {review.bars.length > 0 ? <KLineChart review={review} /> : <p>這個區間沒有已儲存的日線。</p>}
-      {entry && assessment && <div className="technical-review__details">
-        <Evidence conditions={entry.conditions} />
+      {(entry || holding) && <div className="technical-review__details">
+        {entry && <Evidence conditions={entry.conditions} />}
         <div className="technical-review__thesis">
-          <h4>{holding ? '以此策略檢查我的持倉' : '進場後如何追蹤'}</h4>
+          <h4>{holding ? '持倉檢查' : '進場後如何追蹤'}</h4>
           {holding && <div className="technical-holding">
             {review.holding_strategy?.source === 'entry' && <p>模擬出場{review.holding_strategy.note}</p>}
-            {review.holding_strategy?.source === 'plan' && <p>無法確認進場策略，模擬出場會依生效計畫評估。</p>}
+            {review.holding_strategy?.source === 'plan' && <p>無法確認進場策略，本次依所選策略試算。</p>}
             <strong>{holding.signal === 'BLOCKED' ? '未完成持倉評估' : holding.signal === 'SELL' ? '退出條件已觸發' : '尚未觸發退出'}</strong>
             <p>{holding.quantity.toLocaleString('zh-TW')} 股 · 進場參考價 {price(holding.entry_price)} · {holding.entry_date ?? '進場日未知'}</p>
             <p>{strategyReason(holding.reason)}</p>
-            {holding.signal !== 'BLOCKED' && holding.entry_date == null && <p>無法還原原始進場結構或完整持有日數。</p>}
-            <small>只依上方選擇的策略試算，未變更模擬計畫。</small>
+            <small>本次檢查未變更模擬計畫。</small>
           </div>}
-          <h5>{holding?.signal === 'BLOCKED' ? '一般持有條件' : '持有理由'}</h5><p>{assessment.hold_reason}</p>
-          <h5>退出條件</h5><p>{assessment.exit_rule}</p>
-          <div className="technical-review__metrics">
-            {assessment.atr14 != null && <span>ATR(14) {price(assessment.atr14)}</span>}
-            {holding && holding.signal !== 'BLOCKED' && holding.protection_atr != null && <span>進場訊號日 ATR {price(holding.protection_atr)}</span>}
-            {assessment.rsi2 != null && <span>RSI(2) {price(assessment.rsi2)}</span>}
-            {assessment.rsi14 != null && <span>RSI(14) {price(assessment.rsi14)}</span>}
-            {assessment.max_holding_days != null && <span>既有策略期限 {assessment.max_holding_days} 個交易日</span>}
-            {holding?.entry_date && holding.signal !== 'BLOCKED' && holding.holding_days != null && <span>已持有 {holding.holding_days} 個交易日</span>}
-          </div>
+          {assessment && <>
+            {assessment.holding_signal === 'HOLD' && <>
+              <h5>{holding?.signal === 'BLOCKED' ? '所選策略的持有條件' : '持有理由'}</h5><p>{assessment.hold_reason}</p>
+            </>}
+            <h5>{holding?.signal === 'BLOCKED' ? '所選策略的退出條件' : '退出條件'}</h5><p>{assessment.exit_rule}</p>
+          </>}
           <small>以日線收盤確認。盤中報價僅供觀察，成交時間與價格另依執行規則決定。</small>
         </div>
       </div>}

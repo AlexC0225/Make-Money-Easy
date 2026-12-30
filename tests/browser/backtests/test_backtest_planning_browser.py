@@ -1,7 +1,7 @@
 import pytest
 
 from tests.browser.backtests.test_backtest_funds_browser import enter_workspace
-from tests.backtests.test_backtest_funds import seed_rsi_entry_history
+from tests.backtests.test_backtest_funds import seed_trend_entry_history
 
 
 @pytest.mark.parametrize('capital,display,expected', [
@@ -10,13 +10,13 @@ from tests.backtests.test_backtest_funds import seed_rsi_entry_history
 def test_member_plans_capital_and_lookback_without_binding_a_minute_source(client, browser_page, capital, display, expected):
     from playwright.sync_api import expect
 
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     account_before = client.get('/api/v1/portfolio').json()
     assert client.get('/api/v1/minute-data/capabilities').json()['selected_source'] is None
     page, url = browser_page
     enter_workspace(client, page, url)
     page.get_by_label('股票代碼 / 投資清單').fill('2330')
-    page.get_by_label('回測策略', exact=True).select_option('connors_rsi2_long')
+    page.get_by_label('回測策略', exact=True).select_option('sma200_trend')
     page.get_by_label('結束日期', exact=True).fill('2025-10-09')
     page.get_by_label('回溯期間', exact=True).select_option('3')
     expect(page.get_by_label('開始日期', exact=True)).to_have_value('2025-07-09')
@@ -70,11 +70,11 @@ def test_lookback_handles_calendar_boundaries_and_rejects_invalid_dates(client, 
 def test_insufficient_local_history_is_explained_and_new_capital_requires_a_new_check(client, browser_page):
     from playwright.sync_api import expect
 
-    seed_rsi_entry_history()
+    seed_trend_entry_history()
     page, url = browser_page
     enter_workspace(client, page, url)
     page.get_by_label('股票代碼 / 投資清單').fill('2330')
-    page.get_by_label('回測策略', exact=True).select_option('connors_rsi2_long')
+    page.get_by_label('回測策略', exact=True).select_option('sma200_trend')
     page.get_by_label('開始日期', exact=True).fill('2025-01-02')
     page.get_by_label('結束日期', exact=True).fill('2025-10-07')
     check = page.get_by_role('button', name='檢查回測資料', exact=True)

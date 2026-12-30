@@ -13,11 +13,11 @@ from tests.market.test_daily_data_readiness import market_clock
 from tests.portfolio.test_holding_monitoring import prepare_holdings
 from tests.portfolio.test_member_portfolio import second_member
 from tests.market.test_quote_freshness import quote_source
-from tests.research.test_technical_workspace import TREND
+from tests.research.test_technical_workspace import BREAKOUT
 
 pytestmark = pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], indirect=True)
 
-ORIGINAL = 'connors_rsi2_long'
+ORIGINAL = 'sma200_trend'
 RUN = '/api/v1/strategies/run'
 AUTOMATE = '/api/v1/jobs/run/automation'
 
@@ -28,17 +28,17 @@ def enter_and_switch(client, market_clock, quote_source):
     assert first['execution']['status'] == 'APPLIED'
     path = f"/api/v1/strategies/automation/{request['user_id']}"
     config = client.get(path).json()
-    updated = client.put(path, json=update_payload(config, strategy_name=TREND))
+    updated = client.put(path, json=update_payload(config, strategy_name=BREAKOUT))
     assert updated.status_code == 200, updated.text
-    return first, {**request, 'strategy_name': TREND}
+    return first, {**request, 'strategy_name': BREAKOUT}
 
 
 def next_session(market_clock, quote_source):
     day = market_clock['now'].date()
-    # RSI(2) exits above entry cost. The newly selected trend strategy would hold.
+    # 90 is below the SMA but above the channel's prior low of 89.
     with get_session_factory()() as db:
         db.add(DailyPrice(stock_id=db.query(Position).one().stock_id, trade_date=day,
-                          open_price=100, high_price=106, low_price=99, close_price=105,
+                          open_price=100, high_price=100, low_price=90, close_price=90,
                           volume=2_000_000, turnover=210_000_000,
                           source_fetched_at=datetime.combine(day, time(18), ZoneInfo('Asia/Taipei'))))
         db.commit()
@@ -55,8 +55,8 @@ def test_exit_uses_opening_strategy_after_switch_and_replays_before_and_after_cl
     next_session(market_clock, quote_source)
     # A research-only preview can still intentionally use a different strategy.
     preview = client.post(RUN, json={**request, 'execute_trade': False}).json()
-    assert preview['strategy_name'] == TREND and preview['signal'] == 'HOLD'
-    chart = client.get(f'/api/v1/technicals/2330?strategy_name={TREND}').json()
+    assert preview['strategy_name'] == BREAKOUT and preview['signal'] == 'HOLD'
+    chart = client.get(f'/api/v1/technicals/2330?strategy_name={BREAKOUT}').json()
     assert chart['holding_strategy']['strategy_name'] == ORIGINAL
     # Refresh the provider cache for the next synthetic session.
     assert client.get('/api/v1/stocks/2330/quote?force_refresh=true').json()['executable']

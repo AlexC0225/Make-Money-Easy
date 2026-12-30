@@ -162,7 +162,7 @@ function CompanyReview({ owner, position, mode, onEdit, importedAt, reading }: P
     {plan && <p className="rr-response">觸發時的原定計畫&ensp;<strong>{responses[plan.response]}</strong></p>}
     <div className="rr-links">
       <Link to={`/research?view=${us ? 'us' : 'chart'}&symbol=${encodeURIComponent(position.symbol)}`}>
-        {us ? '美股研究' : '台股行情與理由'} <ArrowUpRight size={14} />
+        {us ? '美股研究' : '台股個股判讀'} <ArrowUpRight size={14} />
       </Link>
       {!us && <>
         <Link to={`/research?view=revenue&symbol=${encodeURIComponent(position.symbol)}`}>月營收</Link>
