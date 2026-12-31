@@ -183,3 +183,31 @@ def test_cached_sessions_allow_offline_read_with_bounded_queries(db, monkeypatch
     result = market_coverage(db)
     assert result.previous == DAYS[-3] and result.eligible == 4
     assert len(statements) <= 6 and all(sql.startswith('SELECT') for sql in statements)
+
+
+def test_coverage_during_backfill_uses_one_snapshot(client, db, monkeypatch):
+    from backend.services.market import market_coverage as coverage
+
+    seed(db, '2330', DAYS[-22:])
+    stock_id = seed(db, '6488', DAYS[-20:], market='OTC')
+    db.commit()
+    read_inventory = coverage._history
+
+    def concurrent_import(session, today):
+        inventory = read_inventory(session, today)
+        day = DAYS[-21]
+        with get_session_factory()() as writer:
+            writer.add(DailyPrice(stock_id=stock_id, trade_date=day, open_price=100, low_price=99,
+                                  high_price=101, close_price=100, volume=500, turnover=50000,
+                                  source_fetched_at=datetime.combine(day, time(10), timezone.utc)))
+            writer.commit()
+        return inventory
+
+    monkeypatch.setattr(coverage, '_history', concurrent_import)
+    _, rows = read(client)
+    assert rows['6488']['history_days'] == rows['6488']['valid_days'] == 20
+    assert not rows['6488']['eligible']
+    monkeypatch.setattr(coverage, '_history', read_inventory)
+    _, rows = read(client)
+    assert rows['6488']['history_days'] == rows['6488']['valid_days'] == 21
+    assert rows['6488']['eligible']

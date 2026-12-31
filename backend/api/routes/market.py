@@ -37,6 +37,16 @@ def events():
 
 @router.get('/coverage', response_model=MarketCoverageRead)
 def coverage(db: Session = Depends(get_db_session)):
+    # Authentication has already read from this session. Start one fresh read
+    # snapshot so a backfill cannot change the panel after we count its rows.
+    db.rollback()
+    if db.get_bind().dialect.name == 'postgresql':
+        db.connection(execution_options={'isolation_level': 'REPEATABLE READ'})
+    elif db.get_bind().dialect.name == 'sqlite':
+        connection = db.connection()
+        # sqlite3 legacy transaction mode does not issue BEGIN for SELECT.
+        if not connection.connection.driver_connection.in_transaction:
+            connection.exec_driver_sql('BEGIN')
     return market_coverage(db)
 
 
