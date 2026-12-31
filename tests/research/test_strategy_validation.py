@@ -77,12 +77,88 @@ def test_daily_ranking_costs_exit_after_liquidity_loss_and_private_history(clien
     assert holdout['curve'][0]['equity'] == 1_000_000
     assert holdout['days'][0]['date'] == payload['split_date']
     assert holdout['trades'] == []
+    assert holdout['replay'] == {}
+    assert list(study['replay']) == ['2330']
+    assert [b['date'] for b in study['replay']['2330']] == [d.isoformat() for d in days[199:203]]
     assert client.get(PATH).json()[0]['id'] == job['id']
     assert client.get('/api/v1/portfolio/trades').json() == []
     assert client.get('/api/v1/backtests').json() == []
     with second_member(client)[0] as other:
         assert other.get(f"{PATH}/{job['id']}").status_code == 404
         assert other.get(PATH).json() == []
+
+
+def test_continuous_study_uses_one_clock_and_freezes_candles_for_filled_positions(client):
+    payload, days = seed_validation()
+    split = validate(client, {**payload, 'split_date': days[201].isoformat()})['result']['samples']
+    assert [len(segment['trades']) for segment in split] == [1, 0]
+    job = validate(client, {**payload, 'split_date': None})
+    assert job['status'] == 'succeeded', job
+    study, = job['result']['samples']
+    assert study['label'] == '全期'
+    assert [day['date'] for day in study['days']] == [d.isoformat() for d in days[199:]]
+    assert [t['side'] for t in study['trades']] == ['BUY', 'SELL']
+    assert [p['phase'] for p in study['curve']] == ['initial'] + ['close'] * 8
+    assert study['curve'][-1]['equity'] == pytest.approx(payload['initial_cash'] + study['trades'][1]['pnl'])
+    assert list(study['replay']) == ['2330']
+    assert study['replay']['2330'][1] == dict(date=days[200].isoformat(), open=100, close=80, high=101, low=79,
+                                              lines=[pytest.approx((196 * 90 + 105 + 100 + 100.1 + 80) / 200)])
+    with get_session_factory()() as db:
+        db.execute(delete(DailyPrice))
+        db.commit()
+    saved = client.get(f"{PATH}/{job['id']}").json()['result']['samples'][0]
+    assert saved['replay'] == study['replay']
+
+
+def test_replay_uses_saved_candles_or_rebuilds_legacy_fills_from_current_confirmed_data(client, monkeypatch):
+    from backend.db.models.strategy_validation import StrategyValidationJob
+    from backend.services.market.trading_calendar_service import TradingCalendarService, TradingCalendarServiceError
+
+    payload, dates = seed_validation()
+    job = validate(client, payload)
+    url = f"{PATH}/{job['id']}"
+    chart = f'{url}/replay?sample=0'
+    with get_session_factory()() as db:
+        stock = db.query(Stock).filter_by(code='2330').one()
+        db.execute(update(DailyPrice).where(DailyPrice.stock_id == stock.id, DailyPrice.trade_date == dates[200])
+                   .values(close_price=93))
+        db.execute(update(DailyPrice).where(DailyPrice.stock_id == stock.id, DailyPrice.trade_date == dates[202])
+                   .values(source_fetched_at=None))
+        db.commit()
+    saved = job['result']['samples'][0]['replay']
+    assert client.get(chart).json() == saved
+    assert saved['2330'][1]['close'] == 80
+    legacy = job['result']
+    for sample in legacy['samples']:
+        del sample['replay']
+    with get_session_factory()() as db:
+        db.get(StrategyValidationJob, job['id']).result = legacy
+        db.commit()
+
+    with second_member(client)[0] as other:
+        assert other.get(chart).status_code == 404
+    assert client.get(f'{url}/replay?sample=-1').status_code == 404
+    assert client.get(f'{url}/replay?sample=2').status_code == 404
+    assert client.get(f'{url}/replay?sample=1').json() == {}
+    rebuilt = client.get(chart).json()
+    assert list(rebuilt) == ['2330']
+    assert [bar['date'] for bar in rebuilt['2330']] == [day.isoformat() for day in dates[199:202]]
+    assert rebuilt['2330'][1]['close'] == 93
+    assert rebuilt['2330'][1]['lines'][0] == pytest.approx(saved['2330'][1]['lines'][0] + 13 / 200)
+    assert client.get(url).json()['result'] == legacy
+
+    def unavailable(*args):
+        raise TradingCalendarServiceError('network failure')
+
+    with monkeypatch.context() as outage:
+        outage.setattr(TradingCalendarService, 'is_trading_day', unavailable)
+        failed = client.get(chart)
+        assert failed.status_code == 409 and '交易日曆' in failed.json()['detail']
+        assert client.get(url).json()['result'] == legacy
+    with get_session_factory()() as db:
+        db.execute(delete(DailyPrice))
+        db.commit()
+    assert client.get(chart).status_code == 409
 
 
 def test_no_future_leakage_or_order_rollover_after_a_missing_market_session(client):
@@ -100,6 +176,18 @@ def test_no_future_leakage_or_order_rollover_after_a_missing_market_session(clie
     assert [o['reason_code'] for o in study['skipped_orders']] == ['missing_session'] * 2
     assert study['days'][1]['observed'] == 0
     assert study['days'][2]['ready'] == 0
+
+
+def test_replay_coalesces_overlapping_context_and_carries_last_position_to_end(client):
+    from tests.backtests.test_backtest_funds import seed_trend_entry_history
+
+    changes = {21: 110, 22: 95, 24: 120, 26: 90, 57: 110}
+    _, end = seed_trend_entry_history(closes=[changes.get(i, 100) for i in range(65)])
+    payload = dict(strategy_name='donchian_20_10', start_date='2025-01-02', end_date=end.isoformat())
+    study, = validate(client, payload)['result']['samples']
+    dates = [day['date'] for day in study['days']]
+    assert [trade['date'] for trade in study['trades']] == [dates[i] for i in (22, 23, 25, 27, 58)]
+    assert [bar['date'] for bar in study['replay']['2330']] == dates[12:38] + dates[48:]
 
 
 def test_empty_history_is_reported_without_fabricating_a_flat_track_record(client):
@@ -130,6 +218,7 @@ def test_unconfirmed_daily_prices_cannot_create_historical_shortlist_signals(cli
 def test_validation_rejects_an_invalid_split_and_unlisted_explicit_codes(client):
     payload, _ = seed_validation()
     assert client.post(PATH, json={**payload, 'split_date': payload['start_date']}).status_code == 422
+    assert client.post(PATH, json={**payload, 'split_date': None, 'end_date': payload['start_date']}).status_code == 422
     assert client.post(PATH, json={**payload, 'codes': ['0050']}).status_code == 400
     assert client.post(PATH, json={**payload, 'owner_id': 99}).status_code == 422
     assert client.post(PATH, json={**payload, 'slippage_bps': -1}).status_code == 422
@@ -150,8 +239,10 @@ def test_liquid_lower_rank_is_filled_after_an_exit_frees_the_slot(client):
         ('2330', 'SELL'), ('2317', 'BUY')]
 
 
-@pytest.mark.parametrize('strategy', ['sma200_trend', 'donchian_20_10', 'momentum_12_1'])
-def test_classic_holdout_matches_live_research_entry_evidence(client, strategy, monkeypatch):
+@pytest.mark.parametrize('strategy,lines', [
+    ('sma200_trend', [507]), ('donchian_20_10', [705, 685]), ('momentum_12_1', [664, 202]),
+])
+def test_classic_holdout_matches_live_research_entry_evidence(client, strategy, lines, monkeypatch):
     from zoneinfo import ZoneInfo
     from backend.services.market import daily_data_readiness
     from tests.research.test_technical_workspace import seed_pattern
@@ -170,6 +261,9 @@ def test_classic_holdout_matches_live_research_entry_evidence(client, strategy, 
     assert holdout['days'][0]['selected'][0]['score'] == candidate['ranking']['score']
     assert holdout['trades'][0]['signal_date'] == split.isoformat()
     assert holdout['trades'][0]['date'] > split.isoformat()
+    candles = holdout['replay']['2330']
+    assert candles[0]['date'] == split.isoformat() and candles[-1]['date'] == end.isoformat()
+    assert candles[0]['lines'] == lines
 
 
 def test_gap_blocks_exit_only_until_rolling_history_is_complete_again(client):
@@ -187,6 +281,10 @@ def test_gap_blocks_exit_only_until_rolling_history_is_complete_again(client):
     assert study['days'][-1]['ready'] == 1
     assert any(day['unchecked_holdings'] == ['2330'] for day in study['days'])
     assert study['days'][-1]['unchecked_holdings'] == []
+    candles = {bar['date']: bar['lines'] for bar in study['replay']['2330']}
+    assert study['days'][90 - 65]['date'] not in candles
+    assert candles[study['days'][110 - 65]['date']] == []
+    assert len(candles[study['days'][111 - 65]['date']]) == 2
 
 
 def test_repeated_submission_is_private_and_does_not_duplicate_pending_work(client):

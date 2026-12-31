@@ -4,10 +4,19 @@ from tests.browser.accounts.test_local_mode_browser import local_workspace
 from tests.portfolio.test_personal_assets import example
 
 
-def test_local_stock_study_checks_history_then_uses_selected_cash_once(local_workspace, browser_page):
+def test_local_stock_study_checks_history_then_uses_selected_cash_once(local_workspace, browser_page, monkeypatch):
+    import requests
     from playwright.sync_api import expect
 
-    start, end = seed_trend_entry_history()
+    start, end = seed_trend_entry_history(('2330', '0050'))
+    original_get = requests.get
+
+    def no_index(url, *args, **kwargs):
+        if url.endswith('/MI_5MINS_HIST'):
+            raise requests.Timeout('Index currently unavailable')
+        return original_get(url, *args, **kwargs)
+
+    monkeypatch.setattr(requests, 'get', no_index)
     sample = example()
     sample['valueRanges'][1]['values'][2][2:] = [200010, -10, 200000]
     personal_assets.import_google(sample)
@@ -34,6 +43,26 @@ def test_local_stock_study_checks_history_then_uses_selected_cash_once(local_wor
     assert len(payloads) == 2
     assert all(req['cash_scope'] == 'both' and 'initial_cash' not in req for req in payloads)
     assert all(req['code'] == '2330' and req['strategy_name'] == 'sma200_trend' for req in payloads)
+    chart = page.get_by_role('region', name='資產走勢與市場比較')
+    choice = chart.get_by_role('combobox', name='比較基準')
+    expect(choice).to_have_value('0050')
+    expect(chart).to_contain_text('本機 0050 日線')
+    expect(chart).to_contain_text('落後')
+    expect(chart.locator('path.recharts-line-curve')).to_have_count(2)
+    chart.locator('[data-tw-trade=BUY] circle').hover()
+    expect(chart.locator('.chart-tooltip')).to_contain_text('開盤買入')
+    expect(chart.locator('.chart-tooltip')).to_contain_text(f'{start.isoformat()} 收盤訊號')
+    expect(chart.locator('.chart-tooltip')).to_contain_text(end.isoformat())
+    choice.select_option('TAIEX')
+    expect(chart).to_contain_text('暫時無法確認證交所行情')
+    expect(chart).not_to_contain_text('落後')
+    choice.select_option('hold')
+    expect(chart).to_contain_text('回測保存的持有基準')
+    choice.select_option('off')
+    expect(chart.locator('path.recharts-line-curve')).to_have_count(3)
+    expect(chart).not_to_contain_text('全期策略')
+    choice.select_option('0050')
+    expect(chart).to_contain_text('本機 0050 日線')
     page.get_by_text('價格圖與交易明細', exact=False).click()
     expect(page.get_by_role('cell', name='BUY', exact=True)).to_be_visible()
     page.set_viewport_size({'width': 390, 'height': 850})

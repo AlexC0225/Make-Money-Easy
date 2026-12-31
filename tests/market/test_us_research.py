@@ -10,6 +10,7 @@ pytestmark = pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], i
 
 URL = '/api/v1/us-research/analyze'
 QUOTE = '/api/v1/us-research/quote'
+REFERENCE = '/api/v1/us-research/reference'
 
 
 def us_csv(days=204):
@@ -51,6 +52,12 @@ def test_us_daily_trade_at_next_open_usd_costs_and_drawdown(client):
     expected = 1000 + 6 * (100 * .998 - 165 * 1.002) - cost
     assert perf['fees'] == pytest.approx(cost)
     assert perf['equity'] == pytest.approx(expected)
+    curve = perf['curve']
+    assert [point['date'] for point in curve] == [bar['trade_date'] for bar in report['bars'][200:]]
+    net_cash = 1000 - 6 * 165 * 1.002 * 1.001
+    assert [point['equity'] for point in curve] == pytest.approx([
+        net_cash + 6 * 165, net_cash + 6 * 100, expected, expected,
+    ])
     assert perf['benchmark_return'] == pytest.approx((6 * (100 - 165 * 1.002 * 1.001)) / 1000)
     assert perf['max_drawdown'] == pytest.approx(1 - expected / 1000)
     assert report['holding'] is None
@@ -85,6 +92,7 @@ def test_custom_period_includes_prior_close_but_no_future_fill_or_future_chart(c
     data = response.json()
     perf = data['performance']
     assert perf['start_date'] == days[201]
+    assert perf['curve'] == [{'date': days[201], 'equity': perf['equity']}]
     assert data['bars'][-1]['trade_date'] == days[201]
     assert data['bars'][-1]['ma60'] is not None
     assert len(perf['trades']) == 1
@@ -101,6 +109,34 @@ def test_insufficient_cash_cannot_trigger_fractional_trade(client):
     assert perf['trades'] == []
     assert perf['unfilled'] > 0
     assert perf['benchmark_return'] == perf['total_return'] == 0
+    assert all(point['equity'] == 1 for point in perf['curve'])
+
+
+def test_us_reference_queries_only_requested_market_etf_and_is_independent_of_csv(client, monkeypatch):
+    from backend.services.market.us_daily import Bar, SourceUnavailable
+    from backend.services.market import us_research
+
+    read = us_research.daily_bars
+    symbols = []
+
+    def daily(source, symbol, csv_text, today):
+        if source == 'csv':
+            return read(source, symbol, csv_text, today)
+        assert source == 'yahoo' and not csv_text
+        symbols.append(symbol)
+        if symbol == 'QQQ':
+            raise SourceUnavailable('Yahoo 暫時無法連線')
+        return [Bar(date(2025, 6, 9), 103, 105, 100, 101, 123)]
+
+    monkeypatch.setattr(us_research, 'daily_bars', daily)
+    assert client.get(REFERENCE, params={'symbol': 'AAPL'}).status_code == 422
+    assert client.get(REFERENCE, params={'symbol': 'SPY'}).json() == {
+        'symbol': 'SPY', 'source': 'yahoo',
+        'bars': [{'trade_date': '2025-06-09', 'open_price': 103, 'close_price': 101}],
+    }
+    assert client.get(REFERENCE, params={'symbol': 'QQQ'}).status_code == 502
+    assert analyze(client).status_code == 200
+    assert symbols == ['SPY', 'QQQ']
 
 
 def test_exact_cent_budget_buys_full_quantity_without_binary_float_loss(client):

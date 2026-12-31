@@ -1,4 +1,4 @@
-"""Replay a daily selection rule with funds, positions and a chronological holdout."""
+"""Replay a daily selection rule continuously or with an independent chronological holdout."""
 from collections import Counter
 from dataclasses import replace
 
@@ -11,6 +11,7 @@ from backend.services.research.candidate_ranking import rank_candidates, rank_en
 from backend.services.backtests.daily_backtest_engine import run_daily_backtest
 from backend.services.research.research_qualification import MINIMUM_TURNOVER, SHORTLIST_LIMIT, TURNOVER_DAYS
 from backend.services.research.validation_market import read_market
+from backend.services.research.validation_replay import build_replay
 from backend.services.research.validation_universe import ValidationError, resolve_universe, supported_strategies
 from backend.strategies.base import StrategySignal
 
@@ -112,6 +113,7 @@ def _sample(name, dates, strategy, plan, spec, stocks, prices, settings, exclusi
         curve=[dict(date=s['date'], phase=s['phase'], equity=s['equity'], benchmark=b['equity'])
                for s, b in zip(result['equity_curve'], benchmark['equity_curve'], strict=True)],
         trades=result['trades'], skipped_orders=result['skipped_orders'],
+        replay=build_replay(strategy.name, strategy.minimum_required_history, result['trades'], dates, prices),
     ), result['execution_policy']
 
 
@@ -137,13 +139,14 @@ def run_validation(db, owner_id, request, progress):
         portfolio_mode=True,
     )
     samples = []
-    for label, dates in zip(['樣本內', '樣本外'], segments, strict=True):
+    labels = ['全期'] if plan.split_date is None else ['樣本內', '樣本外']
+    for label, dates in zip(labels, segments, strict=True):
         progress(f'{label}逐日驗證 0 / {len(dates)}')
         sample, policy = _sample(label, dates, strategy, plan, spec, stocks, prices, settings,
                                  set(request['exclusions']), progress)
         samples.append(sample)
     if not any(sample['signal_days'] for sample in samples):
-        raise ValidationError(f'兩段都沒有可銜接次日開盤的訊號日。請確認至少 {minimum} 筆連續完整日線及後續行情。')
+        raise ValidationError(f'沒有可銜接次日開盤的訊號日。請確認至少 {minimum} 筆連續完整日線及後續行情。')
     return dict(
         captured_at=captured.isoformat(), samples=samples, execution_policy=policy,
         strategy={key: manifest[key] for key in ('name', 'version', 'title', 'parameters', 'implementation_version')},

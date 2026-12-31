@@ -49,6 +49,7 @@ def _simulate(spec, strategy, bars, first):
     fees = drawdown = Decimal(0)
     unfilled = 0
     trades = []
+    curve = []
     position = None
     signal = None
     for i in range(first - 1, len(bars)):
@@ -68,6 +69,8 @@ def _simulate(spec, strategy, bars, first):
             else:
                 unfilled += 1
         equity = cash + (position['quantity'] * Decimal(str(bar.close_price)) if position else 0)
+        if i >= first:
+            curve.append({'date': bar.trade_date, 'equity': float(equity)})
         peak = max(peak, equity)
         drawdown = max(drawdown, 1 - equity / peak)
         signal = strategy.evaluate(bars[:i+1], position)
@@ -77,7 +80,7 @@ def _simulate(spec, strategy, bars, first):
     return {
         'start_date': bars[first].trade_date, 'equity': float(equity), 'fees': float(fees), 'unfilled': unfilled,
         'total_return': float((equity - capital) / capital), 'max_drawdown': float(drawdown),
-        'benchmark_return': float(benchmark / capital), 'trades': trades,
+        'benchmark_return': float(benchmark / capital), 'trades': trades, 'curve': curve,
         'pending': signal.signal if signal.signal != 'HOLD' else None,
     }, {**assessment(signal, currency='USD'), **position} if position else None
 
@@ -112,6 +115,16 @@ def _chart(spec: QuoteRequest):
 def quote(spec: QuoteRequest):
     chart, _ = _chart(spec)
     return {'symbol': chart['code'], **chart}
+
+
+def reference(symbol: Literal['SPY', 'QQQ']):
+    """Retrieve public ETF prices separately so a quote outage cannot block a simulation."""
+    bars = daily_bars('yahoo', symbol, '', datetime.now(NY).date())
+    return {
+        'symbol': symbol, 'source': 'yahoo',
+        'bars': [{'trade_date': bar.trade_date, 'open_price': bar.open_price,
+                  'close_price': bar.close_price} for bar in bars],
+    }
 
 
 def analyze(spec: Study):

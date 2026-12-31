@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { ValidationTimeline } from './timeline/ValidationTimeline'
 import type { ValidationJob, ValidationReport, ValidationSample } from '../../api/strategyValidation'
-import { formatCurrency, formatPercent } from '../../shared/format'
+import { formatPercent } from '../../shared/format'
 import { strategyReason } from './strategyReasons'
 
 function amount(value?: number | null) {
@@ -16,13 +16,13 @@ function percent(value?: number | null) {
 const comparisons: [string, (sample: ValidationSample) => string | number][] = [
   ['策略淨報酬', s => percent(s.performance?.metrics.total_return.value)],
   ['等額持有報酬', s => percent(s.benchmark.total_return)],
-  ['相對基準差額', s => {
+  ['相較等額持有', s => {
     const value = s.performance?.metrics.total_return.value
     return value == null || s.benchmark.total_return == null ? '—'
       : ((value - s.benchmark.total_return) * 100).toFixed(2) + ' 個百分點'
   }],
   ['最大回撤', s => percent(s.performance?.metrics.max_drawdown.value)],
-  ['基準最大回撤', s => percent(s.benchmark.max_drawdown)],
+  ['等額持有最大回撤', s => percent(s.benchmark.max_drawdown)],
   ['平倉筆數', s => s.performance?.closed_trade_count ?? '—'],
   ['勝率', s => percent(s.performance?.metrics.win_rate.value)],
   ['平均每筆淨損益', s => amount(s.average_pnl)],
@@ -30,29 +30,12 @@ const comparisons: [string, (sample: ValidationSample) => string | number][] = [
   ['夏普比率', s => s.performance?.metrics.sharpe_ratio.value?.toFixed(2) ?? '—'],
   ['交易費稅', s => amount(s.performance?.costs.total)],
   ['滑價影響', s => s.performance ? amount(s.slippage) : '—'],
-  ['未成交筆數', s => s.skipped_orders.length],
+  ['因滿倉略過', s => s.skipped_orders.filter(o => o.reason_code === 'position_limit').length],
+  ['其他未成交', s => s.skipped_orders.filter(o => o.reason_code !== 'position_limit').length],
   ['可計算日 / 交易日', s => s.ready_days + ' / ' + s.days.length],
 ]
 
-function StudyChart({ sample }: { sample: ValidationSample }) {
-  return <div className="sv-chart" aria-label="策略與等額持有淨值">
-    <ResponsiveContainer width="100%" height="100%">
-      <LineChart data={sample.curve} margin={{ left: 8, right: 12 }}>
-        <CartesianGrid vertical={false} strokeDasharray="3 4" stroke="var(--line2,#d6e1da)" />
-        <XAxis dataKey={(row: ValidationSample['curve'][number]) => row.phase === 'initial' ? '期初' : row.date}
-          minTickGap={24} tick={{ fontSize: 11, fill: 'var(--dim,#4f6b66)' }} />
-        <YAxis domain={['auto', 'auto']} width={84} tickFormatter={formatCurrency} tick={{ fontSize: 11, fill: 'var(--dim,#4f6b66)' }} />
-        <Tooltip formatter={value => amount(Number(value))} contentStyle={{ background: 'var(--panel,#fff)', borderColor: 'var(--line2,#d6e1da)' }} />
-        <Legend />
-        <Line dataKey="equity" name="策略淨值" stroke="var(--accent,#0c7c59)" strokeWidth={2.5} dot={false} isAnimationActive={false} />
-        {sample.benchmark.invested_count > 0 && <Line dataKey="benchmark" name="等額持有" stroke="var(--u,#ad762b)" strokeWidth={2}
-          strokeDasharray="6 3" dot={false} isAnimationActive={false} />}
-      </LineChart>
-    </ResponsiveContainer>
-  </div>
-}
-
-function Decisions({ sample }: { sample: ValidationSample }) {
+function Decisions({ sample, job }: { sample: ValidationSample, job: ValidationJob }) {
   const [index, setIndex] = useState(() => Math.max(0, sample.days.findIndex(day => day.selected.length > 0)))
   const day = sample.days[index]
   const next = sample.days[index + 1]?.date
@@ -78,7 +61,7 @@ function Decisions({ sample }: { sample: ValidationSample }) {
     {day.selected.length > 0 ? <div className="sv-scroll"><table aria-label="當日入選名次">
       <thead><tr><th>排名</th><th>代碼</th><th>分數</th><th>分項與門檻</th><th>次日開盤</th></tr></thead>
       <tbody>{day.selected.map(s => <tr key={s.code}>
-        <td>{s.rank}</td><td>{s.code}</td><td>{s.score.toFixed(2)}</td>
+        <td>{s.rank}</td><td>{s.code} {job.stock_names?.[s.code]}</td><td>{s.score.toFixed(2)}</td>
         <td className="sv-copy">{s.components.map(c => <p key={c.label}>
           {c.label} · {Number(c.value.toPrecision(5))} {c.comparison} {Number(c.threshold.toPrecision(5))}（{c.points.toFixed(1)} 分）
         </p>)}</td>
@@ -90,7 +73,6 @@ function Decisions({ sample }: { sample: ValidationSample }) {
 
 function Transactions({ sample }: { sample: ValidationSample }) {
   const [page, setPage] = useState(0)
-  const [rejected, setRejected] = useState(0)
   const size = 50
   function paging(current: number, change: (n: number) => void, count: number) {
     return count > size && <div className="sv-actions">
@@ -122,105 +104,144 @@ function Transactions({ sample }: { sample: ValidationSample }) {
         期末持有 {p.stock_code} {p.stock_name} · {p.quantity} 股 · 未實現 {amount(p.unrealized_pnl)}
       </p>)}
     </details>
-    <details>
-      <summary>未成交明細</summary>
-      {!sample.skipped_orders.length ? <p>無未成交委託。</p> : <div className="sv-scroll">
-        <table aria-label="驗證未成交委託"><thead><tr><th>日期</th><th>代碼</th><th>方向</th><th>原因</th></tr></thead>
-          <tbody>{sample.skipped_orders.slice(rejected * size, (rejected + 1) * size).map(o => <tr key={o.stock_code + o.date + o.side}>
-            <td>{o.date}</td><td>{o.stock_code}</td><td>{o.side === 'BUY' ? '買入' : '賣出'}</td><td>{o.reason}</td>
-          </tr>)}</tbody>
-        </table>
-      </div>}
-      {paging(rejected, setRejected, sample.skipped_orders.length)}
-    </details>
   </>
 }
 
-function Segment({ sample, job }: { sample: ValidationSample, job: ValidationJob }) {
+function Skipped({ sample, job }: { sample: ValidationSample, job: ValidationJob }) {
+  const [page, turn] = useState(0)
+  const [showFull, switchList] = useState(false)
+  const full = sample.skipped_orders.filter(o => o.reason_code === 'position_limit')
+  const other = sample.skipped_orders.filter(o => o.reason_code !== 'position_limit')
+  const days = new Set(full.map(o => o.date)).size
+  const selected = showFull || !other.length ? full : other
+  const size = 30
+  if (!selected.length) return null
+  return <details>
+    <summary>略過的機會&emsp;<span>
+      {days > 0 && '有 ' + days + ' 天已持有 ' + job.request.max_open_positions + ' 檔，暫停買進。'}
+      {!!other.length && (days ? '另有 ' : '有 ') + other.length + ' 筆未成交。'}
+    </span></summary>
+    {full.length > 0 && <p>已達持倉上限，略過 {new Set(full.map(o => o.stock_code)).size} 檔、共 {full.length} 次候選。相同股票可能連日入選。</p>}
+    {other.length > 0 && <p>{[...new Set(other.map(o => o.reason))].map(reason =>
+      <span key={reason}>{other.filter(o => o.reason === reason).length} 筆 · {reason} </span>)}</p>}
+    {full.length > 0 && other.length > 0 && <div className="sv-actions">
+      <button aria-pressed={!showFull} onClick={() => { switchList(false); turn(0) }}>其他未成交</button>
+      <button aria-pressed={showFull} onClick={() => { switchList(true); turn(0) }}>滿倉略過</button>
+    </div>}
+    <div className="sv-scroll">
+      <table aria-label="驗證未成交委託"><thead><tr><th>日期</th><th>股票</th><th>方向</th><th>原因</th></tr></thead>
+        <tbody>{selected.slice(page * size, (page + 1) * size).map(o => <tr key={o.stock_code + o.date + o.side}>
+          <td>{o.date}</td><td>{o.stock_code} {o.stock_name}</td><td>{o.side === 'BUY' ? '買入' : '賣出'}</td><td>{o.reason}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>
+    {selected.length > size && <div className="sv-actions">
+      <button disabled={!page} onClick={() => turn(page - 1)}>上一頁</button>
+      <span>{page + 1} / {Math.ceil(selected.length / size)}</span>
+      <button disabled={(page + 1) * size >= selected.length} onClick={() => turn(page + 1)}>下一頁</button>
+    </div>}
+  </details>
+}
+
+function Segment({ sample, index, job }: { sample: ValidationSample, index: number, job: ValidationJob }) {
   const n = job.request.universe.length
   const unchecked = sample.days.filter(day => day.unchecked_holdings.length).length
-  return <section className="sv-study" aria-label={sample.label + '明細'}>
-    <h3>{sample.label} · {sample.start} 至 {sample.end}</h3>
-    <SampleSummary sample={sample} />
-    {(sample.coverage_gaps.length > 0 || unchecked > 0) && <div className="sv-hint sv-caution">
-      {n} 檔中有 {sample.coverage_gaps.length} 檔無法全期計算，包含 {sample.missing_codes} 檔全期無法計算。
-      {unchecked > 0 && <strong>共 {unchecked} 天有持倉無法檢查退出，可能低估風險。</strong>}
-      <details>
-        <summary>檢查資料缺口與個股回測</summary>
-        <p>括號顯示可計算日數。缺日、暖機不足或價量異常會減少天數。點選代碼可前往個股回測補資料。</p>
-        <div className="sv-links">{sample.coverage_gaps.map(g => <Link key={g.code} to={'/research?' + new URLSearchParams({
-          view: 'backtest', symbol: g.code, candidate_strategy: job.request.strategy_name,
-        })}>{g.code}（{g.days} / {sample.days.length}）</Link>)}</div>
-      </details>
-    </div>}
+  return <section className="sv-period" aria-label={sample.label + '明細'}>
     {sample.performance ? <>
-      <StudyChart sample={sample} />
-      <details>
+      {unchecked > 0 && <div className="sv-risk">有 {unchecked} 天無法檢查部分持股的賣出條件，回測可能低估風險。</div>}
+      <ValidationTimeline job={job} sample={sample} index={index}/>
+      <Skipped sample={sample} job={job}/>
+    </> : <p role="alert">這段缺乏可接續開盤的有效資料，未計算績效。</p>}
+    {sample.coverage_gaps.length > 0 && <details>
+      <summary>資料缺口&emsp;<span>{n} 檔中有 {sample.coverage_gaps.length} 檔無法全期計算</span></summary>
+      <p>其中 {sample.missing_codes} 檔全期無法計算。括號為可計算日數，點選股票可前往個股回測補資料。</p>
+      {unchecked > 0 && <p>無法檢查退出 · {[...new Set(sample.days.flatMap(day => day.unchecked_holdings))]
+        .map(code => job.stock_names?.[code] ?? code).join('、')}</p>}
+      <div className="sv-links">{sample.coverage_gaps.map(g => <Link key={g.code} to={'/research?' + new URLSearchParams({
+        view: 'backtest', symbol: g.code, candidate_strategy: job.request.strategy_name,
+      })}>{job.stock_names?.[g.code]} {g.code}（{g.days} / {sample.days.length}）</Link>)}</div>
+    </details>}
+    {sample.performance && <details>
         <summary>成本、基準與持倉損益</summary>
         <p>最早可計算日 {sample.first_ready ?? '無'}，可銜接下個開盤的訊號計算日共 {sample.signal_days} 天。</p>
         <p>已實現 {amount(sample.performance.realized_pnl)}，未實現 {amount(sample.performance.unrealized_pnl)}。
           策略手續費 {amount(sample.performance.costs.fees)}，交易稅 {amount(sample.performance.costs.taxes)}，滑價 {amount(sample.slippage)}。</p>
-        <p>基準在期初將本金平均分給全部 {n} 檔，首日開盤買到 {sample.benchmark.invested_count} 檔，未成交預算保留現金。
-          基準費稅 {amount(sample.benchmark.fees_and_tax)}，滑價 {amount(sample.benchmark.slippage)}。</p>
-      </details>
-    </> : <p role="alert">本段缺乏可接續開盤的有效資料，未計算績效。</p>}
-    <Decisions sample={sample} />
-    <Transactions sample={sample} />
+        <p>等額持有在期初將本金平均分給全部 {n} 檔，首日開盤買到 {sample.benchmark.invested_count} 檔，未成交預算保留現金。
+          等額持有費稅 {amount(sample.benchmark.fees_and_tax)}，滑價 {amount(sample.benchmark.slippage)}。</p>
+
+    </details>}
+    <Decisions sample={sample} job={job}/>
+    <Transactions sample={sample}/>
   </section>
 }
 
-function SampleSummary({ sample }: { sample: ValidationSample }) {
-  const p = sample.performance
-  const base = sample.benchmark.total_return
-  const result = p?.metrics.total_return.value
-  const unchecked = sample.days.some(day => day.unchecked_holdings.length > 0)
-  const reason = !p || result == null ? '沒有足夠的有效交易日'
-    : !sample.trades.length ? (sample.skipped_orders.length ? '所有委託均未成交' : '沒有模擬成交')
-      : !p.closed_trade_count ? '尚無完整進出紀錄，報酬包含未實現損益'
-        : base == null ? '等額持有基準沒有成交' : unchecked ? '有持倉無法完整檢查退出' : ''
-  return <>
-    <div className="desk-metrics">
-      <div><small>扣成本後報酬</small><strong>{percent(result)}</strong></div>
-      <div><small>最大回撤</small><strong>{percent(p?.metrics.max_drawdown.value)}</strong></div>
-      <div><small>已完成交易</small><strong>{p ? p.closed_trade_count + ' 筆' : '—'}</strong></div>
-    </div>
-    {p && <p>同期等額持有報酬 {percent(base)}。策略已計入交易費稅 {amount(p.costs.total)}、滑價 {amount(sample.slippage)}。</p>}
-    {reason ? <div className="sv-hint sv-caution">{sample.label}證據不足 · {reason}，無法可靠判斷相對表現。</div>
-      : <p>單一期間不足以判斷長期穩定性，交易筆數較少時，單筆盈虧會大幅影響報酬。</p>}
-  </>
+function Directory({ job }: { job: ValidationJob }) {
+  const [filter, search] = useState('')
+  const [page, turn] = useState(0)
+  const rows = job.request.universe.filter(c => (c + ' ' + (job.stock_names?.[c] ?? '')).toLowerCase().includes(filter.toLowerCase().trim()))
+  const size = 12
+  return <details>
+    <summary>股票範圍 · {job.request.universe.length} 檔</summary>
+    <label>查詢名稱或代碼<input type="search" value={filter} onChange={e => { search(e.target.value); turn(0) }}/></label>
+    <ul className="sv-directory">{rows.slice(page * size, (page + 1) * size).map(code =>
+      <li key={code}>{code} {job.stock_names?.[code]} {job.request.exclusions.includes(code) && '（已排除）'}</li>)}</ul>
+    {!rows.length ? '找不到符合的股票' : rows.length > size && <div className="sv-actions">
+      <button disabled={!page} onClick={() => turn(page - 1)}>上一頁</button>
+      {page + 1} / {Math.ceil(rows.length / size)}
+      <button disabled={(page + 1) * size >= rows.length} onClick={() => turn(page + 1)}>下一頁</button>
+    </div>}
+  </details>
 }
 
 export function ValidationResults({ report, job }: { report: ValidationReport, job: ValidationJob }) {
-  const [index, setIndex] = useState(1)
+  const [index, setIndex] = useState(report.samples.length - 1)
+  const settings = useRef<HTMLDialogElement>(null)
   const policy = report.execution_policy
+  const split = report.samples.length === 2
+  const sample = report.samples[index]
+  const { cash_source: source, strategy_title: title, initial_cash: cash } = job.request
   return <>
-    <div className="sv-actions" role="group" aria-label="樣本內外比較">
-      {report.samples.map((s, i) => <button key={s.label} aria-pressed={i === index}
-        className={i === index ? 'secondary-button' : 'ghost-button'} onClick={() => setIndex(i)}>檢視{s.label}</button>)}
-      <span>樣本內為前段行情，樣本外為保留驗證的後段行情。</span>
+    <div className="sv-title">
+      <h2>{title}</h2>
+      <span>{sample.start} 至 {sample.end}</span>
+      {source && <span>{source.scope === 'both' ? '一起' : source.scope}</span>}
+      <button onClick={() => settings.current?.showModal()}>模擬條件</button>
     </div>
-    <Segment key={index} sample={report.samples[index]} job={job} />
+    {split && <div className="sv-actions" role="group" aria-label="前後段比較">
+      {report.samples.map((s, i) => <button key={s.label} aria-pressed={i === index}
+        onClick={() => setIndex(i)}>{i ? '後段驗證' : '前段測試'}</button>)}
+      <span>每段本金 {cash.toLocaleString('zh-TW')} 元，持股分開計算。後段用來檢查同一規則在另一段行情的表現。</span>
+    </div>}
+    <Segment key={index} sample={sample} index={index} job={job}/>
     <details>
-      <summary>樣本內外比較</summary>
-      <div className="sv-scroll sv-compare"><table aria-label="樣本內外比較">
-        <thead><tr><th>衡量項目</th><th>樣本內</th><th>樣本外</th></tr></thead>
+      <summary>{split ? '前後段績效比較' : '進階績效'}</summary>
+      <div className="sv-scroll sv-compare"><table aria-label="績效指標">
+        <thead><tr><th>衡量項目</th>{split ? <><th>前段測試</th><th>後段驗證</th></> : <th>全期</th>}</tr></thead>
         <tbody>{comparisons.map(([title, metric]) => <tr key={title}><th>{title}</th>
           {report.samples.map(s => <td key={s.label}>{metric(s)}</td>)}
         </tr>)}</tbody>
       </table></div>
       <p>淨報酬含期末持股估值，已反映費稅與滑價。勝率、獲利因子與平均損益只計已平倉交易。破折號代表無法計算。歷史結果不保證未來獲利。</p>
-      <p>{report.universe.notice} 將同一段樣本外資料反覆用於調整規則，會削弱獨立驗證的意義。</p>
+      <p>{report.universe.notice} {split && '反覆用後段資料調整規則，會削弱獨立驗證的意義。'}</p>
     </details>
-    <details>
-      <summary>篩選、排序與成交假設</summary>
-      <p>行情讀取時間 {new Date(report.captured_at).toLocaleString('zh-TW')}。含判斷日須有連續 {report.minimum_history} 筆完整日線，
-        近 {report.turnover_days} 日每日成交額至少 {amount(report.minimum_turnover)} 且有成交。持倉另行檢查退出。</p>
-      <p>每天按進場分數排序取前 {report.shortlist_limit} 名，同分按代碼排序。已有持倉與套用的個人排除名單不再買入，空缺不遞補。次日先賣再按名次配置，持倉已滿或現金不足會拒單。</p>
-      <p>{report.ranking.formula} {report.ranking.notice}</p>
-      <p>單邊手續費 {Number((policy.fee_rate * 100).toFixed(6))}%，最低 {amount(policy.minimum_fee)}。賣出交易稅 {percent(policy.tax_rate)}。{policy.comparison_note}</p>
-      {policy.limitations.map(note => <p key={note}>{note}</p>)}
-      <p>夏普比率用每日淨值報酬平均除以母體標準差，再乘以 √252，無風險利率設為 0。小樣本可能造成極端值。</p>
-      <p className="sv-hint">股票母體 · {job.request.universe.join('、')}</p>
-    </details>
+    <dialog className="sv-settings" ref={settings} aria-label="模擬條件">
+      <div className="sv-title"><h3>模擬條件</h3><button onClick={() => settings.current?.close()}>關閉</button></div>
+      <p>{title} · {job.request.start_date} 至 {job.request.end_date} · 版本 {job.request.strategy_version}</p>
+      <p>{split ? '分兩段各自從零持股開始，後段起日 ' + job.request.split_date : '全期連續模擬'}。起始本金 {amount(cash)}。</p>
+      {source && <p>現金快照匯入於 {new Date(source.imported_at).toLocaleString('zh-TW')}{source.stale && '，提交時已超過 48 小時'}。</p>}
+      <p>每次用剩餘現金的 {job.request.cash_allocation_pct}%，最多 {job.request.max_open_positions} 檔，單邊滑價 {job.request.slippage_bps / 100}%。</p>
+      <p>{job.request.use_exclusions ? '已排除 ' + job.request.exclusions.length + ' 檔' : '未套用個人排除清單。'}</p>
+      <Directory job={job}/>
+      <details>
+        <summary>篩選、排序與成交假設</summary>
+        <p>行情讀取時間 {new Date(report.captured_at).toLocaleString('zh-TW')}。含判斷日須有連續 {report.minimum_history} 筆完整日線，
+          近 {report.turnover_days} 日每日成交額至少 {amount(report.minimum_turnover)} 且有成交。持倉另行檢查退出。</p>
+        <p>每天按進場分數排序取前 {report.shortlist_limit} 名，同分按代碼排序。已有持倉與套用的個人排除名單不再買入，空缺不遞補。次日先賣再按名次配置，持倉已滿或現金不足會拒單。</p>
+        <p>{report.ranking.formula} {report.ranking.notice}</p>
+        <p>單邊手續費 {Number((policy.fee_rate * 100).toFixed(6))}%，最低 {amount(policy.minimum_fee)}。賣出交易稅 {percent(policy.tax_rate)}。{policy.comparison_note}</p>
+        {policy.limitations.map(note => <p key={note}>{note}</p>)}
+        <p>夏普比率用每日淨值報酬平均除以母體標準差，再乘以 √252，無風險利率設為 0。小樣本可能造成極端值。</p>
+      </details>
+    </dialog>
   </>
 }

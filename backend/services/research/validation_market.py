@@ -1,4 +1,5 @@
 """Read a bounded, compact daily panel once. Streaks are strictly backward looking."""
+from bisect import bisect_left
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -40,10 +41,16 @@ def read_market(db, stocks, plan, minimum):
     if not observed:
         raise ValidationError(f'找不到可用行情。每檔至少需要 {minimum} 筆含訊號日的日線，請等候歷史補齊。')
     dates = required_sessions(plan.start_date, through, minimum - 1, calendar, observed)
-    inside = [d for d in dates if plan.start_date <= d < plan.split_date]
-    outside = [d for d in dates if d >= plan.split_date]
-    if min(len(inside), len(outside)) < 2:
-        raise ValidationError('樣本內與樣本外各需要至少兩個已完成的交易日，請調整期間或分界日。')
+    sessions = dates[bisect_left(dates, plan.start_date):]
+    if plan.split_date is None:
+        if len(sessions) < 2:
+            raise ValidationError('至少需要兩個已完成的交易日，才能在收盤判斷後於次日開盤模擬成交。')
+        segments = [sessions]
+    else:
+        split = bisect_left(sessions, plan.split_date)
+        segments = [sessions[:split], sessions[split:]]
+        if any(len(segment) < 2 for segment in segments):
+            raise ValidationError('前後兩段各需要至少兩個已完成的交易日，請調整期間或分界日。')
     ordinals = {day: index for index, day in enumerate(dates)}
     prices = {code: [] for code in stocks}
     query = select(
@@ -67,4 +74,4 @@ def read_market(db, stocks, plan, minimum):
                     bar.liquid_days = 1 + (previous.liquid_days if consecutive else 0)
             previous = bar
 
-    return prices, [inside, outside], now
+    return prices, segments, now

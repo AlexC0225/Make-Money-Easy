@@ -18,6 +18,7 @@ import { CandidateBacktestSource } from './CandidateBacktestSource'
 import { BacktestDataPreflight } from './BacktestDataPreflight'
 import { BacktestJobDetails, BacktestJobs } from './BacktestJobs'
 import { BacktestEquityChart } from './BacktestEquityChart'
+import { BacktestMarketChart } from './BacktestMarketChart'
 import { BacktestPriceChart } from './BacktestPriceChart'
 import { ExecutionPolicyDetails } from './ExecutionPolicyDetails'
 import { executionTimingLabel } from './backtest'
@@ -701,8 +702,9 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
 
           {local && highlightedResult && <>
             <ResultBrief result={highlightedResult} />
-            {(highlightedResult.is_portfolio || highlightedResult.result.timeline_version === 2) &&
-              <BacktestEquityChart compact equityCurve={highlightedResult.result.equity_curve}
+            {highlightedResult.result.timeline_version === 2
+              ? <BacktestMarketChart key={highlightedResult.id} result={highlightedResult} ownerId={activeUserId} />
+              : highlightedResult.is_portfolio && <BacktestEquityChart compact equityCurve={highlightedResult.result.equity_curve}
                 trades={highlightedResult.result.trades} />}
           </>}
           {local && highlightedResult ? null : <>

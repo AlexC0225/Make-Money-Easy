@@ -16,7 +16,7 @@ export type ValidationPlan = {
   codes: string[]
   use_exclusions: boolean
   start_date: string
-  split_date: string
+  split_date: string | null
   end_date: string
   initial_cash?: number
   cash_scope?: CashSource['scope']
@@ -43,6 +43,11 @@ type ValidationDay = {
   }>
 }
 
+export type ReplayBar = { date: string, open: number, high: number, low: number, close: number, lines: number[] }
+export type ReplayBars = Record<string, ReplayBar[]>
+export type MarketIndex = '0050' | 'TAIEX'
+export type MarketSeries = { source: string, note: string, values: number[] | null, unavailable?: string }
+
 export type ValidationSample = {
   label: string
   start: string
@@ -59,7 +64,8 @@ export type ValidationSample = {
     closed_trade_count: number
     realized_pnl: number
     unrealized_pnl: number
-    open_positions: Array<{ stock_code: string, stock_name: string, quantity: number, unrealized_pnl: number }>
+    open_positions: Array<{ stock_code: string, stock_name: string, quantity: number, unrealized_pnl: number,
+      entry_cost: number, market_price: number, market_value: number }>
   } | null
   benchmark: { total_return: number | null, max_drawdown: number | null, invested_count: number, fees_and_tax: number, slippage: number }
   slippage: number
@@ -70,12 +76,13 @@ export type ValidationSample = {
     stock_code: string, stock_name: string, side: 'BUY' | 'SELL', date: string, signal_date: string, quantity: number,
     price: number, fill_price?: number, fee: number, tax: number, slippage?: number, reason: string, pnl?: number
   }>
-  skipped_orders: Array<{ date: string, stock_code: string, side: 'BUY' | 'SELL', reason: string }>
+  skipped_orders: Array<{ date: string, stock_code: string, stock_name: string, side: 'BUY' | 'SELL', reason: string, reason_code: string }>
+  replay?: ReplayBars
 }
 
 export type ValidationReport = {
   captured_at: string
-  samples: [ValidationSample, ValidationSample]
+  samples: ValidationSample[]
   execution_policy: { fee_rate: number, tax_rate: number, minimum_fee: number, comparison_note: string, limitations: string[] }
   minimum_history: number
   shortlist_limit: number
@@ -87,6 +94,7 @@ export type ValidationReport = {
 
 export type ValidationJob = {
   id: string
+  stock_names?: Record<string, string>
   created_at: string
   status: 'queued' | 'running' | 'failed' | 'succeeded'
   progress: string
@@ -104,5 +112,9 @@ export const validationApi = {
   options: () => request<ValidationOption[]>(path + '/options'),
   recent: () => request<ValidationJob[]>(path),
   detail: (id: string) => request<ValidationJob & { result: ValidationReport | null }>(path + '/' + encodeURIComponent(id)),
+  reference: (id: string, sample: number, symbol: MarketIndex) =>
+    request<MarketSeries>(path + '/' + encodeURIComponent(id) + '/reference', { params: { sample, symbol } }),
+  replay: (id: string, sample: number) =>
+    request<ReplayBars>(path + '/' + encodeURIComponent(id) + '/replay', { params: { sample } }),
   submit: (plan: ValidationPlan) => request<ValidationJob>(path, { method: 'POST', body: JSON.stringify(plan) }),
 }

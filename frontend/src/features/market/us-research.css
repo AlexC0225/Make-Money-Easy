@@ -36,6 +36,22 @@
 .us-study__scroll :is(th,td) { padding: .6rem .8rem; text-align: left; white-space: nowrap; }
 .us-study__scroll th { background: var(--soft,#e1eee6); color: var(--ink,#17483f); position: sticky; top: 0; }
 .us-study__scroll td:last-child { min-width: 15rem; white-space: normal; }
+.us-curve { display: grid; grid-template-columns: minmax(0,1fr); gap: .55rem; }
+.us-curve__head, .us-curve__legend { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.us-curve__head { justify-content: space-between; }
+.us-curve__head label { display: flex; align-items: center; gap: .6rem; }
+.us-curve__head select { width: auto; }
+.us-curve__legend { font-size: .84rem; }
+.us-curve__legend span::before {
+  content: ''; display: inline-block; vertical-align: middle;
+  width: 20px; margin-right: .45rem; border-top: 2px solid var(--accent,#234c99);
+}
+.us-curve__legend span + span::before { border-top: 2px dashed var(--u,#926c55); }
+.us-curve__readout {
+  padding: .5rem .7rem; border: 1px solid var(--line2,#dcdcd8); background: var(--panel,#fffefa);
+  font-size: .8rem; line-height: 1.7; border-radius: 5px;
+}
+.us-curve [role=status] button { margin-left: .5rem; }
 @container (max-width: 760px) {
   .us-study .us-study__plan { grid-template-columns: minmax(0,1fr); }
 }

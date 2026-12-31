@@ -1,4 +1,5 @@
-from datetime import timezone
+from datetime import date, timezone
+from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -8,12 +9,17 @@ from sqlalchemy.orm import Session
 
 from backend.api.deps import get_db_session, require_member, simulation_cash
 from backend.db.models.strategy_validation import StrategyValidationJob
+from backend.db.models.stock import Stock
 from backend.db.models.user import User
-from backend.schemas.strategy_validation import ValidationSubmission
+from backend.schemas.strategy_validation import ValidationPlan, ValidationSubmission
 from backend.services.portfolio.simulation_cash import visible_study
 from backend.services.market import daily_data_readiness
 from backend.services.backtests.backtest_experiment import strategy_manifest
+from backend.services.market.trading_calendar_service import TradingCalendarServiceError
 from backend.services.market.twstock_client import TwStockClient
+from backend.services.research.validation_market import read_market
+from backend.services.research.validation_reference import build_references
+from backend.services.research.validation_replay import build_replay
 from backend.services.research.validation_universe import ValidationError, resolve_universe, supported_strategies
 from backend.services.research.watchlist_service import WatchlistService
 
@@ -23,6 +29,12 @@ router = APIRouter(prefix='/strategy-validation', tags=['strategy-validation'])
 def _studies(db, owner_id):
     return select(StrategyValidationJob).where(
         StrategyValidationJob.owner_id == owner_id, visible_study(db, StrategyValidationJob.request))
+
+
+def _newest_first(query):
+    # SQLite timestamps can tie within a second. Only one job per owner can be pending.
+    job = StrategyValidationJob
+    return query.order_by(job.created_at.desc(), job.finished_at.desc().nulls_first(), job.id.desc())
 
 
 def summary(row):
@@ -46,25 +58,26 @@ def latest_evidence(strategy_name: str, db: Session = Depends(get_db_session), m
         return {'evidence': None}
     manifest = strategy_manifest(strategy)
     job = StrategyValidationJob
-    matches = _studies(db, member.id).where(job.status == 'succeeded',
-                                job.request['strategy_name'].as_string() == strategy_name,
-                                job.request['implementation_version'].as_string() == manifest['implementation_version']
-                                ).order_by(job.created_at.desc(), job.id.desc())
-    for row in db.scalars(matches):
+    matches = _studies(db, member.id).where(
+        job.status == 'succeeded', job.request['strategy_name'].as_string() == strategy_name,
+        job.request['implementation_version'].as_string() == manifest['implementation_version'])
+    for row in db.scalars(_newest_first(matches)):
         if row.request['parameters'] != manifest['parameters'] or row.request['strategy_version'] != strategy.version:
             continue
-        report = row.result
-        if not report or len(report.get('samples', [])) != 2:
+        samples = (row.result or {}).get('samples', [])
+        split = row.request.get('split_date') is not None
+        if len(samples) != (2 if split else 1):
             continue
-        holdout = report['samples'][1]
-        performance = holdout['performance'] or {}
+        sample = samples[-1]
+        performance = sample['performance'] or {}
         metrics = performance.get('metrics', {})
         return {'evidence': dict(
             job_id=row.id, version=strategy.version, universe_size=len(row.request['universe']),
-            split=holdout['start'], end=holdout['end'], closed_trades=performance.get('closed_trade_count', 0),
+            period='holdout' if split else 'full', split=sample['start'], end=sample['end'],
+            closed_trades=performance.get('closed_trade_count', 0),
             total_return=metrics.get('total_return', {}).get('value'),
             max_drawdown=metrics.get('max_drawdown', {}).get('value'),
-            benchmark=holdout['benchmark']['total_return'], gaps=len(holdout['coverage_gaps']),
+            benchmark=sample['benchmark']['total_return'], gaps=len(sample['coverage_gaps']),
             slippage_bps=row.request['slippage_bps'],
         )}
     return {'evidence': None}
@@ -117,14 +130,59 @@ def submit(plan: ValidationSubmission, db: Session = Depends(get_db_session), me
 
 @router.get('')
 def recent(db: Session = Depends(get_db_session), member: User = Depends(require_member)):
-    query = _studies(db, member.id).order_by(
-        StrategyValidationJob.created_at.desc(), StrategyValidationJob.id.desc()).limit(20)
+    query = _newest_first(_studies(db, member.id)).limit(20)
     return [summary(row) for row in db.scalars(query)]
 
 
-@router.get('/{job_id}')
-def detail(job_id: str, db: Session = Depends(get_db_session), member: User = Depends(require_member)):
+def _study(job_id: str, db: Session = Depends(get_db_session), member: User = Depends(require_member)):
     row = db.scalar(_studies(db, member.id).where(StrategyValidationJob.id == job_id))
     if row is None:
         raise HTTPException(404, '找不到可檢視的策略驗證。')
-    return {**summary(row), 'result': row.result}
+    return row
+
+
+@router.get('/{job_id}')
+def detail(row: StrategyValidationJob = Depends(_study), db: Session = Depends(get_db_session)):
+    names = {}
+    if row.result:
+        names = dict(db.execute(select(Stock.code, Stock.name).where(Stock.code.in_(row.request['universe']))).all())
+    return {**summary(row), 'result': row.result, 'stock_names': names}
+
+
+def _period(sample: int, row: StrategyValidationJob = Depends(_study)):
+    samples = (row.result or {}).get('samples', [])
+    if not 0 <= sample < len(samples):
+        raise HTTPException(404, '找不到這段模擬結果。')
+    period = samples[sample]
+    return row, period, [date.fromisoformat(day['date']) for day in period['days']]
+
+
+@router.get('/{job_id}/reference')
+def reference(symbol: Literal['0050', 'TAIEX'], period=Depends(_period), db: Session = Depends(get_db_session)):
+    """Compare only the saved market sessions. Never alter the stored simulation."""
+    row, _, dates = period
+    return build_references(db, dates, row.request['initial_cash'], daily_data_readiness.market_now(),
+                            symbol=symbol)[symbol]
+
+
+@router.get('/{job_id}/replay')
+def replay(period=Depends(_period), db: Session = Depends(get_db_session)):
+    """Older results only kept fills. Rebuild the chart separately using current local bars."""
+    row, sample, dates = period
+    if 'replay' in sample:
+        return sample['replay']
+    trades = sample['trades']
+    codes = {trade['stock_code'] for trade in trades}
+    if not codes:
+        return {}
+    stocks = {s.code: s for s in db.scalars(select(Stock).where(Stock.code.in_(codes)))}
+    strategy = row.request['strategy_name']
+    minimum = row.result['minimum_history']
+    plan = ValidationPlan(strategy_name=strategy, start_date=dates[0], end_date=dates[-1])
+    try:
+        prices, _, _ = read_market(db, stocks, plan, minimum)
+    except TradingCalendarServiceError as exc:
+        raise HTTPException(409, '暫時無法確認交易日曆，請稍後再試。') from exc
+    except ValidationError as exc:
+        raise HTTPException(409, '無法從目前行情還原這段日線。') from exc
+    return build_replay(strategy, minimum, trades, dates, prices)

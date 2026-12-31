@@ -11,6 +11,7 @@ import { useCapital } from '../backtests/capital'
 import { researchStrategy } from '../strategies/researchStrategy'
 import { price, type TechnicalReview } from './technicals'
 import { KLineChart } from './KLineChart'
+import { USEquityChart } from './USEquityChart'
 import './technical-review.css'
 import './us-research.css'
 
@@ -19,7 +20,7 @@ type Quote = Pick<TechnicalReview, 'code' | 'title' | 'strategy' | 'bars'> & {
   entry: NonNullable<TechnicalReview['entry']>
   minimum_history: number
 }
-type Study = Quote & {
+export type Study = Quote & {
   holding: TechnicalReview['holding']
   capital: number
   cash_source?: CashSource
@@ -28,6 +29,7 @@ type Study = Quote & {
   performance: {
     equity: number; fees: number; unfilled: number; total_return: number; max_drawdown: number
     benchmark_return: number; start_date: string; pending: 'BUY' | 'SELL' | null
+    curve: Array<{ date: string; equity: number }>
     trades: Array<{
       signal_date: string; date: string; quantity: number; price: number
       side: 'BUY' | 'SELL'; fee: number; reason: string
@@ -48,9 +50,9 @@ function Simulation({ study }: { study: Study }) {
       <div><small>最大回撤</small><strong>{formatPercent(result.max_drawdown)}</strong></div>
       <div><small>已完成交易</small><strong>{closed} 筆</strong></div>
     </div>
+    <USEquityChart study={study} />
     <p>{source ? (source.scope === 'both' ? 'CCC 與 YA' : source.scope) : '手動設定'} · 本金 USD {price(capital)}，
-      期末 USD {price(result.equity)}。手續費 USD {price(result.fees)}，單邊滑價 {study.slippage_bps} 基點。
-      同期買入持有報酬 {formatPercent(result.benchmark_return)}。</p>
+      期末 USD {price(result.equity)}。手續費 USD {price(result.fees)}，單邊滑價 {study.slippage_bps} 基點。</p>
     {holding && <p>期末仍持有 {holding.quantity} 股，以最後收盤價估值。</p>}
     {!result.trades.length ? <p className="technical-note">這段期間沒有模擬成交，無法評估買賣成果。</p>
       : !closed && <p className="technical-note">尚無完整進出交易，報酬包含未實現損益。</p>}
@@ -58,7 +60,8 @@ function Simulation({ study }: { study: Study }) {
     {result.unfilled > 0 && <p>有 {result.unfilled} 次資金不足以買入一股，未成交。</p>}
     <details>
       <summary>交易明細與成本 · {result.trades.length} 筆成交</summary>
-      <p>單邊手續費 {study.fee_bps} 基點。按下一筆開盤價計入滑價，期末持股不強制賣出。買入持有採相同成本。回撤按每日收盤權益計算。</p>
+      <p>單邊手續費 {study.fee_bps} 基點。按下一筆開盤價計入滑價，期末持股不強制賣出。回撤按每日收盤權益計算。</p>
+      <p>同期直接持有 {study.code}，按相同本金、整股與交易成本試算，報酬為 {formatPercent(result.benchmark_return)}。</p>
       {source && <p>現金快照匯入於 {new Date(source.imported_at).toLocaleString('zh-TW')}{source.stale && '，驗證時已超過 48 小時'}。</p>}
       {result.trades.length > 0 && <div className="us-study__scroll">
         <table aria-label="模擬成交紀錄">
@@ -182,6 +185,7 @@ function StudyForm({ initialSymbol, budget }: { initialSymbol: string, budget?: 
           {source === 'csv' ? <>
             <label>日線 CSV 檔案<input type="file" name="csv" accept=".csv,text/csv" required /></label>
             <small>UTF-8，1 MB 以內，最多 1,500 筆。欄名 Date,Open,High,Low,Close,Volume，可加 Symbol,Currency。僅用於本次計算，不保存檔案。</small>
+            {budget && <small>比較線另查 Yahoo Finance 的 ETF 日線，查詢時不會將 CSV 內容傳給 Yahoo。</small>}
           </> : <small>送出後才向 Yahoo 查詢代碼。若來源暫停，可改用 CSV。</small>}
           {strategy && <small>{(!budget || !localPersonalMode) && strategy.description} {budget ? '起始日前' : '含判讀日'}需有 {strategy.minimum_history} 筆完整日線。</small>}
         </div>

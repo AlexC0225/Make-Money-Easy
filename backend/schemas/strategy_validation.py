@@ -12,7 +12,7 @@ class ValidationPlan(BaseModel):
     codes: list[str] = Field(default_factory=list, max_length=200)
     use_exclusions: bool = False
     start_date: date = Field(ge=date(1990, 1, 1))
-    split_date: date
+    split_date: date | None = None
     end_date: date
     initial_cash: float = Field(default=1_000_000, gt=0, le=1e12)
     max_open_positions: int = Field(default=5, ge=1, le=20)
@@ -29,8 +29,10 @@ class ValidationPlan(BaseModel):
 
     @model_validator(mode='after')
     def check_dates(self):
-        if not self.start_date < self.split_date < self.end_date:
-            raise ValueError('樣本外起日必須介於開始日與結束日之間。')
+        if self.start_date >= self.end_date:
+            raise ValueError('開始日必須早於結束日。')
+        if self.split_date is not None and not self.start_date < self.split_date < self.end_date:
+            raise ValueError('後段起日必須介於開始日與結束日之間。')
         if (self.end_date - self.start_date).days > 1827:
             raise ValueError('驗證期間最長為五年。')
         return self

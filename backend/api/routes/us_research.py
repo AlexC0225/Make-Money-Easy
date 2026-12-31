@@ -1,8 +1,10 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from backend.api.deps import get_db_session, require_member, simulation_cash
 from backend.services.market.us_daily import SourceUnavailable
-from backend.services.market.us_research import QuoteRequest, Study, analyze, quote
+from backend.services.market.us_research import QuoteRequest, Study, analyze, quote, reference
 
 router = APIRouter(prefix='/us-research', tags=['us-research'])
 
@@ -19,6 +21,11 @@ def _read_daily(operation, spec):
 @router.post('/quote')
 def daily_quote(request: QuoteRequest, member=Depends(require_member)):
     return _read_daily(quote, request)
+
+
+@router.get('/reference')
+def daily_reference(symbol: Literal['SPY', 'QQQ'], member=Depends(require_member)):
+    return _read_daily(reference, symbol)
 
 
 @router.post('/analyze')

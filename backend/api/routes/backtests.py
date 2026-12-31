@@ -1,10 +1,16 @@
+from datetime import date
 from time import sleep
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from backend.api.deps import get_db_session, get_twstock_client, owned_user_id, require_member, simulation_cash
+from backend.api.deps import (
+    get_db_session, get_twstock_client, owned_user_id, require_local_personal, require_member, simulation_cash,
+)
+from backend.services.market import daily_data_readiness
+from backend.services.research.validation_reference import build_references
 from backend.services.research.research_history import HistoryRequest, prepare_history
 from backend.services.research.strategy_service import StrategyServiceError
 from backend.services.market.trading_calendar_service import TradingCalendarServiceError
@@ -106,6 +112,17 @@ def get_backtest_result(
         return service.get_backtest_result(result_id, owner_id=member.id)
     except BacktestServiceError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.get('/{result_id}/reference')
+def backtest_reference(result_id: int, symbol: Literal['0050', 'TAIEX'], db: Session = Depends(get_db_session),
+                       member: User = Depends(require_local_personal)):
+    """Compare on the original valuation dates without changing the archived buy-and-hold result."""
+    run = get_backtest_result(result_id, db, member).result
+    if run.get('timeline_version') != 2 or not run.get('initial_cash'):
+        raise HTTPException(409, '這份回測未保留完整的逐日估值，無法加入市場比較。')
+    dates = [date.fromisoformat(p['date']) for p in run['equity_curve'] if p['phase'] == 'close']
+    return build_references(db, dates, run['initial_cash'], daily_data_readiness.market_now(), symbol=symbol)[symbol]
 
 
 @router.post('/preflight')
