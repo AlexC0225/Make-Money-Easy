@@ -61,8 +61,9 @@ export function StrategyValidation() {
   const mutation = useMutation({
     mutationFn: validationApi.submit,
     onError: error => budget.refreshOnConflict(error),
-    onSuccess: job => {
-      selectJob(job.id, job.request.strategy_name)
+    onMutate: () => window.location.href,
+    onSuccess: (job, _request, originUrl) => {
+      if (window.location.href === originUrl) selectJob(job.id, job.request.strategy_name)
       void queryClient.invalidateQueries({ queryKey: [...key, 'recent'] })
     },
   })

@@ -149,9 +149,11 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
     queryFn: api.listStrategies,
   })
 
-  const selectedStrategyName = candidateSource?.strategy?.name ?? (strategyCatalogQuery.data?.some((strategy) => strategy.name === form.strategy_name)
-    ? form.strategy_name
-    : strategyCatalogQuery.data?.[0]?.name ?? form.strategy_name)
+  // Local rule links update the URL while the date, sizing and cash inputs stay mounted.
+  const selectedStrategyName = candidateSource?.strategy?.name ?? (local && initialStrategy ? initialStrategy
+    : strategyCatalogQuery.data?.some((strategy) => strategy.name === form.strategy_name)
+      ? form.strategy_name
+      : strategyCatalogQuery.data?.[0]?.name ?? form.strategy_name)
 
   const defaultTargetsQuery = useQuery({
     queryKey: ['backtest-default-targets', activeUserId, selectedStrategyName],

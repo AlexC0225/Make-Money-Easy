@@ -7,6 +7,7 @@ import { useSession } from '../../shared/session/session'
 import { useDeskPositions, useDeskScope } from '../../workspace/scope'
 import { ScopePicker } from '../../workspace/ScopePicker'
 import { coverageRules, useCoverage, useMarketEvents, type Coverage, type CoverageStock } from './coverage'
+import { clearResearchStock, stockLink } from '../strategies/researchStrategy'
 import './MarketExplorer.css'
 
 const chart = (code: string, owner: string) => '/research?' + new URLSearchParams({ view: 'chart', symbol: code, owner })
@@ -51,6 +52,7 @@ function useFilters() {
   function update(values: Record<string, string>) {
     const next = new URLSearchParams(params)
     next.delete('page')
+    if (values.symbol === '') clearResearchStock(next)
     for (const [field, value] of Object.entries(values)) {
       if (value) next.set(field, value)
       else next.delete(field)
@@ -306,8 +308,8 @@ export function EventInbox() {
             <p tabIndex={0} role="region" aria-label="公告全文">{item.description || '本則公告未提供說明。'}</p>
             <small>{item.origin === 'archive' ? '本機存檔' : '證交所最新日報'} · 出表 {item.published} · 取得 {stamp(item.fetched_at)}</small>
             <div className="mx-filters">
-              <Link to={chart(item.symbol, scope)}>看個股</Link>
-              <Link to={'/research?' + new URLSearchParams({ view: 'revenue', symbol: item.symbol, owner: scope })}>檢視月營收</Link>
+              <Link to={stockLink('chart', params, scope, item.symbol)}>看個股</Link>
+              <Link to={stockLink('revenue', params, scope, item.symbol)}>檢視月營收</Link>
               {watching.has(item.symbol) ? <Link to="/research?view=watchlist">已關注</Link> :
                 <button type="button" disabled={!watch.isSuccess || add.isPending} onClick={() => add.mutate(item.symbol)}>
                   {add.isPending && add.variables === item.symbol ? '加入中…' : '加入關注'}</button>}

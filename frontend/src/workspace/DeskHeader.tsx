@@ -1,7 +1,7 @@
-import { useDeferredValue, useEffect, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Moon, Search, Settings, Sun, X } from 'lucide-react'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
 import { validationContext } from '../features/strategies/researchStrategy'
 import { useDeskScope } from './scope'
@@ -76,9 +76,18 @@ function SymbolSearch({ owner }: { owner: string }) {
 }
 
 export function DeskHeader({ theme, onTheme }: { theme: Theme; onTheme: (theme: Theme) => void }) {
-  const { pathname } = useLocation()
+  const { pathname, hash } = useLocation()
+  const action = useNavigationType()
   const [params] = useSearchParams()
   const view = params.get('view')
+  // Keep in-page edits, browser history and anchored links in control of their scroll.
+  const page = [pathname, view, params.get('list'), params.get('candidate_industry'),
+    view === 'chart' ? params.get('symbol') : ''].join('|')
+  const previous = useRef(page)
+  useLayoutEffect(() => {
+    if (action === 'PUSH' && !hash && previous.current !== page) window.scrollTo(0, 0)
+    previous.current = page
+  }, [action, hash, page])
   const active = pathname === '/investments' ? (view === 'history' ? 'history' : view === 'paper' || view === 'journal' ? '' : 'home')
     : pathname.startsWith('/backtests') ? 'strategy'
     : pathname !== '/research' ? '' : view === 'watchlist' ? 'watchlist'

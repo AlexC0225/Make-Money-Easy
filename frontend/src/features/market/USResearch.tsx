@@ -134,9 +134,11 @@ function StudyForm({ initialSymbol, budget }: { initialSymbol: string, budget?: 
     if (localPersonalMode) setParams(updated, { replace: true })
     else setDraft(updated)
   }
-  const [result, setResult] = useState<Quote | Study | null>(null)
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  type Analysis = { name: string; busy?: boolean; result?: Quote | Study; error?: string }
+  // Preserve the inputs on rule changes, but never reuse a result or a late reply.
+  const [analysis, setAnalysis] = useState<Analysis>({ name })
+  if (analysis.name !== name) setAnalysis({ name })
+  const { busy = false, result, error } = analysis
   const options = useQuery({ queryKey: ['strategy-validation', 'options'], queryFn: validationApi.options })
   const strategy = options.data?.find(item => item.name === name)
   const next = new URLSearchParams({ view: 'us-backtest', symbol: symbol.trim().toUpperCase(), candidate_strategy: name, source })
@@ -144,22 +146,24 @@ function StudyForm({ initialSymbol, budget }: { initialSymbol: string, budget?: 
   if (params.has('owner')) next.set('owner', params.get('owner')!)
   if (params.has('origin')) next.set('origin', params.get('origin')!)
   function reset() {
-    setError('')
-    setResult(null)
+    setAnalysis({ name })
   }
 
   async function run(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy || !strategy || (budget && !budget.ready)) return
     const form = new FormData(event.currentTarget)
-    reset()
-    setBusy(true)
+    const pending = { name, busy: true }
+    setAnalysis(pending)
+    function finish(outcome: Pick<Analysis, 'error' | 'result'>) {
+      setAnalysis(current => current === pending ? { name, ...outcome } : current)
+    }
     try {
       let csvText = ''
       if (source === 'csv') {
         const file = form.get('csv')
         if (!(file instanceof File) || !file.size || file.size > 1_000_000) {
-          setError('請選擇非空白、1 MB 以內的 UTF-8 CSV 檔。')
+          finish({ error: '請選擇非空白、1 MB 以內的 UTF-8 CSV 檔。' })
           return
         }
         csvText = await file.text()
@@ -172,13 +176,11 @@ function StudyForm({ initialSymbol, budget }: { initialSymbol: string, budget?: 
           fee_bps: Number(form.get('fee')), slippage_bps: Number(form.get('slippage')),
         } : payload),
       })
-      setResult(data)
+      finish({ result: data })
     } catch (err) {
       await budget?.refreshOnConflict(err)
-      setError(isApiError(err) ? (typeof err.detail === 'string' ? err.detail : err.message)
-        : '無法完成分析，請確認檔案與連線。')
-    } finally {
-      setBusy(false)
+      finish({ error: isApiError(err) ? (typeof err.detail === 'string' ? err.detail : err.message)
+        : '無法完成分析，請確認檔案與連線。' })
     }
   }
 

@@ -19,6 +19,24 @@ export function withResearchStrategy(params: URLSearchParams, name: string) {
   return next
 }
 
+// Only the same Taiwanese stock can carry a selected rule between research tools.
+export function stockLink(view: string, params: URLSearchParams, owner: string, symbol = '') {
+  const next = new URLSearchParams({ view })
+  if (['chart', 'revenue', 'disclosures'].includes(view) && /^\d/.test(symbol)) {
+    next.set('symbol', symbol)
+    const rule = params.get('candidate_strategy')
+    if (symbol === params.get('symbol') && rule && Object.hasOwn(coverageRules, rule)) {
+      next.set('candidate_strategy', rule)
+    }
+  }
+  if (owner) next.set('owner', owner)
+  return '/research?' + next
+}
+
+export function clearResearchStock(params: URLSearchParams) {
+  for (const key of ['symbol', 'candidate_code', 'candidate_strategy', 'candidate_batch', 'origin']) params.delete(key)
+}
+
 /** Carry the instrument being studied without borrowing a symbol from another market. */
 export function validationContext(pathname: string, params: URLSearchParams, owner: string) {
   const selected = pathname === '/research' || pathname.startsWith('/backtests')

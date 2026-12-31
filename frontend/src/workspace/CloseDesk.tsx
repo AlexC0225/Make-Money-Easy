@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { coverageRules } from '../features/market/coverage'
 import { MarketEvidence } from '../features/market/MarketEvidence'
 import { ResearchWatchlist } from '../features/market/ResearchWatchlist'
-import { researchStrategy } from '../features/strategies/researchStrategy'
+import { researchStrategy, stockLink, validationContext } from '../features/strategies/researchStrategy'
 import { useDeskScope } from './scope'
 import { DailyBrief } from './DailyBrief'
 import './CloseDesk.css'
@@ -36,6 +36,11 @@ function StrategyLab({ view, symbol }: { view: string; symbol: string }) {
   const { scope } = useDeskScope()
   const rule = researchStrategy(params, false)
   const target = (mode: string, key: string) => {
+    if (mode === 'us-backtest' && view === mode) {
+      const next = validationContext('/research', params, scope)
+      next.set('candidate_strategy', key)
+      return '/research?' + next
+    }
     const query = new URLSearchParams({ view: mode, candidate_strategy: key, owner: scope })
     const sameMarket = (mode === 'us-backtest') === (view === 'us-backtest')
     if (symbol && sameMarket && (mode === 'us-backtest' ? /^[a-z]/i : /^\d/).test(symbol)) {
@@ -60,7 +65,7 @@ function StrategyLab({ view, symbol }: { view: string; symbol: string }) {
       {Object.entries(coverageRules).map(([key, title]) => <Link key={key} aria-current={key === rule ? 'true' : undefined}
         to={target(view, key)}><strong>{title}</strong><small>{descriptions[key]}</small></Link>)}
     </div>
-    <div key={view + rule} className="lab-work">
+    <div key={view} className="lab-work">
       {view === 'validation' ? <Replay /> : view === 'us-backtest' ? <US lab /> : <TWTest />}
     </div>
   </div>
@@ -72,11 +77,7 @@ export function CloseDesk({ requested, symbol }: { requested: string; symbol: st
   const industry = params.get('candidate_industry')
   const view = requested === 'candidates' && industry ? 'industry' : requested
   const lab = Object.hasOwn(tests, view) || view === 'compare'
-  const target = (key: string) => {
-    const next = new URLSearchParams({ view: key, owner: scope })
-    if (key === 'chart' && view !== 'us' && symbol) next.set('symbol', symbol)
-    return '/research?' + next
-  }
+  const target = (key: string) => stockLink(key, params, scope, view === 'us' ? '' : symbol)
   return <div className="page-grid research-workspace close-desk">
     {Object.hasOwn(pages, view) && <nav className="close-tabs" aria-label="市場研究工具">
       {Object.entries(pages).map(([key, label]) => <Link key={key} to={target(key)}
@@ -85,7 +86,7 @@ export function CloseDesk({ requested, symbol }: { requested: string; symbol: st
     <Suspense fallback={<p role="status">正在載入…</p>}>
       {lab ? <StrategyLab view={view} symbol={symbol} />
         : view === 'industry' ? <Industry /> : view === 'coverage' ? <Coverage />
-        : view === 'revenue' ? <MarketEvidence key={symbol} view="revenue" symbol={symbol} />
+        : view === 'revenue' ? <MarketEvidence view="revenue" symbol={symbol} scope={scope} />
         : view === 'disclosures' ? <Events />
         : view === 'candidates' ? params.get('list') === 'ranked' ? <Picks /> : <DailyIdeas key={scope} />
         : view === 'chart' ? <Stock key={symbol} symbol={symbol} /> : view === 'us' ? <US />

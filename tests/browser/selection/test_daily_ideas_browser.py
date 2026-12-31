@@ -71,3 +71,8 @@ def test_daily_ideas_decisions_and_sizing(local_workspace, browser_page, monkeyp
     page.get_by_role('link', name='今日機會', exact=True).click()
     expect(article).to_contain_text('96 股')
     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1')
+    link.scroll_into_view_if_needed()
+    assert page.evaluate('window.scrollY') > 0
+    link.click()
+    expect(page.get_by_role('heading', name='策略驗證', exact=True)).to_be_in_viewport()
+    assert page.evaluate('window.scrollY') == 0

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import { clearResearchStock, stockLink } from '../strategies/researchStrategy'
 import { api } from '../../api'
 import { isApiError, request } from '../../api/client'
 import { useSession } from '../../shared/session/session'
@@ -22,11 +23,23 @@ const rate = (v: number | null) => v == null ? '無可比基期' :
   v.toLocaleString('zh-TW', { style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 2 })
 const stamp = (v: string) => new Date(v).toLocaleString('zh-TW', { hour12: false, timeZone: 'Asia/Taipei' })
 
-export function MarketEvidence({ view, symbol }: { view: 'revenue' | 'disclosures'; symbol: string }) {
+export function MarketEvidence({ view, symbol, scope = '' }: {
+  view: 'revenue' | 'disclosures'; symbol: string; scope?: string
+}) {
   const isRevenue = view === 'revenue'
-  const { user } = useSession()
+  const { user, localPersonalMode } = useSession()
+  const [params, setParams] = useSearchParams()
   const client = useQueryClient()
-  const [search, setSearch] = useState(symbol)
+  const [draft, setDraft] = useState(symbol)
+  const search = localPersonalMode ? params.get('q') ?? symbol : draft
+  function setSearch(value: string) {
+    if (!localPersonalMode) return setDraft(value)
+    const next = new URLSearchParams(params)
+    clearResearchStock(next)
+    if (value) next.set('q', value)
+    else next.delete('q')
+    setParams(next, { replace: true })
+  }
   const [industry, setIndustry] = useState('')
   const [growing, setGrowing] = useState(false)
   const [limit, setLimit] = useState(18)
@@ -80,9 +93,8 @@ export function MarketEvidence({ view, symbol }: { view: 'revenue' | 'disclosure
       <section className="evidence-list">
         {rows.slice(0, limit).map((r, i) => {
           const tracked = saved.data?.some(s => s.code === r.symbol)
-          const encoded = encodeURIComponent(r.symbol)
           return <article className="evidence-row" key={r.symbol + '-' + i}>
-            <div className="desk-asof"><Link to={'/research?view=chart&symbol=' + encoded}>{r.symbol} {r.name}</Link>
+            <div className="desk-asof"><Link to={stockLink('chart', params, scope, r.symbol)}>{r.symbol} {r.name}</Link>
               <span>{'industry' in r ? r.industry : stamp(r.announced_at)}</span></div>
             {'revenue' in r ? <>
               <div className="evidence-metrics">
@@ -92,7 +104,7 @@ export function MarketEvidence({ view, symbol }: { view: 'revenue' | 'disclosure
               </div>
               <details><summary>比較基期</summary>去年同期 {amount(r.prior_year_revenue)} 千元，上月 {amount(r.prior_month_revenue)} 千元。基期缺漏或不為正時不計算增減率。</details>
             </> : <details><summary>{r.subject}</summary><p>{r.description || '此則公告未提供說明。'}</p></details>}
-            <div className="inline-actions"><Link to={'/research?view=' + (isRevenue ? 'disclosures' : 'revenue') + '&symbol=' + encoded}>
+            <div className="inline-actions"><Link to={stockLink(isRevenue ? 'disclosures' : 'revenue', params, scope, r.symbol)}>
               {isRevenue ? '核對重大訊息' : '檢視月營收'}</Link>
               {tracked ? <Link to="/research?view=watchlist">已關注</Link>
                 : <button type="button" disabled={watch.isPending || !saved.isSuccess} onClick={() => watch.mutate(r.symbol)}>

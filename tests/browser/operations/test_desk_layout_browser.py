@@ -103,6 +103,25 @@ def test_research_navigation_search_and_refresh(desk):
     expect(lookup).to_be_hidden()
     expect(page.get_by_role('heading', name='測試 2331')).to_be_visible()
     check_width(page)
+    page.route('**/market/revenue', lambda route: route.fulfill(json={
+        'source': 'https://example.org/', 'published': '2026-12-30', 'period': '2026-11',
+        'fetched_at': '2026-12-30T12:00:00+08:00', 'stale': False, 'rows': [],
+    }))
+    page.route('**/market/events', lambda route: route.fulfill(status=503, json={}))
+    page.locator('.reading-rule').filter(has_text='唐奇安').click()
+    tools = page.get_by_role('navigation', name='市場研究工具')
+    for tab in ('基本面', '事件', '個股判讀'):
+        tools.get_by_role('link', name=tab).click()
+        assert 'symbol=2331' in page.url and 'candidate_strategy=donchian_20_10' in page.url
+        if tab == '事件':
+            expect(page.get_by_role('alert')).to_contain_text('公司事件讀取失敗')
+    expect(page.get_by_role('heading', name='測試 2331')).to_be_visible()
+    expect(page.locator('.reading-rule[aria-pressed=true]')).to_contain_text('唐奇安')
+    page.get_by_role('link', name='月營收', exact=True).click()
+    page.get_by_placeholder('代碼、公司或產業').fill('2330')
+    page.wait_for_url('**/research?view=revenue*&q=2330', timeout=5000)
+    assert 'symbol=2331' not in page.url and 'candidate_strategy' not in page.url
+    assert 'symbol=2331' not in nav.get_by_role('link', name='策略驗證').get_attribute('href')
     page.get_by_role('button', name='搜尋台美股').click()
     lookup.get_by_role('textbox').fill('aapl')
     expect(lookup.get_by_role('button', name='AAPL 美股研究')).to_be_visible()
@@ -122,6 +141,56 @@ def test_research_navigation_search_and_refresh(desk):
     page.locator('.empty-card').get_by_role('link', name='關注與決策').click()
     expect(page).to_have_title('關注與決策｜Make Money Easy')
     check_width(page)
+
+
+def test_switching_rule_preserves_inputs_in_submitted_requests(local_workspace, browser_page):
+    from playwright.sync_api import expect
+    from tests.backtests.test_personal_capital import snapshot
+
+    snapshot()
+    page, url = browser_page
+
+    def submit(endpoint):
+        path = '**/' + endpoint
+        page.route(path, lambda route: route.fulfill(status=503, json={'detail': '測試中斷'}))
+        page.locator('.lab-rules a').filter(has_text='唐奇安').click()
+        with page.expect_request(path) as sent:
+            page.get_by_role('button', name='開始驗證', exact=True).click()
+        body = sent.value.post_data_json
+        assert body['start_date'] == '2024-03-01'
+        assert body['cash_scope'] == 'both'
+        assert body.get('strategy_name', body.get('strategy')) == 'donchian_20_10'
+        return body
+
+    page.goto(url + '/research?view=backtest&symbol=2330&owner=both')
+    page.get_by_text('調整日期與部位', exact=True).click()
+    page.get_by_label('開始日期', exact=True).fill('2024-03-01')
+    assert submit('backtests/preflight')['code'] == '2330'
+
+    page.goto(url + '/research?view=validation&owner=both')
+    page.get_by_text('調整期間、股票範圍與成本', exact=True).click()
+    page.get_by_label('開始日', exact=True).fill('2024-03-01')
+    page.locator('.sv-universe select').select_option('custom')
+    page.get_by_label('股票代碼', exact=True).fill('2330,2317')
+    assert submit('strategy-validation')['codes'] == ['2330', '2317']
+
+    page.goto(url + '/research?view=us&symbol=MSFT&owner=both')
+    page.get_by_label('行情來源').select_option('csv')
+    page.get_by_label('判讀截止日').fill('2025-03-03')
+    page.get_by_role('link', name='前往策略驗證').click()
+    page.get_by_label('日線 CSV 檔案').set_input_files(
+        {'name': 'test.csv', 'mimeType': 'text/csv', 'buffer': b'Date,Close'})
+    page.get_by_text('調整期間與成本', exact=True).click()
+    page.get_by_label('回測起始日').fill('2024-03-01')
+    page.get_by_label('單邊手續費').fill('8')
+    body = submit('us-research/analyze')
+    assert body['symbol'] == 'MSFT' and body['end_date'] == '2025-03-03'
+    assert body['source'] == 'csv' and body['csv_text'] == 'Date,Close' and body['fee_bps'] == 8
+    expect(page.locator('.us-study [role=alert]')).to_contain_text('測試中斷')
+    page.locator('.lab-rules a').filter(has_text='200 日均線').click()
+    expect(page.locator('.us-study [role=alert]')).to_have_count(0)
+    page.get_by_role('link', name='台股個股回測').click()
+    assert all(item not in page.url for item in ('MSFT', 'source=', 'end_date='))
 
 
 def test_paper_quote_finishing_late_preserves_manual_changes(desk):
