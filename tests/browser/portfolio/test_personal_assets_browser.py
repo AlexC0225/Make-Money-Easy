@@ -107,7 +107,8 @@ def test_filtered_attention_keeps_complete_map_and_tiny_positions_accessible(loc
     page.route('**/api/v1/personal-assets/checks', lambda route: route.fulfill(json={
         'imported_at': snapshot['imported_at'],
         'checks': {
-            'CCC:USD:QQQ': {'status': '未見價格警訊', 'level': 'normal', 'items': [], 'gaps': []},
+            'CCC:USD:QQQ': {'status': '未見價格警訊', 'level': 'normal',
+                            'items': [{'kind': 'plan', 'state': 'review', 'id': 'note'}], 'gaps': []},
             'CCC:TWD:0050': {'status': '接近支撐', 'level': 'warning', 'items': [], 'gaps': []},
         },
     }))
@@ -125,6 +126,36 @@ def test_filtered_attention_keeps_complete_map_and_tiny_positions_accessible(loc
     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1')
     table.get_by_role('button', name='ABC99 持股明細', exact=True).click()
     expect(page.get_by_role('dialog')).to_contain_text('ABC99')
+
+
+def test_headlines_are_not_price_warnings_or_repeated_tasks(local_workspace, browser_page):
+    from playwright.sync_api import expect
+
+    snapshot = assets.import_google(example())['snapshot']
+    page, url = browser_page
+    event = dict(kind='event', state='new', id='news-1', title='基金消息')
+    old = dict(kind='price', state='ongoing', id='prior', title='尚未回到 100',
+               detail='2026-10-01 跌破當時的前 20 日低點 100，最近收盤 95。')
+    page.route('**/api/v1/personal-assets/checks', lambda route: route.fulfill(json={
+        'imported_at': snapshot['imported_at'],
+        'checks': {
+            'CCC:TWD:0050': dict(level='warning', items=[old, event], gaps=[]),
+            'CCC:USD:QQQ': dict(level='warning', items=[dict(event, id='news-2', title='近期報導')], gaps=[]),
+        },
+    }))
+    page.goto(url + '/investments?owner=CCC')
+    panel = page.get_by_role('region', name='持股動態')
+    table = page.get_by_role('table', name='持股明細')
+    expect(panel.get_by_text('新消息')).to_have_count(2)
+    expect(table.locator('.pa-alert')).to_have_text('尚未回到 100')
+    expect(table.get_by_text('近期消息')).to_be_visible()
+    page.evaluate("localStorage.setItem('mme.desk.read.v1', JSON.stringify(['news-1', 'news-2']))")
+    page.reload()
+    expect(table.locator('.pa-alert')).to_have_text('尚未回到 100')
+    expect(panel.get_by_role('article')).to_have_count(0)
+    panel.locator('summary').click()
+    expect(panel).to_contain_text('2026-10-01 跌破當時的前 20 日低點 100，最近收盤 95。')
+    expect(panel).to_contain_text('近期報導')
 
 
 def test_account_specific_alerts_exit_confirmation_versions_and_sync_outage(local_workspace, browser_page, monkeypatch):
@@ -155,28 +186,59 @@ def test_account_specific_alerts_exit_confirmation_versions_and_sync_outage(loca
     requests = []
     page.on('request', lambda request: requests.append(request.url))
     page.goto(url + '/investments?owner=both')
-    alerts = page.get_by_role('region', name='需要留意')
-    expect(alerts.get_by_role('link', name='核對股數異動')).to_be_visible()
-    expect(alerts).to_contain_text('前 10 日低點 100')
-    expect(alerts).to_contain_text('前 20 日低點 90')
-    expect(alerts.get_by_text('價格提醒 · 未設定退出規則')).to_have_count(2)
+    alerts = page.get_by_role('region', name='持股動態')
+    expect(alerts.get_by_role('link', name='本次股數變動')).to_be_visible()
+    expect(alerts).not_to_contain_text('待確認')
+    expect(alerts).not_to_contain_text('核對股數')
+    expect(alerts).to_contain_text('收盤 95 低於前 10 日低點 100')
+    expect(alerts).not_to_contain_text('前 20 日低點 90')
+    expect(alerts).not_to_contain_text('未設定退出規則')
     assert not any('/api/v1/market/coverage' in path for path in requests)
     ccc = alerts.get_by_role('article').filter(has_text='CCC')
     ya = alerts.get_by_role('article').filter(has_text='YA')
-    ccc.get_by_role('button', name='設定退出條件').click()
+    ccc.get_by_role('button').click()
     dialog = page.get_by_role('dialog')
-    dialog.get_by_label('個人退出條件').select_option('low10')
+    expect(dialog).to_contain_text('前 20 日低點 90')
+    expect(dialog).to_contain_text('單日 -6.86%')
+    expect(dialog.get_by_role('textbox')).to_have_count(0)
+    expect(dialog).not_to_contain_text('尚未填寫')
+    edit = dialog.get_by_role('button', name='編輯計畫')
+    edit.click()
+    rule = dialog.get_by_label('個人退出條件')
+    expand = dialog.locator('summary').filter(has_text='個人退出條件')
+    expect(rule).to_be_hidden()
+    expect(dialog.get_by_role('button', name='儲存計畫')).to_be_disabled()
+    expand.click()
+    rule.select_option('low10')
     dialog.get_by_role('textbox', name='持有理由', exact=True).fill('僅 CCC 的計畫')
-    dialog.get_by_role('button', name='確認條件並儲存計畫').click()
+    confirm = dialog.get_by_role('button', name='確認條件並儲存計畫')
+    close = dialog.get_by_role('button', name='關閉持股檢視')
+    confirm.click()
     expect(dialog).to_contain_text('已儲存至 CCC')
     dialog.get_by_text('查看計畫版本').click()
     expect(dialog.locator('.hd-versions')).to_contain_text('收盤低於前 10 日低點')
-    dialog.get_by_role('button', name='關閉持股檢視').click()
+    expect(dialog.locator('.hd-versions')).not_to_contain_text('部分減碼')
+    close.click()
     expect(ccc).to_contain_text('已觸發退出條件')
-    expect(ya).to_contain_text('未設定退出規則')
-    ccc.get_by_role('button', name='移除個人規則').click()
-    expect(ccc).to_contain_text('未設定退出規則')
-    ccc.get_by_role('button', name='確認採用前 10 日低點').click()
+    expect(ya).not_to_contain_text('已觸發退出條件')
+    ccc.get_by_role('button').click()
+    edit.click()
+    expect(rule).to_have_value('low10')
+    rule.select_option('')
+    expect(dialog.get_by_role('radio')).to_have_count(0)
+    dialog.get_by_role('button', name='移除條件並儲存計畫').click()
+    expect(dialog).to_contain_text('已儲存至 CCC')
+    close.click()
+    expect(ccc).to_contain_text('收盤 95 低於前 10 日低點 100')
+    expect(ccc).not_to_contain_text('已觸發退出條件')
+    ccc.get_by_role('button').click()
+    edit.click()
+    expect(dialog.get_by_role('textbox', name='持有理由')).to_have_value('僅 CCC 的計畫')
+    expand.click()
+    rule.select_option('low10')
+    confirm.click()
+    expect(dialog).to_contain_text('已儲存至 CCC')
+    close.click()
     expect(ccc).to_contain_text('已觸發退出條件')
     failure = dict(status='error', checked_at=datetime.now(timezone.utc).isoformat())
     assets.SNAPSHOT_PATH.with_name('sheet-sync-status.json').write_text(json.dumps(failure), encoding='utf-8')
@@ -184,3 +246,11 @@ def test_account_specific_alerts_exit_confirmation_versions_and_sync_outage(loca
     expect(page.get_by_role('alert')).to_contain_text('試算表同步失敗')
     expect(alerts).to_contain_text('資料缺口')
     expect(alerts).not_to_contain_text('已觸發退出條件')
+    # An older change without a note stays in history, never in the new-sync summary.
+    assets.import_google(changed)
+    page.reload()
+    expect(alerts).to_contain_text('已觸發退出條件')
+    expect(alerts.get_by_role('link', name='本次股數變動')).to_have_count(0)
+    page.get_by_role('navigation', name='主要功能').get_by_role('link', name='股數紀錄').click()
+    expect(page.locator('.sh-event')).to_have_count(2)
+    expect(page.locator('.sh-event select')).to_have_count(0)

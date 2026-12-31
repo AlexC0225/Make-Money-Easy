@@ -2,7 +2,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, ChevronDown, ChevronRight, Clock3, Info, ListFilter, RefreshCw, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { isApiError } from '../../api/client'
-import { statusText, useHoldingChecks, type HoldingCheck } from '../holdings/holdingChecks'
+import { needsAttention, statusText, useHoldingChecks, type HoldingCheck } from '../holdings/holdingChecks'
 import { Attention } from './Attention'
 import { useAccountAssets } from '../holdings/holdingResearch'
 import { useAssetScope, type AssetScope } from './assetScope'
@@ -95,8 +95,8 @@ function Balance({ summary, paired = false, folded, toggle }: {
 }
 
 function Status({ insight }: { insight?: HoldingCheck }) {
-  const warning = insight?.level === 'warning'
-  const unknown = !insight?.level || insight.level === 'unknown'
+  const warning = insight?.exit_status === 'triggered' || insight?.items.some(item => item.kind === 'price')
+  const unknown = !warning && (!insight?.level || insight.level === 'unknown')
   return <span className={warning ? 'pa-alert' : unknown ? 'pa-unknown' : ''}>
     {warning ? <AlertTriangle size={15} aria-hidden="true" /> : unknown && <Clock3 size={15} aria-hidden="true" />}
     {statusText(insight)}
@@ -151,13 +151,14 @@ function ComparedPositions({ snapshot, market, shared, insights, checks, open }:
         </span></td>
         {owners.map(owner => {
           const current = positions[owner].get(id)
+          const reason = current && insights[holdingKey(owner, current)]?.reason
           return <td key={owner} className="pa-r" data-label={owner}>
             {current ? <button type="button" className="pa-compare-open" onClick={() => open(owner, current)}
               aria-label={owner + ' ' + p.symbol + ' 持股明細'}>
               <span>{quantity.format(current.shares)} 股</span>
               <strong>{percent(summaries[owner].total_twd > 0 ? current.weight : null)}</strong>
               <small>NT$ {money(current.value_twd)}
-                <span className="pa-compare-reason">{insights[holdingKey(owner, current)]?.reason || '未記錄'}</span>
+                {reason && <span className="pa-compare-reason">{reason}</span>}
               </small>
               <small>{statusText(checks[holdingKey(owner, current)])}</small>
             </button> : <span className="pa-note">未持有</span>}
@@ -207,7 +208,7 @@ function AssetOverview({ snapshot, scope }: { snapshot: Snapshot; scope: AssetSc
     setParams(next, { replace: true })
   }
   const open = (owner: AssetOwner, p: AssetPosition) => select(owner, p)
-  const attentionPanel = <Attention open={select} importedAt={snapshot.imported_at} summaries={snapshot.summaries}
+  const attentionPanel = <Attention key={scope} open={open} importedAt={snapshot.imported_at} summaries={snapshot.summaries}
     {...{ scope, query, insights }} />
   const desc = direction === 'desc'
   const onSort = (field: Sort) => {
@@ -217,8 +218,9 @@ function AssetOverview({ snapshot, scope }: { snapshot: Snapshot; scope: AssetSc
   const rows = summary?.positions.filter(p => {
     const check = query.checks[holdingKey(summary.owner, p)]
     return (market === 'all' || p.currency === market) &&
-      (attention === 'all' || check?.level !== 'normal' || check.items.length > 0)
+      (attention === 'all' || needsAttention(check))
   }).sort((a, b) => desc ? b[sort] - a[sort] : a[sort] - b[sort]) ?? []
+  const showReasons = summary?.positions.some(p => insights[holdingKey(summary.owner, p)]?.reason)
   const current = detail ? rows.indexOf(detail) : -1
   const scopeTools = <div className="pa-tools">
     {!summary && <label>
@@ -266,7 +268,8 @@ function AssetOverview({ snapshot, scope }: { snapshot: Snapshot; scope: AssetSc
               <th scope="col" className="pa-desktop pa-r">原幣股價</th>
               <SortHeading field="value_twd" label="市值 · TWD" {...{ sort, desc, onSort }} />
               <th scope="col" className="pa-desktop pa-r">占總資產</th>
-              <th scope="col" className="pa-desktop">買入理由</th><th scope="col" className="pa-status">持股檢查</th>
+              {showReasons && <th scope="col" className="pa-desktop">買入理由</th>}
+              <th scope="col" className="pa-status">近況</th>
               <th scope="col" className="pa-desktop pa-chevron" aria-label="詳情" />
             </tr></thead>
             <tbody>{rows.map(p => {
@@ -285,7 +288,7 @@ function AssetOverview({ snapshot, scope }: { snapshot: Snapshot; scope: AssetSc
                 <td className="pa-desktop pa-r"><small>{p.currency}</small>{price.format(p.price)}</td>
                 <td className="pa-r pa-amount">{money(p.value_twd)}<small className="pa-mobile">{weight}</small></td>
                 <td className="pa-desktop pa-r">{weight}</td>
-                <td className="pa-desktop pa-reason">{insight?.reason || '未記錄'}</td>
+                {showReasons && <td className="pa-desktop pa-reason">{insight?.reason || '—'}</td>}
                 <td className="pa-status"><Status insight={query.checks[key]} /></td>
                 <td className="pa-desktop pa-chevron"><ChevronRight size={15} aria-hidden="true" /></td>
               </tr>

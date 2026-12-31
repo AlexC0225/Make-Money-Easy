@@ -11,7 +11,7 @@ export type HoldingPlan = {
   thesis: string
   review: string
   invalidation: string
-  response: 'exit' | 'trim' | 'hold'
+  response?: 'exit' | 'trim' | 'hold' | null
 }
 export type HoldingReading = {
   plan?: HoldingPlan

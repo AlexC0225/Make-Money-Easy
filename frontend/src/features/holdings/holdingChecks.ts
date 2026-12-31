@@ -60,20 +60,31 @@ export function useHoldingChecks(importedAt: string) {
 
 export function checkPriority(item: CheckItem) {
   if (item.kind === 'exit') return 0
-  if (item.kind === 'price') return item.state === 'new' ? 1 : 2
-  if (item.kind === 'event' && item.state === 'new') return 3
+  if (item.kind === 'price') return item.state === 'new' ? 1 : 3
+  if (item.kind === 'event' && item.state === 'new') return 2
   if (item.kind === 'gap') return 4
-  if (item.kind === 'plan') return 5
+  if (item.kind === 'event') return 5
   return 6
 }
 
+// Saving a note alone must never add a holding to the attention filter.
+export function observations(check: HoldingCheck) {
+  return check.items.filter(item => item.kind !== 'plan').sort((a, b) => checkPriority(a) - checkPriority(b))
+}
+
+export function needsAttention(check?: HoldingCheck) {
+  return !check || check.level !== 'normal' || check.gaps.length > 0 || observations(check).length > 0
+}
+
 export function statusText(check?: HoldingCheck) {
-  if (!check) return '待核對'
+  if (!check) return '暫無資料'
   if (check.exit_status === 'triggered') return '已觸發退出條件'
-  if (check.items.some(item => item.kind === 'price')) return check.gaps.length ? '價格提醒 · 有缺口' : '價格提醒'
-  if (check.gaps.length) return '資料待核對'
-  if (check.items.some(item => item.kind === 'event')) return '事件待核對'
-  if (check.items.some(item => item.kind === 'plan')) return '核對持有理由'
-  if (check.items.some(item => item.kind === 'allocation')) return '留意比重'
+  const items = observations(check)
+  const price = items.find(item => item.kind === 'price')
+  if (price) return price.title
+  const [first] = items
+  if (first?.kind === 'event') return '近期消息'
+  if (check.gaps.length) return '資料不全'
+  if (first?.kind === 'allocation') return first.title
   return check.level === 'normal' ? '未見價格警訊' : check.status
 }

@@ -16,7 +16,8 @@ export function PlanVersions({ owner, position, current }: {
       isPending ? <p role="status">讀取中…</p> : !data?.versions.length ? <p>尚無已儲存的計畫。</p> :
         data.versions.map(({ plan, version }) => <section key={version}>
           <b>{current === version ? '使用中' : '歷史版本'} · <time dateTime={version}>{date.format(new Date(version))}</time></b>
-          <p>{plan.exit_rule ? '收盤低於' + rules[plan.exit_rule] : '只提醒'} · {responses[plan.response]}</p>
+          <p>{plan.exit_rule ? '收盤低於' + rules[plan.exit_rule] : '只提醒'}
+            {plan.exit_rule && plan.response && ' · ' + responses[plan.response]}</p>
           {!!plan.reasons.length && <p>{plan.reasons.join('、')}</p>}
           {plan.thesis && <p>{plan.thesis}</p>}
           {plan.review && <p>下次檢查&ensp;{plan.review}</p>}

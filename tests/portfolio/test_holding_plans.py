@@ -15,6 +15,17 @@ def payload(stamp):
                           invalidation='support failure', response='trim'))
 
 
+def test_note_does_not_create_an_exit_instruction(workspace):
+    data = payload(assets.import_google(example())['snapshot']['imported_at'])
+    data['plan'] = dict(reasons=[], thesis='One optional note', review='', invalidation='', response=None)
+    with connect() as client:
+        result = client.put(PLAN, json=data)
+        assert result.status_code == 200
+        plan = client.get(INSIGHTS).json()['insights']['CCC:USD:QQQ']['plan']
+        assert plan['thesis'] == 'One optional note'
+        assert 'response' not in plan and 'exit_rule' not in plan
+
+
 @pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], indirect=True)
 def test_only_current_holding_may_be_saved_and_is_scoped_to_owner(workspace):
     snapshot = assets.import_google(example())['snapshot']

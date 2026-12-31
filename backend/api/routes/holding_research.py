@@ -50,8 +50,9 @@ def _review(plan, documents, technical):
                 checks.append(dict(term=term, references=refs,
                                    status='有相關原文，待核對' if refs else '資料不足'))
     return dict(plan=plan, checks=checks, technical=technical,
-                thesis_status='待人工確認' if plan else '尚未記錄持有理由',
-                planned_response=plan['response'] if plan and technical['level'] == 'warning' else None)
+                thesis_status='已儲存計畫' if plan else '尚未記錄持有理由',
+                # The generic technical summary cannot establish a personal exit trigger.
+                planned_response=plan.get('response') if plan and plan.get('exit_rule') else None)
 
 
 @router.get('/research/status')

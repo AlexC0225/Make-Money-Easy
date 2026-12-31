@@ -62,17 +62,18 @@ def _price_checks(row, evidence, trusted, shares):
         if len(bars) < needed:
             _gap(row, 'history', f'有 {len(bars)} 筆連續收盤，完成所有價格檢查需 {needed} 筆。',
                  evidence.source, row['as_of'])
-        if len(bars) >= 2:
-            delta = row['close'] - bars[-2].close_price
-            change = delta / bars[-2].close_price
-            row['change_pct'] = change
-            if trusted:
-                row['impact_estimate'] = round(delta * shares, 8)
-            if abs(change) >= DAILY_MOVE:
-                _item(row, 'price', 'new', 'move:' + row['as_of'], f'單日漲跌 {change:+.2%}',
-                      f"前收 {bars[-2].close_price:g}，本次收盤 {row['close']:g} {row['currency']}。",
-                      '核對公告、除權息及拆併股後再判讀。', evidence.source, row['as_of'])
+    # For simultaneous price alerts, lead with the specific level that was crossed.
     _check_thresholds(row, evidence, trusted)
+    if bars and len(bars) >= 2:
+        delta = row['close'] - bars[-2].close_price
+        change = delta / bars[-2].close_price
+        row['change_pct'] = change
+        if trusted:
+            row['impact_estimate'] = round(delta * shares, 8)
+        if abs(change) >= DAILY_MOVE:
+            _item(row, 'price', 'new', 'move:' + row['as_of'], f'單日漲跌 {change:+.2%}',
+                  f"單日 {change:+.2%}，前收 {bars[-2].close_price:g}，本次收盤 {row['close']:g} {row['currency']}。",
+                  '核對公告、除權息及拆併股後再判讀。', evidence.source, row['as_of'])
 
 
 def _check_thresholds(row, evidence, trusted):
@@ -110,8 +111,8 @@ def _check_thresholds(row, evidence, trusted):
                 title = f'跌破{label}'
                 detail = f'收盤 {close:g} 低於{label} {threshold:g}。'
             else:
-                title = f'仍低於先前跌破的{label}'
-                detail = f'{start} 跌破 {support:g}，最近收盤 {close:g}。'
+                title = f'尚未回到 {support:g}'
+                detail = f'{start} 跌破當時的{label} {support:g}，最近收盤 {close:g}。'
             if not bars:
                 title = '上次核對時' + title
                 detail += '缺少最新行情，尚無法確認現況。'
@@ -160,7 +161,7 @@ def _check(owner, summary, position, entry, evidence, imported_at, account_issue
     _price_checks(row, evidence, not account_issue, float(position['shares']))
     _event_checks(row, evidence, today)
     if plan and any(plan.get(field) for field in ('reasons', 'thesis', 'review', 'invalidation')):
-        _item(row, 'plan', 'review', entry['version'], '持有理由待本人核對',
+        _item(row, 'plan', 'review', entry['version'], '已記錄持有理由',
               '、'.join(plan['reasons']) or '已記錄個人條件。', '對照計畫中的理由、檢查點與失效條件。',
               PLAN_SOURCE, entry['version'])
     if row['exit_status'] == 'triggered':

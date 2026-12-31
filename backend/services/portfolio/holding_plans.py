@@ -16,7 +16,7 @@ class Plan(BaseModel):
     thesis: str = Field(max_length=600)
     review: str = Field(max_length=300)
     invalidation: str = Field(max_length=300)
-    response: Literal['exit', 'trim', 'hold']
+    response: Literal['exit', 'trim', 'hold'] | None = None
     exit_rule: Literal['low10', 'low20', 'sma200'] | None = None
 
 

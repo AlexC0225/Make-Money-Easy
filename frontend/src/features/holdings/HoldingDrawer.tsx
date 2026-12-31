@@ -31,56 +31,75 @@ const number = (value: number) => value.toLocaleString('zh-TW', { maximumFractio
 function PlanFields({ owner, position, reading, importedAt }: Subject & { reading: HoldingReading; importedAt: string }) {
   // Keep the revision with the form to avoid overwriting changes from another tab.
   const [original, setOriginal] = useState(() => ({ importedAt, version: reading.version }))
-  const [plan, setPlan] = useState<HoldingPlan>(() => reading.plan ?? {
-    reasons: [], thesis: '', review: '', invalidation: '', response: 'trim',
+  const [plan, setPlan] = useState<HoldingPlan>(() => reading.plan?.exit_rule ? reading.plan : {
+    reasons: [], thesis: '', review: '', invalidation: '', ...reading.plan, response: null,
   })
   const save = useSavePlan(owner, position)
+  const empty = !original.version && !plan.exit_rule && !plan.reasons.length &&
+    !plan.thesis.trim() && !plan.review.trim() && !plan.invalidation.trim()
   function change(fields: Partial<HoldingPlan>) {
     save.reset()
     setPlan(current => ({ ...current, ...fields }))
   }
   return <form onSubmit={event => {
     event.preventDefault()
-    if (!save.isPending) save.mutate({ plan, ...original }, {
-      onSuccess: result => setOriginal(previous => ({ ...previous, version: result.version })),
+    if (!empty && !save.isPending) save.mutate({ plan: plan.exit_rule ? plan : { ...plan, response: null }, ...original }, {
+      onSuccess: result => {
+        setPlan(result.plan)
+        setOriginal(previous => ({ ...previous, version: result.version }))
+      },
     })
   }}>
     <fieldset disabled={save.isPending}>
       <section className="hd-part">
-        <div className="hd-line"><h3>我的買入理由</h3><small>可複選</small></div>
-        <div className="hd-tags">{categories.map(reason => {
-          const chosen = plan.reasons.includes(reason)
-          return <button type="button" key={reason} aria-pressed={chosen} onClick={() =>
-            change({ reasons: chosen ? plan.reasons.filter(v => v !== reason) : [...plan.reasons, reason] })}>{reason}</button>
-        })}</div>
-        <label>持有理由<textarea value={plan.thesis} rows={2} maxLength={600} placeholder="當初為什麼買入？" onChange={e => change({ thesis: e.target.value })} /></label>
-        <label>下次檢查<input maxLength={300} value={plan.review} placeholder="例如下一次財報的毛利變化" onChange={e => change({ review: e.target.value })} /></label>
-        <label>失效條件<input maxLength={300} value={plan.invalidation} placeholder="什麼情況會讓你改變看法？" onChange={e => change({ invalidation: e.target.value })} /></label>
+        <div className="hd-line"><h3>持有筆記</h3><small>全部選填</small></div>
+        <label>持有理由<textarea value={plan.thesis} rows={3} maxLength={600} placeholder="簡單記下想法，留空也會收到提醒" onChange={e => change({ thesis: e.target.value })} /></label>
       </section>
-      <section className="hd-part">
-        <label>個人退出條件
-          <select value={plan.exit_rule ?? ''} onChange={e => change({ exit_rule: (e.target.value || null) as ExitRule | null })}>
-            <option value="">只提醒，不判定退出</option>
-            {Object.entries(rules).map(([value, label]) => <option key={value} value={value}>收盤低於{label}</option>)}
-          </select>
-        </label>
-        <small>僅套用於 {owner} 的 {position.symbol}。前期低點不含當天，均線含當天。資料不足會暫停判讀。</small>
-        <div role="radiogroup" aria-labelledby="hd-response-title" className="hd-responses">
-          <h3 id="hd-response-title">技術條件觸發時的計畫</h3>
-          {responses.map(([value, label, hint]) => <label key={value} className="hd-option">
-            <input type="radio" name="response" checked={plan.response === value} onChange={() => change({ response: value })} />
-            <span>{label}<small>{hint}</small></span>
-          </label>)}
+      <details className="hd-extra" open={!!(reading.plan?.reasons.length || reading.plan?.review || reading.plan?.invalidation)}>
+        <summary>分類與追蹤條件</summary>
+        <div className="hd-part">
+          <small>買入理由，可複選</small>
+          <div className="hd-tags">{categories.map(reason => {
+            const chosen = plan.reasons.includes(reason)
+            return <button type="button" key={reason} aria-pressed={chosen} onClick={() =>
+              change({ reasons: chosen ? plan.reasons.filter(v => v !== reason) : [...plan.reasons, reason] })}>{reason}</button>
+          })}</div>
+          <label>下次檢查<input maxLength={300} value={plan.review} placeholder="例如下一次財報的毛利變化" onChange={e => change({ review: e.target.value })} /></label>
+          <label>失效條件<input maxLength={300} value={plan.invalidation} placeholder="什麼情況會讓你改變看法？" onChange={e => change({ invalidation: e.target.value })} /></label>
         </div>
-      </section>
+      </details>
+      <details className="hd-extra" open={!!reading.plan?.exit_rule}>
+        <summary>個人退出條件<span>{plan.exit_rule ? '收盤低於' + rules[plan.exit_rule] : '只提醒'}</span></summary>
+        <div className="hd-part">
+          <label>個人退出條件
+            <select value={plan.exit_rule ?? ''} onChange={e => change({ exit_rule: (e.target.value || null) as ExitRule | null })}>
+              <option value="">只提醒，不判定退出</option>
+              {Object.entries(rules).map(([value, label]) => <option key={value} value={value}>收盤低於{label}</option>)}
+            </select>
+          </label>
+          {plan.exit_rule && <>
+            <small>僅套用於 {owner} 的 {position.symbol}。前期低點不含當天，均線含當天。資料不足會暫停判讀。</small>
+            <div role="radiogroup" aria-labelledby="hd-response-title" className="hd-responses">
+              <div className="hd-line"><h3 id="hd-response-title">觸發時的打算（選填）</h3>
+                {plan.response && <button type="button" onClick={() => change({ response: null })}>清除選擇</button>}
+              </div>
+              {responses.map(([value, label, hint]) => <label key={value} className="hd-option">
+                <input type="radio" name="response" checked={plan.response === value} onChange={() => change({ response: value })} />
+                <span>{label}<small>{hint}</small></span>
+              </label>)}
+            </div>
+          </>}
+        </div>
+      </details>
     </fieldset>
     <PlanVersions owner={owner} position={position} current={reading.version} />
     <footer>
       {save.error && <p role="alert">{save.error.message} 請關閉後重新檢查資料。</p>}
       {save.isSuccess && <p role="status">已儲存至 {owner} 的持有計畫。</p>}
       <div className="hd-line"><small>只記錄計畫，不會下單。</small>
-      <button type="submit" className="hd-save" disabled={save.isPending}>
-        {save.isPending ? '儲存中…' : plan.exit_rule && plan.exit_rule !== reading.plan?.exit_rule ? '確認條件並儲存計畫' : '儲存計畫'}
+      <button type="submit" className="hd-save" disabled={save.isPending || empty}>
+        {save.isPending ? '儲存中…' : (plan.exit_rule ?? null) === (reading.plan?.exit_rule ?? null)
+          ? '儲存計畫' : plan.exit_rule ? '確認條件並儲存計畫' : '移除條件並儲存計畫'}
       </button></div>
     </footer>
   </form>

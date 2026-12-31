@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { RefreshCw } from 'lucide-react'
+import { useState } from 'react'
 import { isApiError, request } from '../../api/client'
 import { useAssetScope, type AssetScope } from './assetScope'
 import { labels, shares, useShareHistory, type Change, type History } from './shareHistoryData'
@@ -17,7 +18,7 @@ function timestamp(stamp: string) {
 }
 
 function difference(change: Change) {
-  if (change.delta === null) return change.after === null ? '缺列，待核對' : '前次未列出'
+  if (change.delta === null) return change.after === null ? '本次未列出' : '前次未列出'
   return change.delta.startsWith('-') ? '−' + shares(change.delta.slice(1)) : '+' + shares(change.delta)
 }
 
@@ -45,6 +46,7 @@ function Baseline({ data, scope, expanded }: { data: NonNullable<History['baseli
 
 export function ShareHistory() {
   const [scope, setScope] = useAssetScope()
+  const [editing, setEditing] = useState(false)
   const { query, queryKey, user, localPersonalMode } = useShareHistory()
   const client = useQueryClient()
   const note = useMutation({
@@ -68,7 +70,7 @@ export function ShareHistory() {
         <h1>股數紀錄</h1>
         <div className="sh-scope" role="group" aria-label="股數紀錄帳戶">
           {[...accounts, 'both' as const].map(key => <button key={key} type="button" aria-pressed={scope === key}
-            onClick={() => setScope(key)}>{key === 'both' ? '一起' : key}</button>)}
+            onClick={() => { setEditing(false); setScope(key) }}>{key === 'both' ? '一起' : key}</button>)}
         </div>
       </div>
       <button className="sh-refresh" type="button" disabled={query.isFetching}
@@ -83,21 +85,16 @@ export function ShareHistory() {
       <h2>尚無股數紀錄</h2><p>首次同步會保存各帳戶的基準股數，從第二次同步起比對異動。</p>
     </div>}
     {data?.baseline && <>
-      <div className="sh-intro">
-        <section className="sh-box">
-          <h2>已同步 {data.count} 次</h2>
-          <p>同一帳戶的同一檔股票先加總，再依幣別比對相鄰兩次的股數。CCC 與 YA 分開計算。</p>
-          <small>{data.sheet_modified_at ? '原表修改 ' + timestamp(data.sheet_modified_at) : '此次匯入未提供原表修改時間'}</small>
-        </section>
-        <section className="sh-box">
-          <h2>只記錄看得見的變化</h2>
-          <p>填 0 代表股數歸零，缺列則保留待核對。股數相同時無法辨識期間內的買賣，也無法推算成本和損益。</p>
-        </section>
-      </div>
       <section className="sh-box" aria-label="股數異動">
         <div className="sh-row">
-          <h2>股數異動</h2><small>顯示台北同步時間，成交時間未知</small>
+          <h2>股數異動</h2>
+          {events.length > 0 && <button className="sh-edit" type="button" aria-expanded={editing}
+            onClick={() => setEditing(!editing)}>{editing ? '收起註記選單' : '編輯註記（選填）'}</button>}
         </div>
+        {events.length > 0 && <>
+          <p>同步時自動記錄股數變化，無需逐筆確認。下方顯示同步時間（台北）。</p>
+          {editing && <small>選取後自動儲存於本機。註記不會修改股數或建立交易。</small>}
+        </>}
         {!events.length && <p role="status">{data.count === 1
           ? '已建立基準，下次同步後就能比對股數。' : '所選帳戶在相鄰兩次同步間沒有股數異動。'}</p>}
         {events.map(event => <div className="sh-event" key={event.id}>
@@ -108,12 +105,12 @@ export function ShareHistory() {
             <small title={'前次同步 ' + timestamp(event.previous_at)}>{shares(event.before)} → {shares(event.after)}</small>
           </div>
           <div className="sh-note">
-            <select aria-label={event.owner + ' ' + event.symbol + ' 異動註記 ' + timestamp(event.imported_at)}
+            {editing ? <select aria-label={event.owner + ' ' + event.symbol + ' 異動註記 ' + timestamp(event.imported_at)}
               disabled={note.isPending || query.isError}
               value={note.isPending && note.variables.event.id === event.id ? note.variables.value : event.annotation}
               onChange={e => note.mutate({ event, value: e.target.value })}>
-              {labels.map(label => <option key={label}>{label}</option>)}
-            </select>
+              {labels.map(label => <option key={label} value={label}>{label === '待確認' ? '不加註記' : label}</option>)}
+            </select> : event.annotation !== '待確認' && <small>註記 · {event.annotation}</small>}
             {note.variables?.event.id === event.id && <>
               {note.isPending && <small role="status">儲存中…</small>}
               {note.isError && <small role="alert">註記未儲存。{note.error.message}</small>}
@@ -121,10 +118,15 @@ export function ShareHistory() {
             </>}
           </div>
         </div>)}
-        {events.length > 0 && <small className="sh-caption">註記由你選填，只保存在本機。變更註記不會修改股數或建立交易。</small>}
         {note.isError && !events.some(event => event.id === note.variables.event.id) &&
           <p role="alert">註記未儲存。{note.error.message}</p>}
       </section>
+      <details className="sh-box">
+        <summary>同步與計算方式 <small>已同步 {data.count} 次</small></summary>
+        <p>每個帳戶依代號和幣別加總股數，再比對相鄰兩次同步的結果。原表明列 0 股才代表歸零，未列出時無法計算差額。</p>
+        <p>股數變化無法反映期間內的每筆買賣、成交時間、成本或損益。</p>
+        <small>{data.sheet_modified_at ? '原表修改 ' + timestamp(data.sheet_modified_at) : '此次匯入未提供原表修改時間'}</small>
+      </details>
       <Baseline data={data.baseline} scope={scope} expanded={!events.length} />
     </>}
   </div>

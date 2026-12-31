@@ -199,7 +199,9 @@ def test_old_support_warning_persists_until_recovery_without_retriggering_exit(f
         us['bars'][-2] = Bar(previous.trade_date, 100, 101, 94, 95, 20000)
         row = client.get(BASE + '/checks').json()['checks'][USD]
         assert row['exit_status'] == 'clear'
-        assert any(i['state'] == 'ongoing' and '100' in i['detail'] for i in row['items'])
+        assert row['support10'] == 94
+        assert any(i['state'] == 'ongoing' and i['title'] == '尚未回到 100'
+                   and f'{previous.trade_date} 跌破當時的前 10 日低點 100' in i['detail'] for i in row['items'])
         us['bars'][-1] = Bar(current.trade_date, 98, 100, 97, 100, 20000)
         row = client.get(BASE + '/checks').json()['checks'][USD]
         assert row['exit_status'] == 'clear'
