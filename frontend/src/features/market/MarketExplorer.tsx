@@ -7,7 +7,8 @@ import { useSession } from '../../shared/session/session'
 import { useDeskPositions, useDeskScope } from '../../workspace/scope'
 import { ScopePicker } from '../../workspace/ScopePicker'
 import { coverageRules, useCoverage, useMarketEvents, type Coverage, type CoverageStock } from './coverage'
-import { clearResearchStock, stockLink } from '../strategies/researchStrategy'
+import { clearResearchStock, companyFilterCode, stockLink } from '../strategies/researchStrategy'
+import { ResearchSearch } from './ResearchSearch'
 import './MarketExplorer.css'
 
 const chart = (code: string, owner: string) => '/research?' + new URLSearchParams({ view: 'chart', symbol: code, owner })
@@ -46,7 +47,7 @@ function Explorer({ title, query, action, children }: {
 
 function useFilters() {
   const [params, setParams] = useSearchParams()
-  const search = params.get('q') ?? params.get('symbol') ?? ''
+  const search = params.get('symbol') ?? params.get('q') ?? ''
   const term = search.trim().toLocaleLowerCase()
   const matches = (...fields: string[]) => fields.some(value => value.toLocaleLowerCase().includes(term))
   function update(values: Record<string, string>) {
@@ -139,8 +140,8 @@ export function IndustryExplorer() {
             <p aria-live="polite">上市普通股 {selected.listed} 檔{!data.warning &&
               <> · 納入選股 {selected.selection_eligible} 檔 · 符合策略 {selected.matched} 檔</>}</p>
             <div className="mx-filters">
-              <input type="search" placeholder="成分股代碼或名稱" aria-label="成分股代碼或名稱" value={search}
-                onChange={e => update({ symbol: '', q: e.target.value })} />
+              <ResearchSearch placeholder="成分股代碼或名稱" value={search}
+                onChange={q => update({ symbol: '', q })} />
               <small>顯示 {filtered.length} 檔</small>
             </div>
             {!data.warning && !selected.matched && <p className="mx-empty">這個產業目前沒有符合選股條件的股票。</p>}
@@ -231,8 +232,8 @@ export function CoverageExplorer() {
         <p>{data.source}</p>
       </details>
       <div className="mx-filters">
-        <input type="search" aria-label="股票代碼、名稱或產業" placeholder="股票代碼、名稱或產業" value={search}
-          onChange={e => update({ symbol: '', q: e.target.value })} />
+        <ResearchSearch placeholder="股票代碼、名稱或產業" value={search}
+          onChange={q => update({ symbol: '', q })} />
         <select aria-label="產業" value={industry} onChange={e => update({ industry: e.target.value })}>
           <option value="">全部產業</option>
           {data.industries.map(group => <option key={group.industry}>{group.industry}</option>)}
@@ -270,25 +271,30 @@ export function EventInbox() {
       cache.invalidateQueries({ queryKey: [key, user?.id] }))),
   })
   const { params, search, matches, update } = useFilters()
-  const personal = params.get('personal') === '1' || (!params.has('personal') && !params.has('symbol'))
+  const symbol = params.get('candidate_code') || params.get('symbol')
+  const code = symbol || companyFilterCode(params)
+  const personal = !symbol && params.get('personal') !== '0'
   const category = params.get('category') ?? ''
   const data = query.data
   const waiting = personal && (assets.isPending || watch.isPending)
   const rows = data?.rows.filter(item => (!personal || held.has(item.symbol) || watching.has(item.symbol))
-    && (!category || item.category === category) && matches(item.symbol, item.name, item.subject)) ?? []
-  return <Explorer title="公司事件" query={query} action={<ScopePicker />}>
+    && (!category || item.category === category)
+    && (code ? item.symbol === code : matches(item.symbol, item.name, item.subject))) ?? []
+  return <Explorer title={symbol ? symbol + ' 公司事件' : '公司事件'} query={query} action={!symbol && <ScopePicker />}>
     {data && <>
       <p>{data.start_date} 至 {data.end_date} · 台灣時間 · <a href={data.source} target="_blank" rel="noreferrer">證交所最新日報 ↗</a></p>
       <div className="mx-filters">
-        <button type="button" aria-pressed={personal} onClick={() => update({ personal: '1' })}>持股與關注</button>
-        <button type="button" aria-pressed={!personal} onClick={() => update({ personal: '0' })}>全部公告</button>
-        <input type="search" aria-label="代碼、公司或公告主旨" placeholder="代碼、公司或公告主旨" value={search}
-          onChange={e => update({ symbol: '', personal: personal ? '1' : '0', q: e.target.value })} />
+        {!symbol && <button type="button" aria-pressed={personal} onClick={() => update({ personal: '1' })}>持股與關注</button>}
+        <button type="button" aria-pressed={!personal && !symbol} onClick={() => update({
+          personal: '0', symbol: '', q: '', category: '',
+        })}>全部公告</button>
+        <ResearchSearch placeholder="代碼、公司或公告主旨" value={symbol || search}
+          onChange={q => update({ symbol: '', personal: personal ? '1' : '0', q })} />
         <select aria-label="事件分類" value={category} onChange={e => update({ category: e.target.value })}>
           <option value="">全部分類</option>
           {[...new Set(data.rows.map(item => item.category))].map(label => <option key={label}>{label}</option>)}
         </select>
-        {(search || category) && <button type="button" onClick={() => update({ q: '', symbol: '', category: '', personal: personal ? '1' : '0' })}>清除篩選</button>}
+        {((!symbol && search) || category) && <button type="button" onClick={() => update({ q: '', symbol: '', category: '', personal: personal ? '1' : '0' })}>清除篩選</button>}
       </div>
       {personal && !waiting && !assets.data?.snapshot && <p className="mx-warning">尚無可用持股資料，目前僅能比對關注清單。</p>}
       {personal && assets.data?.stale && <p className="mx-warning">資產資料待更新，持股比對採上次匯入的快照。</p>}
@@ -297,7 +303,9 @@ export function EventInbox() {
       {waiting ? <p role="status">正在比對持股與關注清單…</p> : <>
         <p aria-live="polite">顯示 {rows.length} 則，共收錄 {data.rows.length} 則。依發言時間由新到舊排列。</p>
         {!rows.length && personal && <button type="button" onClick={() => update({ q: '', symbol: '', category: '', personal: '0' })}>查看全部公告</button>}
-        <PageRows items={rows} size={20} render={visible => <div>
+        {!rows.length && symbol && !personal && !category
+          ? <p className="mx-empty">這段期間收錄的上市公司公告中，沒有 {symbol} 的紀錄。</p>
+          : <PageRows items={rows} size={20} render={visible => <div>
           {visible.map(item => <details key={item.symbol + item.announced_at + item.subject} className="mx-event">
             <summary>
               <time dateTime={item.announced_at}>{stamp(item.announced_at)}</time>
@@ -316,7 +324,7 @@ export function EventInbox() {
             </div>
             {add.isError && add.variables === item.symbol && <p role="alert">{add.error.message}</p>}
           </details>)}
-        </div>} />
+        </div>} />}
       </>}
       <p className="mx-footnote">{data.notice} {data.archive_days?.length > 0 && '存檔出表日 ' + data.archive_days.join('、')}</p>
     </>}

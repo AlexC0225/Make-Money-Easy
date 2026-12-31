@@ -4,7 +4,8 @@ import { Moon, Search, Settings, Sun, X } from 'lucide-react'
 import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
 import { tapeLink } from '../features/intraday/session'
-import { validationContext } from '../features/strategies/researchStrategy'
+import { stockLink, validationContext } from '../features/strategies/researchStrategy'
+import { companyHome, companyViews, researchView } from './researchNavigation'
 import { useDeskScope } from './scope'
 
 export type Theme = 'night' | 'day'
@@ -18,6 +19,9 @@ function SymbolSearch({ owner, tape }: { owner: string; tape: boolean }) {
   const ready = query === term.trim()
   const navigate = useNavigate()
   const [params] = useSearchParams()
+  const { pathname } = useLocation()
+  const view = pathname === '/research' ? researchView(params) : null
+  const twView = view === 'revenue' || view === 'disclosures' ? view : 'chart'
   const stocks = useQuery({
     queryKey: ['stock-search', query],
     queryFn: () => api.searchStocks(query, 10),
@@ -26,7 +30,7 @@ function SymbolSearch({ owner, tape }: { owner: string; tape: boolean }) {
   const us = /^[A-Z][A-Z0-9]{0,9}([.-][A-Z0-9]{1,4})?$/i.test(query)
   const results = [
     ...(us ? [{ symbol: query.toUpperCase(), name: '美股研究', view: 'us' }] : []),
-    ...(stocks.data ?? []).map(s => ({ symbol: s.code, name: s.name, view: 'chart' })),
+    ...(stocks.data ?? []).map(s => ({ symbol: s.code, name: s.name, view: twView })),
   ]
   const active = cursor < results.length ? cursor : 0
   function show() {
@@ -50,7 +54,8 @@ function SymbolSearch({ owner, tape }: { owner: string; tape: boolean }) {
   function open(row: typeof results[number]) {
     ref.current?.close()
     navigate(tape ? tapeLink(row.symbol, row.view === 'us' ? 'US' : 'TW', owner) + (params.get('group') === 'watch' ? '&group=watch' : '')
-      : '/research?' + new URLSearchParams({ view: row.view, symbol: row.symbol, owner }))
+      : row.view === 'us' ? '/research?' + new URLSearchParams({ view: row.view, symbol: row.symbol, owner })
+      : stockLink(row.view, params, owner, row.symbol))
   }
   return <>
     <button className="desk-search" type="button" aria-label="搜尋台美股" onClick={show}><Search size={16} /><span>搜尋台美股</span><kbd>/</kbd></button>
@@ -70,13 +75,16 @@ function SymbolSearch({ owner, tape }: { owner: string; tape: boolean }) {
       </form>
       {ready && results.map((row, index) => <button type="button" data-active={index === active} key={row.view + row.symbol} onClick={() => open(row)}>
         <strong>{row.symbol}</strong> {row.name}</button>)}
+      {!tape && ready && results[active] && results[active].view !== 'us' &&
+        <button type="button" onClick={() => open({ ...results[active], view: twView === 'chart' ? 'revenue' : 'chart' })}>
+          <strong>{twView === 'chart' ? '基本面' : '個股判讀'} →</strong> {results[active].symbol}</button>}
       {!tape && ready && results[active] && <button type="button" aria-label="開啟選取標的的分時走勢" onClick={() => {
         ref.current?.close()
         const stock = results[active]
         navigate(tapeLink(stock.symbol, stock.view === 'us' ? 'US' : 'TW', owner))
       }}><strong>分時走勢 ↗</strong> {results[active].symbol}</button>}
       {ready && results.length > 0 && <span role="status" className="desk-search-hint">
-        ↑ ↓ 選擇，Enter 開啟 {results[active].symbol}</span>}
+        ↑ ↓ 選擇，Enter 開啟 {results[active].symbol} {tape ? '分時走勢' : results[active].view === 'us' ? '美股研究' : companyViews[twView]}</span>}
       {ready && query && !results.length && <p role="status">{stocks.isFetching ? '查詢中…' : stocks.isError ? '無法查詢股票。' : '找不到標的。'}</p>}
       {tape ? <small>選擇後開啟分時走勢，報價可能延遲。</small> : us && <small>開啟美股研究只帶入代碼，按下分析後才會查詢所選行情來源。</small>}
     </dialog>
@@ -87,10 +95,10 @@ export function DeskHeader({ theme, onTheme }: { theme: Theme; onTheme: (theme: 
   const { pathname, hash } = useLocation()
   const action = useNavigationType()
   const [params] = useSearchParams()
-  const view = params.get('view')
+  const view = researchView(params)
   // Keep in-page edits, browser history and anchored links in control of their scroll.
   const page = [pathname, view, params.get('list'), params.get('candidate_industry'),
-    view === 'chart' ? params.get('symbol') : ''].join('|')
+    view && Object.hasOwn(companyViews, view) ? params.get('symbol') : ''].join('|')
   const previous = useRef(page)
   useLayoutEffect(() => {
     if (action === 'PUSH' && !hash && previous.current !== page) window.scrollTo(0, 0)
@@ -99,7 +107,8 @@ export function DeskHeader({ theme, onTheme }: { theme: Theme; onTheme: (theme: 
   const active = pathname === '/investments' ? (view === 'history' ? 'history' : view === 'paper' || view === 'journal' ? '' : 'home')
     : pathname.startsWith('/backtests') ? 'strategy'
     : pathname !== '/research' ? '' : view === 'watchlist' ? 'watchlist'
-    : view === 'intraday' ? 'intraday' : view === 'candidates' && !params.get('candidate_industry') ? 'picks'
+    : view && Object.hasOwn(companyViews, view) ? 'company'
+    : view === 'intraday' ? 'intraday' : view === 'candidates' ? 'picks'
     : view === 'validation' || view === 'backtest' || view === 'us-backtest' || view === 'compare' ? 'strategy' : 'explore'
   const nextTheme = theme === 'night' ? 'day' : 'night'
   const switchText = nextTheme === 'day' ? '切換至日間模式' : '切換至夜間模式'
@@ -110,6 +119,7 @@ export function DeskHeader({ theme, onTheme }: { theme: Theme; onTheme: (theme: 
     ['intraday', active === 'intraday' ? '/research?' + params : context.get('symbol') ? tapeLink(context.get('symbol')!, context.get('view') === 'us-backtest' ? 'US' : 'TW',
       scope, context.get('candidate_strategy')) : '/research?view=intraday&owner=' + scope, '盤中看盤'],
     ['explore', '/research?view=market', '市場盤後'],
+    ['company', companyHome(context, scope), '個股研究'],
     ['picks', '/research?view=candidates', '今日機會'],
     ['watchlist', '/research?view=watchlist' + ((active === 'intraday' && params.get('market') === 'US') ||
       (active === 'watchlist' && params.get('watch_market') === 'US') ? '&watch_market=US' : ''), '關注與決策'],

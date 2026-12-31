@@ -17,6 +17,7 @@ const BacktestComparisonPage = lazy(() => import('../features/backtests/Backtest
 const StrategyValidation = lazy(() => import('../features/strategies/StrategyValidation').then(module => ({ default: module.StrategyValidation })))
 const USResearch = lazy(() => import('../features/market/USResearch').then(module => ({ default: module.USResearch })))
 import { CloseDesk } from './CloseDesk'
+import { researchView } from './researchNavigation'
 
 export function ResearchPage() {
   const location = useLocation()
@@ -31,7 +32,8 @@ export function ResearchPage() {
     ?? (result.data && !result.data.is_portfolio ? result.data.stock_code : '')
   const [draft, setDraft] = useState({ value: selectedCode, code: selectedCode })
   const view = location.pathname === '/backtests/compare' ? 'compare'
-    : location.pathname.startsWith('/backtests') ? 'backtest' : params.get('view') ?? (localPersonalMode ? 'market' : 'candidates')
+    : location.pathname.startsWith('/backtests') ? 'backtest'
+    : localPersonalMode ? researchView(params) ?? 'market' : params.get('view') ?? 'candidates'
   if (localPersonalMode) return <CloseDesk requested={view} symbol={selectedCode} />
   const tabs = [['market', '市場總覽'], ['candidates', '精選股票'], ['chart', '行情與理由'], ['backtest', '回測驗證'], ['validation', '策略驗證'], ['us', '美股研究'], ['us-backtest', '美股回測'], ['watchlist', '我的關注']]
   function target(nextView: string) {

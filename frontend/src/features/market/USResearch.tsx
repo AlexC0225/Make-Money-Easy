@@ -125,7 +125,9 @@ function StudyForm({ initialSymbol, budget }: { initialSymbol: string, budget?: 
   const name = researchStrategy(fields)
   const endDate = fields.get('end_date') ?? ''
   function change(field: 'symbol' | 'source' | 'candidate_strategy' | 'end_date', value: string) {
-    const updated = new URLSearchParams(fields)
+    // BrowserRouter replaces the URL before its transition finishes rendering.
+    // Keep fast edits to other fields from restoring an earlier, partial ticker.
+    const updated = new URLSearchParams(localPersonalMode ? window.location.search : fields)
     updated.set(field, value)
     if (field === 'symbol') {
       setEditingSymbol(value)

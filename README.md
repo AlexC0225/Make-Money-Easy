@@ -19,6 +19,7 @@ docker compose up --build -d --wait
 | 比對 CCC 和 YA 的持股與現金 | [資產總覽](http://127.0.0.1:5173/investments) | [持有理由與風險](docs/guides/investment-analysis.md) |
 | 核對相鄰快照間的股數變化 | [股數紀錄](http://127.0.0.1:5173/investments?view=history) | [試算表同步與股數計算](docs/guides/personal-assets.md) |
 | 核對台股漲跌、產業、事件與美股異動 | [市場盤後](http://127.0.0.1:5173/research?view=market) | [資料涵蓋範圍](docs/guides/selection.md) |
+| 查一家公司的月營收、走勢與公告 | [個股研究 · 基本面](http://127.0.0.1:5173/research?view=revenue) | [個股判讀](docs/guides/technical-review.md) |
 | 查看量價和事件線索、試算部位 | [今日機會](http://127.0.0.1:5173/research?view=candidates) | [試算與驗證的差別](docs/guides/selection.md#試算與驗證的差別) |
 | 核對過去追蹤或略過的理由 | [關注與決策](http://127.0.0.1:5173/research?view=watchlist) | [追蹤與略過](docs/guides/selection.md#追蹤與略過) |
 | 確認已收哪些台股、哪些能分析 | [資料範圍](http://127.0.0.1:5173/research?view=coverage) | [三套規則與資料門檻](docs/guides/selection-rules.md) |

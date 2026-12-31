@@ -10,7 +10,7 @@
 .rr .rr-public h3 { margin:15px 0 0; }
 .rr p { font-size:14px; line-height:1.75; color:var(--dim); }
 .rr :is(small, figcaption, .rr-meta) { color:var(--dim); font-size:12px; line-height:1.65; }
-.rr .rr-between, .rr .rr-links, .rr-actions, .rr-meta { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; }
+.rr .rr-between, .rr-actions, .rr-meta { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; }
 .rr .rr-between { justify-content:space-between; }
 .rr :is(.rr-accent, .rr-meta b) { font-weight:600; color:var(--accent); font-size:13px; }
 .rr .rr-warning { color:var(--alert); }
@@ -52,13 +52,12 @@
 .rr-technical figcaption span+span::before { border-top:2px dashed var(--alert); }
 .rr p.rr-response { font-size:13px; margin-top:12px; }
 .rr .rr-response strong { color:var(--ink); font-weight:550; }
-.rr .rr-links { border-top:1px solid var(--line); margin-top:18px; padding:16px 0; gap:12px 20px; }
 @media(max-width:830px){
   .rr.rr-page { grid-template-columns:minmax(0,1fr); gap:22px; }
   .rr.rr-page aside { border-left:0; padding-left:0; display:contents; }
   .rr.rr-page .rr-plan { order:-1; }
   .rr.rr-page .rr-technical { border-top:1px solid var(--line); }
-  .rr.rr-page :is(.rr-links,p.rr-response) { margin-top:0; }
+  .rr.rr-page p.rr-response { margin-top:0; }
 }
 @media(max-width:460px){
   .rr .rr-usage { margin-left:0; }

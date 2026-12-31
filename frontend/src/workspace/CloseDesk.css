@@ -17,6 +17,8 @@
 .close-tabs { display:flex;align-items:center;gap:clamp(15px,2.3vw,38px);overflow:auto; border-bottom:1px solid var(--line); }
 .desk .close-desk .close-tabs a { display:block; white-space:nowrap; padding:5px 0 14px; color:var(--dim); border-bottom:2px solid transparent; font-weight:550; }
 .desk .close-desk .close-tabs a[aria-current],.desk .close-desk .close-tabs a:hover { text-decoration:none; color:var(--ink);border-color:var(--accent); }
+.desk .close-desk .research-tabs .research-jump { display:flex; align-items:center; gap:5px; margin-left:auto; color:var(--accent); }
+.desk .close-desk .research-tabs a:focus-visible { outline-offset:-2px; }
 .close-scope { display:inline-flex;gap:2px; align-items:center; padding:3px;background:var(--soft);border-radius:5px; }
 .desk .page-grid.close-desk.research-workspace .close-scope button {border:0;padding:5px 13px;color:var(--dim);font-size:13px;background:none;border-radius:3px;}
 .desk .page-grid.close-desk.research-workspace .close-scope button[aria-pressed=true] { background:var(--line2);color:var(--ink) }
@@ -141,4 +143,7 @@
   .desk .close-desk .close-tabs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0 6px; overflow:visible; }
   .desk .close-desk .close-tabs a { text-align:center; white-space:normal; }
   .desk .close-desk .close-tabs a:focus-visible { outline-offset:-2px; }
+  .desk .close-desk .research-tabs { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .desk .close-desk .research-tabs .research-jump { justify-content:center; margin:0; gap:2px; }
+  .desk .close-desk .research-tabs .research-jump svg { width:12px; }
 }

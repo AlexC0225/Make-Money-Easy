@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMarketEvents, type CompanyEvent } from './coverage'
 
@@ -26,8 +25,8 @@ function Story({ item }: { item: CompanyEvent }) {
   </details>
 }
 
-export function PulseEvents() {
-  const [filter, setFilter] = useState<typeof filters[number]>('全部')
+export function PulseEvents({ value, onChange }: { value: string | null; onChange: (value: string) => void }) {
+  const filter = filters.find(key => key === value) ?? '全部'
   const { data, isPending, isError, isFetching, refetch } = useMarketEvents()
   const rows = data?.rows.filter(row => filter === '全部' || filter === category(row)).slice(0, 3) ?? []
   return <div className="pulse-events">
@@ -35,7 +34,7 @@ export function PulseEvents() {
       <h2>最新事件</h2>
       <div className="pulse-row" role="group" aria-label="依公告主旨篩選">
         {filters.map(key => <button type="button" key={key} aria-pressed={key === filter}
-          onClick={() => setFilter(key)}>{key}</button>)}
+          onClick={() => onChange(key === '全部' ? '' : key)}>{key}</button>)}
       </div>
       <small className="pulse-end">上市公司 · 近七日依發言時間排序</small>
     </div>
@@ -53,7 +52,6 @@ export function PulseEvents() {
     </>}
     <div className="pulse-row pulse-more">
       <Link to="/research?view=disclosures&personal=0">查看全部公告 →</Link>
-      <Link to="/research?view=revenue">基本面與營收 →</Link>
     </div>
   </div>
 }

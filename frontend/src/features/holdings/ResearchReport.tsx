@@ -4,6 +4,7 @@ import { holdingKey, rules, useHoldingInsights, type HoldingReading } from './ho
 import { observations, statusText, useHoldingChecks, type HoldingCheck } from './holdingChecks'
 import { responses } from './holdingPlan'
 import { useHoldingResearch, type ResearchDocument, type Finding, type usePublicResearch } from './holdingResearch'
+import { useAssetScope } from '../portfolio/assetScope'
 import type { AssetOwner, AssetPosition } from '../portfolio/assetTypes'
 import './ResearchReport.css'
 
@@ -160,10 +161,23 @@ function CompanyReview({ owner, position, mode, onEdit, importedAt, reading }: P
   const plan = reading?.plan ?? review?.plan
   const technical = review?.technical ?? reading
   const us = position.currency === 'USD'
+  const [scope] = useAssetScope()
+  const etf = check && 'instrument_type' in check && check.instrument_type === 'ETF'
+  const study = (view: 'us' | 'chart' | 'revenue' | 'disclosures') =>
+    '/research?' + new URLSearchParams({ view, symbol: position.symbol, owner: scope })
   const edit = new URLSearchParams({ owner, detail: position.currency + ':' + position.symbol, edit: 'plan' })
   const rule = check ? check.exit_rule : plan?.exit_rule
   const hasNotes = !!(plan?.thesis || plan?.reasons.length || plan?.review || plan?.invalidation)
   const thesis = <section className="rr-plan" aria-label="個人持有計畫">
+    <nav className="rr-actions" aria-label="持股研究捷徑">
+      <Link to={study(us ? 'us' : 'chart')}>
+        {us ? '美股研究' : '台股個股判讀'} <ArrowUpRight size={14} />
+      </Link>
+      {!us && !etf && <>
+        <Link to={study('revenue')}>基本面</Link>
+        <Link to={study('disclosures')}>重大訊息</Link>
+      </>}
+    </nav>
     <div className="rr-between">
       {hasNotes || rule ? <h3>{owner} 的持有計畫</h3> : <small>自動追蹤行情，持有計畫選填。</small>}
       {wide ? <Link to={'/investments?' + edit} className="rr-text">編輯計畫 <ArrowUpRight size={14} /></Link> :
@@ -182,18 +196,7 @@ function CompanyReview({ owner, position, mode, onEdit, importedAt, reading }: P
       <p>觸發時的原定計畫&ensp;<strong>{responses[plan.response]}</strong></p>}
   </section>
   const evidence = <PublicResearch research={research} wide={wide} us={us} />
-  const context = <>
-    <Technical reading={technical} check={check} />
-    <div className="rr-links">
-      <Link to={`/research?view=${us ? 'us' : 'chart'}&symbol=${encodeURIComponent(position.symbol)}`}>
-        {us ? '美股研究' : '台股個股判讀'} <ArrowUpRight size={14} />
-      </Link>
-      {!us && <>
-        <Link to={`/research?view=revenue&symbol=${encodeURIComponent(position.symbol)}`}>月營收</Link>
-        <Link to={`/research?view=disclosures&symbol=${encodeURIComponent(position.symbol)}`}>重大訊息</Link>
-      </>}
-    </div>
-  </>
+  const context = <Technical reading={technical} check={check} />
   return wide ? <div className="rr rr-page">{evidence}<aside>{thesis}{context}</aside></div>
     : <div className="rr rr-drawer">{thesis}{context}{evidence}</div>
 }

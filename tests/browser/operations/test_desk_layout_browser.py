@@ -89,6 +89,63 @@ def test_asset_typography_and_exit_plan_controls(desk):
     assert_theme_stable(page, '.budget-number')
 
 
+def test_market_and_company_research_are_separate_destinations(desk):
+    from playwright.sync_api import expect
+
+    page, url = desk
+    as_of = dict(source='https://example.org/', published='2026-12-30', fetched_at='2026-12-30T12:00:00+08:00')
+    page.route('**/market/revenue', lambda route: route.fulfill(json={
+        **as_of, 'period': '2026-11', 'stale': False, 'rows': [
+            dict(symbol='1201', name='甲公司', industry='食品', revenue=120, mom=None, yoy=None),
+            dict(symbol='6589', name='乙公司', industry='測試 1201', revenue=999, mom=.2, yoy=.2),
+        ],
+    }))
+    page.route('**/market/events', lambda route: route.fulfill(json={
+        **as_of, 'start_date': '2026-12-24', 'end_date': '2026-12-30', 'live_available': True, 'notice': '',
+        'rows': [dict(**as_of, symbol='6589', name='乙公司', subject='EG12014 測試公告',
+                      origin='archive', announced_at=as_of['fetched_at'], category='其他', description='原文')],
+    }))
+    page.goto(url + '/investments?owner=YA')
+    main = page.get_by_role('navigation', name='主要功能')
+    company = page.get_by_role('navigation', name='個股研究')
+    market = page.get_by_role('navigation', name='市場盤後')
+    main.get_by_role('link', name='個股研究').click()
+    expect(page).to_have_title('基本面｜Make Money Easy')
+    expect(main.locator('[aria-current]')).to_have_text('個股研究')
+    expect(company.locator('[aria-current]')).to_have_text('基本面')
+    expect(market).to_have_count(0)
+    search = page.get_by_role('searchbox')
+    search.press_sequentially('1201')
+    expect(search).to_have_value('1201')
+    expect(page.get_by_text('6589 乙公司')).to_have_count(0)
+    page.get_by_role('link', name='1201 甲公司').click()
+    expect(page.get_by_role('heading', name='1201 甲公司')).to_be_visible()
+    expect(page.get_by_text('6589 乙公司')).to_have_count(0)
+    assert 'owner=YA' in page.url and 'symbol=1201' in page.url
+    for width in (320, 390, 561, 621, 768, 801, 861, 981, 1021, 1121, 1281, 1440):
+        page.set_viewport_size(dict(width=width, height=850))
+        check_width(page)
+        assert company.evaluate('e => e.scrollWidth <= e.clientWidth + 1')
+    company.get_by_role('link', name='公司事件').click()
+    expect(page.get_by_text('沒有 1201 的紀錄', exact=False)).to_be_visible()
+    expect(page.get_by_text('EG12014 測試公告')).to_have_count(0)
+    page.get_by_role('button', name='全部公告', exact=True).click()
+    expect(page.get_by_text('EG12014 測試公告')).to_be_visible()
+    search.press_sequentially('1201')
+    expect(search).to_have_value('1201')
+    expect(page.get_by_text('EG12014 測試公告')).to_have_count(0)
+    assert 'symbol=1201' in company.get_by_role('link', name='基本面').get_attribute('href')
+    main.get_by_role('link', name='市場盤後').click()
+    expect(main.locator('[aria-current]')).to_have_text('市場盤後')
+    expect(market.locator('[aria-current]')).to_have_text('盤後總覽')
+    expect(company).to_have_count(0)
+    market.get_by_role('link', name='基本面').click()
+    expect(page.get_by_role('link', name='1201 甲公司')).to_be_visible()
+    expect(main.locator('[aria-current]')).to_have_text('個股研究')
+    page.go_back()
+    expect(market.locator('[aria-current]')).to_have_text('盤後總覽')
+
+
 def test_research_navigation_search_and_refresh(desk):
     from playwright.sync_api import expect
 
@@ -117,24 +174,41 @@ def test_research_navigation_search_and_refresh(desk):
     }))
     page.route('**/market/events', lambda route: route.fulfill(status=503, json={}))
     page.locator('.reading-rule').filter(has_text='唐奇安').click()
-    tools = page.get_by_role('navigation', name='市場研究工具')
-    for tab in ('基本面', '事件', '個股判讀'):
+    tools = page.get_by_role('navigation', name='個股研究')
+    for tab in ('基本面', '公司事件', '個股判讀'):
         tools.get_by_role('link', name=tab).click()
+        expect(nav.locator('[aria-current=page]')).to_have_text('個股研究')
+        expect(tools.locator('[aria-current=page]')).to_have_text(tab)
         assert 'symbol=2331' in page.url and 'candidate_strategy=donchian_20_10' in page.url
-        if tab == '事件':
+        if tab == '公司事件':
             expect(page.get_by_role('alert')).to_contain_text('公司事件讀取失敗')
     expect(page.get_by_role('heading', name='測試 2331')).to_be_visible()
     expect(page.locator('.reading-rule[aria-pressed=true]')).to_contain_text('唐奇安')
-    page.get_by_role('link', name='月營收', exact=True).click()
+    tools.get_by_role('link', name='基本面', exact=True).click()
     page.get_by_placeholder('代碼、公司或產業').fill('2330')
     page.wait_for_url('**/research?view=revenue*&q=2330', timeout=5000)
     assert 'symbol=2331' not in page.url and 'candidate_strategy' not in page.url
-    assert 'symbol=2331' not in nav.get_by_role('link', name='策略驗證').get_attribute('href')
+    # The browser URL changes before React finishes rendering the new links.
+    expect(nav.get_by_role('link', name='策略驗證')).to_have_attribute(
+        'href', '/research?view=backtest&owner=CCC&symbol=2330')
+    expect(tools.get_by_role('link', name='個股判讀')).to_have_attribute(
+        'href', '/research?view=chart&symbol=2330&owner=CCC')
+    expect(tools.get_by_role('link', name='公司事件')).to_have_attribute(
+        'href', '/research?view=disclosures&symbol=2330&owner=CCC')
+    page.get_by_role('button', name='搜尋台美股').click()
+    lookup.get_by_role('textbox').fill('2330')
+    lookup.get_by_role('button', name='2330 測試 2330').click()
+    expect(page).to_have_title('基本面｜Make Money Easy')
+    expect(page.get_by_text('本期月報沒有 2330', exact=False)).to_be_visible()
+    assert 'symbol=2330' in page.url and 'candidate_strategy' not in page.url
     page.get_by_role('button', name='搜尋台美股').click()
     lookup.get_by_role('textbox').fill('aapl')
     expect(lookup.get_by_role('button', name='AAPL 美股研究')).to_be_visible()
     page.keyboard.press('Enter')
     expect(page).to_have_title('美股研究｜Make Money Easy')
+    expect(nav.locator('[aria-current=page]')).to_have_text('個股研究')
+    expect(tools.locator('[aria-current=page]')).to_have_text('美股研究')
+    assert 'symbol' not in tools.get_by_role('link', name='基本面').get_attribute('href')
     assert 'symbol=AAPL' in page.url
     page.goto(url + '/settings')
     history = page.get_by_role('region', name='同步任務歷史')

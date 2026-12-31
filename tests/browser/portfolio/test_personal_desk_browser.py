@@ -43,7 +43,7 @@ def test_theme_holdings_plan_and_return_to_scope(local_workspace, browser_page, 
     page, url = browser_page
     page.goto(url + '/')
     nav = page.get_by_role('navigation', name='主要功能')
-    expect(nav.get_by_role('link')).to_have_text(['資產總覽', '盤中看盤', '市場盤後', '今日機會', '關注與決策', '策略驗證', '股數紀錄'])
+    expect(nav.get_by_role('link')).to_have_text(['資產總覽', '盤中看盤', '市場盤後', '個股研究', '今日機會', '關注與決策', '策略驗證', '股數紀錄'])
     expect(page.locator('.desk')).to_have_attribute('data-theme', 'night')
     page.get_by_role('button', name='切換至日間模式').click()
     page.reload()

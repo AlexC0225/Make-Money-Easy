@@ -1,11 +1,22 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { PulseEvents } from '../features/market/PulseEvents'
 import {
   count, percent, turnover, useMarketPulse, volumeText,
   type MarketPulse, type PulseIndustry, type PulseMember, type USMovers,
 } from '../features/market/marketPulse'
 import './MarketPulse.css'
+
+// Back from a stock should restore the market snapshot without replaying each filter click.
+function usePulseFilter(key: 'market' | 'industry' | 'event') {
+  const [params, setParams] = useSearchParams()
+  function change(value: string) {
+    const next = new URLSearchParams(params)
+    if (value) next.set(key, value)
+    else next.delete(key)
+    setParams(next, { replace: true })
+  }
+  return [params.get(key), change] as const
+}
 
 function Sources({ market, us }: { market: MarketPulse | USMovers; us: boolean }) {
   const { as_of, expected, sources } = market
@@ -65,7 +76,7 @@ function Leaders({ rows, us = false }: { rows: PulseMember[]; us?: boolean }) {
 }
 
 function Industries({ sectors }: { sectors: PulseIndustry[] }) {
-  const [selected, setSelected] = useState('')
+  const [selected, setSelected] = usePulseFilter('industry')
   const active = sectors.find(row => row.industry === selected) ?? sectors[0]
   if (!active) return null
   const max = Math.max(...sectors.map(row => Math.abs(row.median_return))) || 1
@@ -106,7 +117,6 @@ function Taiwan({ data }: { data: MarketPulse }) {
     <div className="pulse-row pulse-range">
       <small>可比較 {count(data.compared)} / {count(data.total)} 檔。
         量比與突破需連續 21 個交易日，符合資料要求 {count(data.history_count)} 檔。</small>
-      <Link className="pulse-end" to="/research?view=coverage">資料範圍 →</Link>
     </div>
     {data.issue && <p className="close-warn" role="status">{data.issue}</p>}
     {data.gaps.length > 0 && <details className="pulse-gaps">
@@ -133,14 +143,16 @@ function US({ data, back }: { data: USMovers; back: () => void }) {
 }
 
 export function DailyBrief() {
-  const [us, setUS] = useState(false)
+  const [market, setMarket] = usePulseFilter('market')
+  const [event, setEvent] = usePulseFilter('event')
+  const us = market === 'US'
   const { data, isPending, isError, isFetching, refetch } = useMarketPulse()
   return <section className="market-pulse" aria-labelledby="market-pulse-title">
     <h1 id="market-pulse-title">市場盤後</h1>
     <div className="pulse-row pulse-bar">
       <div role="group" aria-label="切換市場" className="pulse-row">
-        <button type="button" aria-pressed={!us} onClick={() => setUS(false)}>台股 · 上市與上櫃</button>
-        <button type="button" aria-pressed={us} onClick={() => setUS(true)}>美股 · 異動榜</button>
+        <button type="button" aria-pressed={!us} onClick={() => setMarket('')}>台股 · 上市與上櫃</button>
+        <button type="button" aria-pressed={us} onClick={() => setMarket('US')}>美股 · 異動榜</button>
       </div>
       {data && <Sources market={us ? data.us : data} us={us} />}
     </div>
@@ -149,12 +161,8 @@ export function DailyBrief() {
       <span className="close-warn">市場摘要暫時無法更新。{data && '以下為先前取得的資料。'}</span>
       <button type="button" disabled={isFetching} onClick={() => refetch()}>重試市場摘要</button>
     </div>}
-    {data && (us ? <US data={data.us} back={() => setUS(false)} /> : <Taiwan data={data} />)}
-    {!us && !isPending && !data?.industries.length && <div className="pulse-row pulse-more">
-      <Link to="/research?view=industry">深入研究產業成分 →</Link>
-      {!data && <Link to="/research?view=coverage">資料範圍 →</Link>}
-    </div>}
-    {!us && <PulseEvents />}
+    {data && (us ? <US data={data.us} back={() => setMarket('')} /> : <Taiwan data={data} />)}
+    {!us && <PulseEvents value={event} onChange={setEvent} />}
     <div className="pulse-row pulse-foot">
       <small>放量採前 20 日均量的 1.5 倍，突破以收盤高於前 20 日最高價判斷。排行只供研究。</small>
       <Link className="close-cta pulse-end" to="/research?view=candidates">查看今日機會 →</Link>

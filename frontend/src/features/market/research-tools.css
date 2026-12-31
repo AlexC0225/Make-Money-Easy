@@ -5,6 +5,10 @@
 .desk .evidence-row { gap:12px; container-type:inline-size; }
 .desk .evidence-metrics { display:grid; grid-template-columns:1.55fr 1fr 1fr; gap:8px 12px; }
 .desk .evidence-row details summary { padding-block:6px; }
+.desk .evidence-company .evidence-row { border:0; border-top:1px solid var(--line); padding:16px 0 0; background:none; }
+.desk .evidence-company .evidence-metrics { max-width:780px; }
+.desk .evidence-company .evidence-metrics b { font-size:clamp(18px,2vw,26px); }
+.desk .evidence-controls > a { padding-block:10px; }
 @container (max-width:340px) {
   .desk .evidence-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .evidence-metrics > span:first-child { grid-column:1/-1; }

@@ -2,6 +2,14 @@ import { coverageRules } from '../market/coverage'
 
 export const defaultResearchStrategy = 'sma200_trend'
 
+// A complete Taiwan company code can follow the user across tabs. Free text
+// (e.g. part of a company name or an announcement) stays in its own filter.
+export function companyFilterCode(params: URLSearchParams) {
+  const view = params.get('view')
+  const term = params.get('q')?.trim() ?? ''
+  return (view === 'revenue' || view === 'disclosures') && /^\d{4}$/.test(term) ? term : ''
+}
+
 export function researchStrategy(params: URLSearchParams, preserveBatch = true) {
   const key = params.get('candidate_strategy') ?? ''
   if (preserveBatch && params.has('candidate_batch') && key) return key
@@ -25,7 +33,7 @@ export function stockLink(view: string, params: URLSearchParams, owner: string, 
   if (['chart', 'revenue', 'disclosures'].includes(view) && /^\d/.test(symbol)) {
     next.set('symbol', symbol)
     const rule = params.get('candidate_strategy')
-    if (symbol === params.get('symbol') && rule && Object.hasOwn(coverageRules, rule)) {
+    if (symbol === (params.get('candidate_code') || params.get('symbol')) && rule && Object.hasOwn(coverageRules, rule)) {
       next.set('candidate_strategy', rule)
     }
   }
@@ -41,7 +49,7 @@ export function clearResearchStock(params: URLSearchParams) {
 export function validationContext(pathname: string, params: URLSearchParams, owner: string) {
   const selected = pathname === '/research' || pathname.startsWith('/backtests')
   const view = selected ? params.get('view') : null
-  const symbol = selected ? (params.get('candidate_code') ?? params.get('symbol'))?.trim().toUpperCase() : null
+  const symbol = selected ? (params.get('candidate_code') ?? params.get('symbol') ?? companyFilterCode(params)).trim().toUpperCase() : null
   const us = view === 'us' || view === 'us-backtest' || ((view === 'candidates' || view === 'intraday') && params.get('market') === 'US')
   const mode = us ? 'us-backtest' : view === 'validation' ? 'validation'
     : symbol || view === 'backtest' || pathname.startsWith('/backtests') ? 'backtest' : 'validation'

@@ -55,6 +55,8 @@ def test_public_market_page_with_no_account_snapshot(local_workspace, browser_pa
     desk.get_by_text('展開核對', exact=True).click()
     expect(desk.get_by_text('甲公司的公告全文')).to_be_visible()
     expect(desk.locator('a[href="' + SOURCE + '"]').first).to_be_visible()
+    expect(desk.get_by_role('link', name='核對基本面')).to_have_attribute('href', '/research?view=revenue&symbol=2330')
+    expect(desk.get_by_role('link', name='基本面與營收')).to_have_count(0)
     desk.get_by_role('button', name='美股 · 異動榜').click()
     expect(desk.get_by_text('1 檔放量突破', exact=False)).to_be_visible()
     expect(desk.locator('a[href="/research?view=us&symbol=AAPL"]').first).to_be_visible()
@@ -66,6 +68,36 @@ def test_public_market_page_with_no_account_snapshot(local_workspace, browser_pa
     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1')
     assert not any(path in request for request in requests
                    for path in ('/api/v1/personal-assets', '/api/v1/desk/opportunities', '/api/v1/market/coverage'))
+
+    # Stock pages may request coverage and account data. Only the market overview above is public.
+    def expect_taiwan_filters():
+        expect(desk.get_by_role('button', name='電子業')).to_have_attribute('aria-pressed', 'true')
+        expect(desk.get_by_role('button', name='營運', exact=True)).to_have_attribute('aria-pressed', 'true')
+        expect(desk.get_by_text('更正公告')).to_have_count(0)
+        expect(desk.locator('.pulse-leaders a[href="/research?view=chart&symbol=2317"]')).to_be_visible()
+
+    expect_taiwan_filters()
+    desk.locator('.pulse-leaders a').first.click()
+    page.wait_for_url('**/research?view=chart&symbol=2317*')
+    page.go_back()
+    expect_taiwan_filters()
+    desk.get_by_role('button', name='美股 · 異動榜').click()
+    desk.locator('.pulse-leaders a[href="/research?view=us&symbol=AAPL"]').click()
+    page.wait_for_url('**/research?view=us&symbol=AAPL*')
+    page.go_back()
+    expect(desk.get_by_role('button', name='美股 · 異動榜')).to_have_attribute('aria-pressed', 'true')
+    expect(desk.locator('.pulse-leaders a[href="/research?view=us&symbol=AAPL"]')).to_be_visible()
+    page.set_viewport_size({'width': 1440, 'height': 900})
+    desk.get_by_role('button', name='台股 · 上市與上櫃').click()
+    expect_taiwan_filters()
+    page.route('**/market/revenue', lambda route: route.fulfill(status=503, json={}))
+    desk.get_by_text('展開核對', exact=True).click()
+    desk.get_by_role('link', name='核對基本面').click()
+    page.wait_for_url('**/research?view=revenue&symbol=2330*')
+    page.go_back()
+    expect_taiwan_filters()
+    desk.get_by_role('button', name='全部', exact=True).click()
+    expect(desk.get_by_text('更正公告')).to_be_visible()
 
 
 def test_market_summary_and_event_outages_are_independent(local_workspace, browser_page, monkeypatch):

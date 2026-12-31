@@ -77,9 +77,8 @@ export function StockReading({ symbol }: { symbol: string }) {
               !query.isFetching && !query.error && <p>暫無可繪製的日線。<Link to="/research?view=coverage">查看資料缺口</Link></p>}
             <small className="reading-note">原始日線，除權息和拆分可能影響判讀。條件符合時仍需核對持有理由。</small>
             <div className="close-actions">
-              <Link to={stockLink('revenue', params, scope, symbol)}>月營收</Link>
-              <Link to={stockLink('disclosures', params, scope, symbol)}>公司事件</Link>
-              <Link to={'/research?view=industry&industry=' + encodeURIComponent(stock.industry)}>同業表現</Link>
+              {stock.industry && <Link to={'/research?view=industry&industry=' + encodeURIComponent(stock.industry) + '&owner=' + scope}>
+                上市同業表現 →</Link>}
               {localPersonalMode && <BreakoutStudy key={scope + stock.code} stock={stock} owner={scope} label="放量突破回測" />}
             </div>
           </div>

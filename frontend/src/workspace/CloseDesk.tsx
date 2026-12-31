@@ -1,11 +1,13 @@
 import { lazy, Suspense } from 'react'
+import { ArrowRight } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { coverageRules } from '../features/market/coverage'
 import { MarketEvidence } from '../features/market/MarketEvidence'
 import { ResearchWatchlist } from '../features/market/ResearchWatchlist'
-import { researchStrategy, stockLink, validationContext } from '../features/strategies/researchStrategy'
+import { companyFilterCode, researchStrategy, stockLink, validationContext } from '../features/strategies/researchStrategy'
 import { useDeskScope } from './scope'
 import { DailyBrief } from './DailyBrief'
+import { companyViews, marketLink, marketViews } from './researchNavigation'
 import './CloseDesk.css'
 
 const Tape = lazy(() => import('../features/intraday/TradingTape').then(m => ({ default: m.TradingTape })))
@@ -21,10 +23,6 @@ const Compare = lazy(() => import('../features/backtests/BacktestComparisonPage'
 const Replay = lazy(() => import('../features/strategies/StrategyValidation').then(m => ({ default: m.StrategyValidation })))
 const US = lazy(() => import('../features/market/USResearch').then(m => ({ default: m.USResearch })))
 
-const pages: Record<string, string> = {
-  industry: '產業強弱', revenue: '基本面', disclosures: '事件',
-  chart: '個股判讀', coverage: '資料範圍', us: '美股研究',
-}
 const tests: Record<string, string> = { backtest: '台股個股回測', validation: '台股逐日選股', 'us-backtest': '美股個股回測' }
 const descriptions: Record<string, string> = {
   donchian_20_10: '收盤突破前 20 日高點，跌破前 10 日低點退出。',
@@ -72,18 +70,36 @@ function StrategyLab({ view, symbol }: { view: string; symbol: string }) {
   </div>
 }
 
-export function CloseDesk({ requested, symbol }: { requested: string; symbol: string }) {
+function ResearchTabs({ view, symbol }: { view: string; symbol: string }) {
   const [params] = useSearchParams()
   const { scope } = useDeskScope()
-  const industry = params.get('candidate_industry')
-  const view = requested === 'candidates' && industry ? 'industry' : requested
-  const lab = Object.hasOwn(tests, view) || view === 'compare'
-  const target = (key: string) => stockLink(key, params, scope, view === 'us' ? '' : symbol)
-  return <div className="page-grid research-workspace close-desk">
-    {Object.hasOwn(pages, view) && <nav className="close-tabs" aria-label="市場研究工具">
-      {Object.entries(pages).map(([key, label]) => <Link key={key} to={target(key)}
+  if (Object.hasOwn(companyViews, view)) {
+    const code = view === 'us' ? '' : symbol || companyFilterCode(params)
+    return <nav className="close-tabs research-tabs" aria-label="個股研究">
+      {Object.entries(companyViews).map(([key, label]) => <Link key={key}
+        to={view === key ? '/research?' + params : stockLink(key, params, scope, code)}
         aria-current={view === key ? 'page' : undefined}>{label}</Link>)}
-    </nav>}
+    </nav>
+  }
+  const us = view === 'market' && params.get('market') === 'US'
+  return <nav className="close-tabs research-tabs" aria-label="市場盤後">
+    {Object.entries(marketViews).map(([key, label]) => <Link key={key}
+      to={view === key ? '/research?' + params : marketLink(key, params)}
+      aria-current={view === key ? 'page' : undefined}>{us && key !== 'market' ? (key === 'industry' ? '台股產業' : '台股範圍') : label}</Link>)}
+    <Link className="research-jump" to={stockLink(us ? 'us' : 'revenue', params, scope)}>
+      {us ? '美股研究' : '基本面'} <ArrowRight size={15} aria-hidden="true" />
+    </Link>
+  </nav>
+}
+
+export function CloseDesk({ requested: view, symbol }: { requested: string; symbol: string }) {
+  const [params] = useSearchParams()
+  const { scope } = useDeskScope()
+  const lab = Object.hasOwn(tests, view) || view === 'compare'
+  const market = Object.hasOwn(marketViews, view)
+  const company = Object.hasOwn(companyViews, view)
+  return <div className="page-grid research-workspace close-desk">
+    {(market || company) && <ResearchTabs view={view} symbol={symbol} />}
     <Suspense fallback={<p role="status">正在載入…</p>}>
       {lab ? <StrategyLab view={view} symbol={symbol} />
         : view === 'intraday' ? <Tape /> : view === 'industry' ? <Industry /> : view === 'coverage' ? <Coverage />
