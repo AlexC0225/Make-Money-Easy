@@ -1,8 +1,12 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from backend.api.deps import get_db_session
-from backend.schemas.market import MarketCoverageRead, MarketEventsRead, MarketOverviewRead
+from backend.db.repositories.stock_repository import StockRepository
+from backend.schemas.market import IntradayRead, MarketCoverageRead, MarketEventsRead, MarketOverviewRead
+from backend.services.market import intraday
 from backend.services.market.market_service import MarketService, MarketServiceError
 from backend.services.market.market_breadth import market_breadth
 from backend.services.market.market_coverage import market_coverage
@@ -12,6 +16,24 @@ from backend.services.evidence.listed_disclosures import DisclosureUnavailable, 
 from backend.services.market.trading_calendar_service import TradingCalendarServiceError
 
 router = APIRouter(prefix="/market", tags=["market"])
+
+
+@router.get('/intraday', response_model=IntradayRead)
+def get_intraday(market: Literal['TW', 'US'], symbol: str = Query(min_length=1, max_length=12),
+                 db: Session = Depends(get_db_session)):
+    try:
+        symbol = intraday.normalize_code(market, symbol)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    stock = StockRepository(db).get_by_code(symbol) if market == 'TW' else None
+    venue = stock.market if stock else None
+    db.rollback()  # Release the read transaction before waiting for an external quote.
+    try:
+        return intraday.read_chart(market, symbol, venue)
+    except intraday.SymbolNotFound as exc:
+        raise HTTPException(404, 'Yahoo Finance 查無此代碼的分時行情，請核對市場與代碼。') from exc
+    except intraday.ChartUnavailable as exc:
+        raise HTTPException(502, 'Yahoo Finance 暫時無法提供可驗證的分時行情，請稍後重試。') from exc
 
 
 @router.get('/revenue')

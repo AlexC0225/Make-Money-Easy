@@ -4,6 +4,34 @@ from typing import Literal
 from pydantic import BaseModel
 
 
+class IntradayBar(BaseModel):
+    time: int
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: int | None
+
+
+class IntradayRead(BaseModel):
+    """All timestamps are Unix seconds. Session dates use the exchange time zone."""
+
+    market: Literal['TW', 'US']
+    symbol: str
+    provider_symbol: str
+    currency: Literal['TWD', 'USD']
+    source: Literal['Yahoo Finance'] = 'Yahoo Finance'
+    timezone: Literal['Asia/Taipei', 'America/New_York']
+    session_date: date
+    session_start: int
+    session_end: int
+    as_of: int
+    fetched_at: int
+    previous_close: float | None
+    bars: list[IntradayBar]
+    warning: str | None = None
+
+
 class MarketLeaderItem(BaseModel):
     code: str
     name: str
