@@ -66,10 +66,13 @@ export function sessionChange(data: Session) {
 
 // Compare with the market clock, never with the time a cached response arrived.
 export function sessionStatus(data: Session, now: number) {
-  const lag = Math.max(0, Math.floor((Math.min(data.session_end, now) - data.as_of) / 60))
-  if (now >= data.session_end + 60) {
+  const observed = Math.max(now, data.fetched_at)
+  const lag = Math.max(0, Math.floor((Math.min(data.session_end, observed) - data.as_of) / 60))
+  if (observed >= data.session_end + 60) {
     return lag > 1 ? '歷史行情 · 尾段缺資料' : '最近交易日'
   }
+  if (data.source === 'Yahoo 股市' && observed < data.session_end &&
+    Math.floor(data.as_of / 60) === Math.floor(observed / 60)) return '本分鐘更新中'
   return lag > 0 ? '行情落後約 ' + lag + ' 分鐘' : '最新一筆 · 可能延遲'
 }
 

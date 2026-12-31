@@ -84,6 +84,58 @@ def test_intraday_search_outage_retry_and_us_strategy(local_workspace, browser_p
     assert all(key in page.url for key in ('view=us-backtest', 'symbol=AAPL', 'owner=CCC'))
 
 
+def test_tw_intraday_current_minute_cached_warning_and_delayed_feed(local_workspace, browser_page):
+    from playwright.sync_api import expect
+
+    page, url = browser_page
+    now = datetime(2026, 12, 30, 9, 44, 20, tzinfo=ZoneInfo('Asia/Taipei'))
+    page.clock.set_fixed_time(now)
+    delayed = session(now.replace(second=0), 'TW', '2330')
+    delayed.update(source='Yahoo Finance', fetched_at=int(now.timestamp()))
+    bar = dict(time=int(now.replace(second=0).timestamp()), open=106, high=108, low=105, close=107, volume=100)
+    feed = dict(delayed, source='Yahoo 股市', as_of=bar['time'], bars=[*delayed['bars'], bar])
+    page.route('**/market/intraday?*', lambda route: route.fulfill(json=feed))
+    page.route('**/stocks/search?*', lambda route: route.fulfill(json=[]))
+    page.route('**/personal-assets/research', lambda route: route.fulfill(status=503, json={}))
+    page.goto(url + '/research?view=intraday&market=TW&symbol=2330&owner=CCC')
+    main = page.locator('.tape-main')
+    stamp = main.locator('.tape-stamp')
+    retry = main.get_by_role('button', name='重新讀取', exact=True)
+    alert = main.get_by_role('alert')
+    expect(stamp).to_contain_text('Yahoo 股市 · 2330.TW')
+    expect(stamp).to_contain_text('本分鐘更新中')
+    expect(stamp).to_contain_text('2026-12-30 09:44')
+    expect(main.locator('.sc-reading')).to_contain_text('收 107.00')
+
+    feed['warning'] = 'Yahoo 股市更新失敗，顯示上次取得的分時快取。'
+    retry.click()
+    expect(alert).to_contain_text(feed['warning'])
+    expect(stamp).to_contain_text('上次取得的行情')
+    expect(stamp).to_contain_text('2026-12-30 09:44')
+    expect(main.get_by_role('img', name='台北時間')).to_be_visible()
+    expect(main.locator('.sc-reading')).to_contain_text('收 107.00')
+
+    feed['warning'] = None
+    bar['close'] = 108
+    retry.click()
+    expect(main.locator('.sc-reading')).to_contain_text('收 108.00')
+    expect(stamp).to_contain_text('本分鐘更新中')
+    expect(alert).to_have_count(0)
+
+    # The previous minute's last tick is only 21 seconds old.
+    bar['time'] -= 1
+    feed['as_of'] = bar['time']
+    page.reload()
+    expect(stamp).to_contain_text('2026-12-30 09:43')
+    expect(stamp).not_to_contain_text('本分鐘更新中')
+
+    feed = delayed
+    page.reload()
+    expect(stamp).to_contain_text('Yahoo Finance · 2330.TW')
+    expect(stamp).to_contain_text('2026-12-30 09:24')
+    expect(stamp).to_contain_text('行情落後約 20 分鐘')
+
+
 def test_intraday_market_switch_isolates_holdings_and_polling(local_workspace, browser_page):
     from playwright.sync_api import expect
     from backend.services.portfolio import personal_assets

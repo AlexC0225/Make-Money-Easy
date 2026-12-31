@@ -16,6 +16,7 @@
 .desk .tape .tape-name h1 { font-size:23px; font-weight:650; overflow-wrap:anywhere; }
 .tape-name span, .tape-stamp {font-size:13px;color:var(--dim)}
 .desk .tape .tape-stamp b { color:var(--alert);font-weight:600; }
+.desk .tape .tape-late { color:var(--alert); }
 .desk .tape .tape-price { margin:8px 0 6px; gap:12px; align-items:baseline; }
 .tape-price strong {font-family:var(--gross-font);font-size:clamp(29px,2.4vw,40px);letter-spacing:-.02em;font-weight:600;line-height:1.2;}
 .tape-price b { font-size:16px; font-weight:600; }

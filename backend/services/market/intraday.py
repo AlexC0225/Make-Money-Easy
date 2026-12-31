@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 import requests
 
 from backend.schemas.market import IntradayBar, IntradayRead
+from backend.services.market import taiwan_intraday
 from backend.services.market.instrument_currency import FOREIGN_ETF_REASON, is_foreign_etf
 from backend.services.market.us_daily import NY, normalize_symbol
 from backend.services.market.us_sessions import session_close, supports_year
@@ -157,6 +158,30 @@ def _fetch(market, symbol, provider_symbol):
         raise ChartUnavailable from exc
 
 
+def _latest(market, symbol, provider_symbol):
+    now = int(unix_time())
+    local = None
+    if market == 'TW' and taiwan_intraday.market_window(now):
+        result = taiwan_intraday.read(provider_symbol, now)
+        if result is not None:
+            try:
+                local = _parse(result, market, symbol, provider_symbol, int(unix_time()))
+            except ChartUnavailable:
+                pass
+            else:
+                local.source = 'Yahoo 股市'
+                if local.fetched_at - local.as_of < 180:
+                    return local
+    # Compare complete series; never splice volumes or partial candles across feeds.
+    try:
+        standard = _fetch(market, symbol, provider_symbol)
+    except ChartUnavailable:
+        if local is None:
+            raise
+        return local
+    return local if local and local.as_of >= standard.as_of else standard
+
+
 class _Snapshot:
     def __init__(self):
         self.lock = Lock()
@@ -168,13 +193,19 @@ class _Snapshot:
     def refresh(self, market, symbol, candidates):
         for provider_symbol in candidates:
             try:
-                self.chart = _fetch(market, symbol, provider_symbol)
+                incoming = _latest(market, symbol, provider_symbol)
             except SymbolNotFound:
                 self.failure = SymbolNotFound
                 continue
             except ChartUnavailable:
                 self.failure = ChartUnavailable
                 break
+            if (self.chart and self.chart.as_of > incoming.as_of
+                    and monotonic() < self.stale_until):
+                # A temporary fallback to a delayed feed must not rewind a chart.
+                self.failure = ChartUnavailable
+                break
+            self.chart = incoming
             self.failure = None
             self.stale_until = monotonic() + _STALE_SECONDS
             break
@@ -190,7 +221,7 @@ def read_chart(market: str, symbol: str, venue: str | None) -> IntradayRead:
     candidates = _provider_symbols(market, symbol, venue)
     with _lock:
         entry = _snapshot(candidates)
-    # One outbound refresh per ticker even when several members open the same chart.
+    # Coalesce refreshes even when several members open the same chart.
     with entry.lock:
         if monotonic() >= entry.refresh_at:
             entry.refresh(market, symbol, candidates)
@@ -198,5 +229,5 @@ def read_chart(market: str, symbol: str, venue: str | None) -> IntradayRead:
             if entry.chart is None or monotonic() >= entry.stale_until or entry.failure is SymbolNotFound:
                 raise entry.failure
             return entry.chart.model_copy(update={
-                'warning': 'Yahoo Finance 更新失敗，顯示上次取得的分時快取，請留意資料時間。'})
+                'warning': f'{entry.chart.source} 未取得更新行情，顯示上次取得的分時快取，請留意資料時間。'})
         return entry.chart

@@ -162,9 +162,14 @@ export function TradingTape() {
           const d = q.data
           const ch = d && sessionChange(d)
           const active = keyOf(row) === selection
+          const late = d && inWindow(market, now) && now - d.as_of >= 180
+          const quoteTime = d && clockTime(d.as_of, d.timezone)
           return <Link key={keyOf(row)} className="tape-row" to={tapeLink(row.symbol, row.market, scope, active ? rule : null)}
+            title={d && [d.source, d.session_date, quoteTime, city + '時間'].join(' ')}
             aria-current={active ? 'true' : undefined}>
-            <span><b>{row.symbol}</b><small>{row.name && row.name !== row.symbol ? row.name : row.market === 'US' ? '美股' : '台股'}</small></span>
+            <span><b>{row.symbol}</b><small className={late ? 'tape-late' : undefined}>
+              {late ? (now > d.session_end + 1800 ? d.session_date.slice(5) : '截至 ' + quoteTime) :
+                row.name && row.name !== row.symbol ? row.name : marketName}</small></span>
             <span><b>{quotePrice(d?.bars.at(-1)?.close)}</b><small className={ch?.direction}>
               {q.isError || d?.warning ? '更新失敗' : q.isPending ? '讀取中' : ch?.pct ?? '—'}</small></span>
           </Link>
@@ -189,17 +194,19 @@ export function TradingTape() {
             {change && <b className={change.direction}>{change.amount}（{change.pct}）</b>}
           </div>
           <div className="tape-stamp">
-            <b>{data.warning || current.isError ? '上次取得的行情' : sessionStatus(data, now)}</b>
+            <b>{data.warning || current.isError || current.isPaused ? '上次取得的行情' : sessionStatus(data, now)}</b>
             <span>{data.session_date} {clockTime(data.as_of, data.timezone)} {city}時間</span>
             <span>{data.source} · {data.provider_symbol}</span>
+            {data.source === 'Yahoo Finance' && data.market === 'TW' && inWindow('TW', now) &&
+              <span className="tape-late">備援行情</span>}
           </div>
         </>}
       </header>
       {!data && current.isPending && <p role="status">讀取分時走勢中…</p>}
       {(current.isError || data?.warning || current.isPaused) && <p className="tape-error" role="alert">
-        {current.isPaused ? '目前離線。' : data?.warning || 'Yahoo Finance 暫時無法提供這檔股票的分時走勢。'}
+        {current.isPaused ? '目前離線。' : data?.warning || (market === 'TW' ? 'Yahoo 股市及 Yahoo Finance' : 'Yahoo Finance') + ' 暫時無法提供這檔股票的分時走勢。'}
         {!data && current.error?.message && ' ' + current.error.message}
-        {data && ' 目前保留上次取得的資料。'}
+        {data && !data.warning && ' 目前保留上次取得的資料。'}
       </p>}
       {data && <>
         <SessionChart data={data} />

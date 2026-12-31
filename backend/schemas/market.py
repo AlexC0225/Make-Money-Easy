@@ -20,7 +20,7 @@ class IntradayRead(BaseModel):
     symbol: str
     provider_symbol: str
     currency: Literal['TWD', 'USD']
-    source: Literal['Yahoo Finance'] = 'Yahoo Finance'
+    source: Literal['Yahoo Finance', 'Yahoo 股市'] = 'Yahoo Finance'
     timezone: Literal['Asia/Taipei', 'America/New_York']
     session_date: date
     session_start: int

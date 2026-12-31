@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+import json
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
@@ -8,7 +9,7 @@ import requests
 
 from backend.db.models.stock import Stock
 from backend.db.session import get_session_factory
-from backend.services.market import intraday
+from backend.services.market import intraday, taiwan_intraday
 
 
 URL = '/api/v1/market/intraday'
@@ -40,12 +41,26 @@ MISSING = {'chart': {'result': None, 'error': {'code': 'Not Found', 'description
 def yahoo(monkeypatch):
     intraday._snapshot.cache_clear()
     monkeypatch.setattr(intraday, '_blocked_until', 0)
-    source = SimpleNamespace(clock=0, calls=[], replies=[])
+    monkeypatch.setattr(taiwan_intraday, '_retry_at', 0)
+    source = SimpleNamespace(clock=0, calls=[], replies=[], pages=[], page_calls=[])
     monkeypatch.setattr(intraday, 'monotonic', lambda: source.clock)
-    monkeypatch.setattr(intraday, 'unix_time', lambda: END + 86400 * 300 + source.clock)
+    monkeypatch.setattr(taiwan_intraday, 'monotonic', lambda: source.clock)
+    monkeypatch.setattr(intraday, 'unix_time', lambda: source.now + source.clock)
+    source.now = END + 86400 * 300
 
     def get(session, url, **kwargs):
         assert not session.trust_env
+        if url.startswith('https://tw.stock.yahoo.com/quote/'):
+            assert kwargs['stream'] and not kwargs['allow_redirects'] and kwargs['timeout']
+            source.page_calls.append(url.rsplit('/', 1)[-1])
+            if not source.pages:
+                raise requests.Timeout('private payload')
+            status, page = source.pages.pop(0)
+            reply = requests.Response()
+            reply.status_code = status
+            reply._content = page.encode('utf-8')
+            reply._content_consumed = True
+            return reply
         assert url.startswith('https://query1.finance.yahoo.com/v8/finance/chart/')
         assert kwargs['params'] == {'interval': '1m', 'range': '1d', 'includePrePost': 'false'}
         assert not kwargs['allow_redirects'] and kwargs['timeout']
@@ -175,3 +190,83 @@ def test_refresh_is_coalesced_and_failure_cache_is_bounded_to_same_ticker(yahoo)
         read()
     yahoo.clock += 51
     assert read().warning is None and len(yahoo.calls) == 5
+
+
+def quote_page(ticker='2330.TW', *, volume='26000', stamps=None, prices=None, **metadata):
+    meta = dict(range='1d', exchange='TWO' if ticker.endswith('.TWO') else 'TAI', quoteType='EQUITY',
+                currentTradingPeriod={'regular': {'start': START, 'end': END}})
+    meta.update(metadata)
+    result = chart(ticker, stamps or [START, START + 60, START + 120, START + 180],
+                   prices or [None, 100, 102, 104], [None, 12, 10, 4],
+                   instrumentType=None, **meta)['chart']['result'][0]
+    result['quote'] = {'volume': volume}
+    return '<script>root.App.main = {"ignored":undefined,"MarketChartStore":' + json.dumps(
+        {'libra': {ticker: result}}) + '};</script>'
+
+
+@pytest.mark.parametrize('ticker,venue,kind', [
+    ('2330.TW', 'TSEC', 'EQUITY'), ('6488.TWO', 'OTC', 'EQUITY'), ('0050.TW', 'TWSE', 'ETF'),
+])
+def test_tw_local_minute_ends_are_start_labelled_with_shares(yahoo, ticker, venue, kind):
+    yahoo.now = START + 128
+    yahoo.pages.append((200, quote_page(ticker, quoteType=kind)))
+    series = intraday.read_chart('TW', ticker.split('.')[0], venue)
+    assert series.source == 'Yahoo 股市' and series.provider_symbol == ticker
+    assert series.as_of == START + 120 < series.fetched_at
+    assert [(b.time, b.close, b.volume) for b in series.bars] == [
+        (START, 100, 12000), (START + 60, 102, 10000), (START + 120, 104, 4000)]
+    assert yahoo.page_calls == [ticker] and yahoo.calls == []
+
+
+@pytest.mark.parametrize('page', [
+    'no data', '"MarketChartStore": bad', quote_page('6488.TWO'), quote_page(currency='USD'),
+    quote_page(exchange='TWO'), quote_page(dataGranularity='5m'), quote_page(quoteType='INDEX'),
+    quote_page(prices=[98, 100, 102, 104]), quote_page(stamps=[START, START + 30, START + 120, START + 180]),
+    quote_page(stamps=[START, START + 60, START + 60, START + 120]),
+    quote_page(currentTradingPeriod={'regular': {'start': START - 86400, 'end': END - 86400}}),
+])
+def test_unrecognized_tw_page_uses_separately_labelled_series(yahoo, page):
+    yahoo.now = START + 128
+    yahoo.pages.append((200, page))
+    yahoo.replies.append((200, chart()))
+    result = intraday.read_chart('TW', '2330', 'TSEC')
+    assert result.source == 'Yahoo Finance' and result.as_of == START
+    assert len(result.bars) == 1 and yahoo.calls == ['2330.TW']
+
+
+def test_volume_unit_must_be_verifiable_and_no_future_rows(yahoo):
+    yahoo.now = START + 66
+    yahoo.pages.append((200, quote_page(volume='26')))
+    result = intraday.read_chart('TW', '2330', 'TSEC')
+    assert [b.time for b in result.bars] == [START, START + 60]
+    assert all(b.volume is None for b in result.bars)
+
+
+def test_cached_tw_chart_does_not_move_backward_when_falling_back(yahoo):
+    yahoo.now = START + 128
+    yahoo.pages.extend([(200, quote_page()), (429, 'private'), (200, quote_page())])
+    yahoo.replies.extend([(200, chart()), (200, chart())])
+    original = intraday.read_chart('TW', '2330', 'TSEC')
+    yahoo.clock = 61
+    cached = intraday.read_chart('TW', '2330', 'TSEC')
+    assert cached.source == 'Yahoo 股市' and cached.bars == original.bars
+    assert '快取' in cached.warning and cached.fetched_at == original.fetched_at
+    yahoo.clock += 61
+    assert intraday.read_chart('TW', '2330', 'TSEC') == cached
+    assert len(yahoo.page_calls) == 2
+    yahoo.clock += 61
+    yahoo.replies.append((200, chart(stamps=[START + 240])))
+    recovered = intraday.read_chart('TW', '2330', 'TSEC')
+    assert recovered.source == 'Yahoo Finance' and recovered.warning is None
+    assert recovered.as_of == START + 240 and len(recovered.bars) == 1
+
+
+def test_tw_page_only_during_taiwan_window(yahoo):
+    yahoo.now = START - 60
+    yahoo.replies.append((200, chart(stamps=[START - 86400])))
+    intraday.read_chart('TW', '2330', 'TSEC')
+    yahoo.now = START + 128
+    ny_close = int(datetime(2026, 3, 5, 16, tzinfo=NY).timestamp())
+    yahoo.replies.append((200, chart('AAPL', [ny_close])))
+    intraday.read_chart('US', 'AAPL', None)
+    assert not yahoo.page_calls
