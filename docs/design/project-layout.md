@@ -65,4 +65,4 @@ npm --prefix frontend run build
 docker compose config --quiet
 ```
 
-修改功能後檢查同領域測試與受影響的呼叫端。調整畫面前，依 [agent.md](../../agent.md) 先用 [mockups](../mockups/) 的獨立示意畫面確認變動範圍。
+修改功能後檢查同領域測試與受影響的呼叫端，依 [agent.md](../../agent.md) 主動完成改善、重啟與驗收。需要探索設計時可參考 [mockups](../mockups/) 的獨立示意畫面。
