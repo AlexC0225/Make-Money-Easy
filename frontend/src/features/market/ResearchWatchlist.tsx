@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { tapeLink } from '../intraday/session'
 import { Link } from 'react-router-dom'
 import { useState } from 'react'
 import { api } from '../../api'
@@ -56,6 +57,7 @@ export function ResearchWatchlist() {
     {watchlist.data?.map((stock) => <div className="research-watch-row" key={stock.market + stock.code}>
       <Link to={'/research?view=' + (stock.market === 'US' ? 'us' : 'chart') + '&symbol=' + encodeURIComponent(stock.code)}>
         <span>{stock.code}</span> {stock.market === 'US' ? '美股研究' : stock.name}</Link>
+      {localPersonalMode && <Link to={tapeLink(stock.code, stock.market)}>分時走勢</Link>}
       <button type="button" disabled={remove.isPending} onClick={() => remove.mutate(stock.code)}>{remove.isPending && remove.variables === stock.code ? '移除中…' : '移除關注'}</button>
     </div>)}
     {remove.error && <p role="alert">{remove.error.message}</p>}

@@ -2,7 +2,7 @@ const portfolio: Record<string, string> = {
   history: '股數紀錄', holding: '持股研究', journal: '交易日誌', paper: '持倉與模擬',
 }
 const research: Record<string, string> = {
-  market: '市場盤後', coverage: '資料範圍', industry: '產業強弱', 'us-backtest': '美股回測', revenue: '基本面', disclosures: '事件', candidates: '今日機會',
+  intraday: '盤中看盤', market: '市場盤後', coverage: '資料範圍', industry: '產業強弱', 'us-backtest': '美股回測', revenue: '基本面', disclosures: '事件', candidates: '今日機會',
   compare: '回測比較', chart: '個股判讀', us: '美股研究', watchlist: '關注與決策', validation: '策略驗證', backtest: '回測驗證',
 }
 const pages: Record<string, string> = {

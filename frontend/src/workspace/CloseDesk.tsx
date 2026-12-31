@@ -8,6 +8,7 @@ import { useDeskScope } from './scope'
 import { DailyBrief } from './DailyBrief'
 import './CloseDesk.css'
 
+const Tape = lazy(() => import('../features/intraday/TradingTape').then(m => ({ default: m.TradingTape })))
 const loadMarket = () => import('../features/market/MarketExplorer')
 const Industry = lazy(() => loadMarket().then(m => ({ default: m.IndustryExplorer })))
 const Coverage = lazy(() => loadMarket().then(m => ({ default: m.CoverageExplorer })))
@@ -85,7 +86,7 @@ export function CloseDesk({ requested, symbol }: { requested: string; symbol: st
     </nav>}
     <Suspense fallback={<p role="status">正在載入…</p>}>
       {lab ? <StrategyLab view={view} symbol={symbol} />
-        : view === 'industry' ? <Industry /> : view === 'coverage' ? <Coverage />
+        : view === 'intraday' ? <Tape /> : view === 'industry' ? <Industry /> : view === 'coverage' ? <Coverage />
         : view === 'revenue' ? <MarketEvidence view="revenue" symbol={symbol} scope={scope} />
         : view === 'disclosures' ? <Events />
         : view === 'candidates' ? params.get('list') === 'ranked' ? <Picks /> : <DailyIdeas key={scope} />

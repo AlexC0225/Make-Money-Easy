@@ -1,0 +1,91 @@
+.session-chart {
+  --sc-short: color-mix(in srgb, #368cfa 80%, var(--tape-text));
+  --sc-long: color-mix(in srgb, #9c76ed 78%, var(--tape-text));
+  min-width: 0;
+  container-type: inline-size;
+  color: var(--tape-text);
+  font-variant-numeric: tabular-nums;
+}
+.sc-tools, .sc-tools > div, .sc-reading {
+  display: flex;
+  align-items: center;
+}
+.sc-tools {
+  flex-wrap: wrap;
+  gap: 6px 15px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--tape-grid);
+}
+.sc-tools > div { gap: 2px; }
+.sc-tools .sc-ma { border-left: 1px solid var(--tape-grid); padding-left: 12px; }
+.sc-zoom { margin-left: auto; }
+.session-chart .sc-tools > div[role=group] button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  background: transparent;
+  color: var(--tape-muted);
+  border: 0;
+  border-radius: 4px;
+  padding: 0 10px;
+  min-width: 0;
+  width: auto;
+  min-height: 32px;
+  box-shadow: none;
+  white-space: nowrap;
+  line-height: 1.25;
+  font-size: 13px;
+  font-weight: 550;
+}
+.session-chart .sc-tools > .sc-zoom[role=group] button { width: 32px; padding: 0; }
+.session-chart .sc-tools > div[role=group] button:disabled { cursor: default; opacity: .45; }
+.session-chart .sc-tools > div[role=group] button:hover:enabled,
+.session-chart .sc-tools > .sc-ma[role=group] button[aria-pressed=true] {
+  color: var(--tape-text);
+  background: color-mix(in srgb, var(--tape-text) 8%, transparent);
+}
+.session-chart .sc-tools > .sc-interval[role=group] button[aria-pressed=true] {
+  color: var(--tape-line);
+  background: color-mix(in srgb, var(--tape-line) 13%, transparent);
+}
+.session-chart .sc-tools button:focus-visible,
+.session-chart .sc-plot:focus-visible { outline: 2px solid var(--tape-line); outline-offset: -2px; }
+.sc-ma i { width: 12px; height: 2px; }
+.sc-reading {
+  flex-wrap: wrap;
+  gap: 3px 16px;
+  padding: 11px 2px 5px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--tape-muted);
+}
+.sc-reading > span { white-space: nowrap; }
+.sc-reading b { color: var(--tape-text); font-weight: 550; }
+.session-chart .sc-plot {
+  display: block;
+  cursor: crosshair;
+  touch-action: pan-y;
+  user-select: none;
+  font: inherit;
+  font-size: 12px;
+  fill: var(--tape-muted);
+}
+.sc-empty { min-height: 250px; display: grid; place-items: center; color: var(--tape-muted); }
+@container (max-width: 690px) {
+  .sc-tools .sc-interval { width: 100%; }
+  .sc-tools .sc-ma { padding: 0; border: 0; }
+  .session-chart .sc-tools > div[role=group] button { padding: 0 6px; }
+  .sc-interval button { flex: auto; }
+  .sc-reading { gap: 2px 10px; font-size: 12px; }
+}
+@container (max-width: 425px) {
+  .session-chart .sc-tools > div[role=group] button { padding: 0 3px; font-size: 12px; min-height: 34px; }
+  .session-chart .sc-tools > .sc-zoom[role=group] button { width: 27px; }
+  .session-chart .sc-plot { font-size: 11px; }
+  .sc-tools { column-gap: 3px; }
+  .sc-reading { gap: 3px 9px; }
+  .sc-reading > span:first-child { order: -2; }
+  .sc-reading > span:nth-child(6) { order: -1; }
+}

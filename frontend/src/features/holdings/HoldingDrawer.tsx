@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
+import { tapeLink } from '../intraday/session'
 import { Link } from 'react-router-dom'
 import { ArrowUpRight, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import type { AssetOwner, AssetPosition } from '../portfolio/assetTypes'
+import type { AssetScope } from '../portfolio/assetScope'
 import { holdingKey, rules, useHoldingInsights, type ExitRule, type HoldingPlan, type HoldingReading } from './holdingInsights'
 import { useSavePlan } from './holdingPlan'
 import { PlanVersions } from './PlanVersions'
@@ -10,6 +12,7 @@ import './HoldingDrawer.css'
 
 type Subject = { owner: AssetOwner; position: AssetPosition }
 type Props = Subject & {
+  scope: AssetScope
   importedAt: string
   editing: boolean
   onClose: () => void
@@ -83,7 +86,7 @@ function PlanFields({ owner, position, reading, importedAt }: Subject & { readin
   </form>
 }
 
-export function HoldingDetails({ owner, position, importedAt, editing, onEdit, onClose, previous, next }: Props) {
+export function HoldingDetails({ scope, owner, position, importedAt, editing, onEdit, onClose, previous, next }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const { time, insights, loading, failed, refetch } = useHoldingInsights(importedAt)
   const reading = insights[holdingKey(owner, position)]
@@ -121,6 +124,7 @@ export function HoldingDetails({ owner, position, importedAt, editing, onEdit, o
       </h2>
       <div className="hd-nav">
         {editing ? <button type="button" onClick={() => onEdit(false)}>返回研究</button> : <>
+          <Link to={tapeLink(position.symbol, position.currency, scope)}>盤中看盤</Link>
           <Link to={'/investments?' + full}>完整研究 <ArrowUpRight size={15} /></Link>
           {(previous || next) && <>
             <button type="button" aria-label="上一檔" disabled={!previous} onClick={previous}><ChevronLeft size={18} /></button>

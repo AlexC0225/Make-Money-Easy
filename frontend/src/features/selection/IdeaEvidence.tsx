@@ -1,5 +1,6 @@
 import { volumeText } from '../market/marketPulse'
 import { useReadEvidence } from '../../workspace/readEvidence'
+import { tapeLink } from '../intraday/session'
 import { Link } from 'react-router-dom'
 import type { AssetScope } from '../portfolio/assetScope'
 import { ideaParams, label, money, states, type Idea } from './ideaFeed'
@@ -61,6 +62,7 @@ export function TestIdea({ idea, owner }: { idea: Idea; owner: AssetScope }) {
 export function StudyLinks({ idea }: { idea: Idea }) {
   const symbol = encodeURIComponent(idea.code)
   return <div className="close-actions">
+    <Link to={tapeLink(idea.code, idea.market)}>分時走勢 →</Link>
     {idea.market === 'US' ? <Link to={'/research?view=us&symbol=' + symbol}>美股研究 →</Link> : <>
       <Link to={'/research?view=chart&symbol=' + symbol}>個股判讀 →</Link>
       {idea.market === 'TSEC' && <Link to={'/research?view=revenue&symbol=' + symbol}>基本面 →</Link>}

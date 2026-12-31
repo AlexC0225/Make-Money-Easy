@@ -303,7 +303,7 @@ function AssetOverview({ snapshot, scope }: { snapshot: Snapshot; scope: AssetSc
       </section>
     </>}
     <p className="pa-note pa-footnote">美元換算匯率 {Number(snapshot.usd_twd.toFixed(6))} · 占比以各帳戶含現金總資產計算，尚無歷史占比可比較。試算表未提供成交成本。</p>
-    {owner && detail && <HoldingDetails owner={owner} position={detail} importedAt={snapshot.imported_at}
+    {owner && detail && <HoldingDetails scope={scope} owner={owner} position={detail} importedAt={snapshot.imported_at}
       onClose={() => select()} editing={params.get('edit') === 'plan'} onEdit={editing => select(owner, detail, editing)}
       previous={current > 0 ? () => open(owner, rows[current - 1]) : undefined}
       next={current >= 0 && current + 1 < rows.length ? () => open(owner, rows[current + 1]) : undefined} />}

@@ -42,7 +42,7 @@ export function validationContext(pathname: string, params: URLSearchParams, own
   const selected = pathname === '/research' || pathname.startsWith('/backtests')
   const view = selected ? params.get('view') : null
   const symbol = selected ? (params.get('candidate_code') ?? params.get('symbol'))?.trim().toUpperCase() : null
-  const us = view === 'us' || view === 'us-backtest' || (view === 'candidates' && params.get('market') === 'US')
+  const us = view === 'us' || view === 'us-backtest' || ((view === 'candidates' || view === 'intraday') && params.get('market') === 'US')
   const mode = us ? 'us-backtest' : view === 'validation' ? 'validation'
     : symbol || view === 'backtest' || pathname.startsWith('/backtests') ? 'backtest' : 'validation'
   const next = new URLSearchParams({ view: mode, owner })
