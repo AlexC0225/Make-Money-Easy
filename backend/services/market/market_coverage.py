@@ -142,9 +142,10 @@ def _summary(rows):
 
 def market_coverage(db: Session) -> MarketCoverageRead:
     now = daily_data_readiness.market_now()
+    # US symbols may have either a named venue or no market metadata at all.
     stocks = {s.id: s for s in db.scalars(select(Stock).order_by(Stock.code))
-              if s.market != 'UNKNOWN' or s.code[:1].isdigit()}
-    history = _history(db, now.date())
+              if s.market in ('TSEC', 'OTC') or (s.market == 'UNKNOWN' and s.code[:1].isdigit())}
+    history = {sid: row for sid, row in _history(db, now.date()).items() if sid in stocks}
     warning = None
     dates = []
     try:

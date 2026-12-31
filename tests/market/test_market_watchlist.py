@@ -5,6 +5,7 @@ from backend.db.models.market_data import DailyPrice
 from backend.db.models.stock import Stock
 from backend.db.session import get_session_factory
 from tests.market.test_stocks import FakeTwStockClient
+from tests.portfolio.test_member_portfolio import second_member
 
 
 def _seed_market_snapshot() -> None:
@@ -61,6 +62,7 @@ def test_market_overview_lists_rankings(client):
     assert payload["top_gainers"][0]["code"] == "2330"
     assert payload["top_losers"][0]["code"] == "2317"
     assert payload["top_volume"][0]["code"] == "0050"
+    assert all(len(payload[key]) <= 2 for key in ('top_gainers', 'top_losers', 'top_volume'))
 
 
 def test_watchlist_crud(client):
@@ -101,3 +103,24 @@ def test_watchlist_crud(client):
     empty_response = client.get(f"/api/v1/watchlist?user_id={user_id}")
     assert empty_response.status_code == 200
     assert empty_response.json() == []
+
+
+def test_member_watch_and_exclusions_are_independent_and_idempotent(client):
+    _seed_market_snapshot()
+    endpoint = '/api/v1/watchlist'
+    excluded = endpoint + '/exclusions'
+    assert client.post(endpoint, json=dict(code='2330', note='core')).status_code == 201
+    with second_member(client)[0] as member:
+        assert member.post(endpoint, json=dict(code='2317')).status_code == 201
+        for _ in range(2):
+            assert client.put(excluded + '/2330').status_code == 204
+        assert client.get(excluded).json() == ['2330']
+        assert member.get(excluded).json() == []
+        assert member.delete(excluded + '/2330').status_code == 204
+        assert client.get(excluded).json() == ['2330']
+        assert client.delete(excluded + '/2330').status_code == 204
+        assert client.get(excluded).json() == []
+        assert client.get(endpoint).json()[0]['note'] == 'core'
+        assert client.delete(endpoint + '/2330').status_code == 204
+        assert client.get(endpoint).json() == []
+        assert [w['code'] for w in member.get(endpoint).json()] == ['2317']

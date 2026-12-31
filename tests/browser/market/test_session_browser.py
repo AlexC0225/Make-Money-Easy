@@ -163,6 +163,24 @@ def test_intraday_market_switch_isolates_holdings_and_polling(local_workspace, b
     page.route('**/market/intraday?*', quote)
     page.route('**/stocks/search?*', lambda route: route.fulfill(json=[]))
     page.route('**/personal-assets/research', lambda route: route.fulfill(status=503, json={}))
+    # A fast response can paint the heading before React commits the resolved URL.
+    # Observe each DOM change, including frames between Playwright assertions.
+    page.add_init_script("""
+        window.inconsistentTapeLinks = [];
+        new MutationObserver(() => {
+            const h = document.querySelector('.tape-main h1');
+            if (!h) return;
+            const symbol = h.textContent.trim().split(' ')[0];
+            const market = symbol === 'QQQ' ? 'US' : 'TW';
+            const nav = document.querySelector('nav[aria-label="主要功能"] a[aria-current="page"]');
+            for (const target of [location.href, nav?.href]) {
+                const query = new URL(target || '/', location.origin).searchParams;
+                if (query.get('symbol') !== symbol || query.get('market') !== market) {
+                    window.inconsistentTapeLinks.push([symbol, target]);
+                }
+            }
+        }).observe(document, {subtree: true, childList: true, attributes: true});
+    """)
     page.goto(url + '/research?view=intraday&market=TW&owner=CCC')
     markets = page.get_by_role('navigation', name='看盤市場')
     tape = page.locator('.tape')
@@ -188,6 +206,7 @@ def test_intraday_market_switch_isolates_holdings_and_polling(local_workspace, b
             page.clock.fast_forward(61_000)
             expect(header).to_contain_text(zone + '時間')
         assert set(calls) == {(market, code)}
+        assert page.evaluate('window.inconsistentTapeLinks') == []
         calls.clear()
     assert not opportunities
 

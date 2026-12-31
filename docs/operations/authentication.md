@@ -2,6 +2,13 @@
 
 本頁適用於需要密碼登入的工作區。預設的[本機單人模式](local-mode.md)另有本機入口。多成員工作區使用本機密碼與伺服器工作階段，分開保存各成員的資產與研究。管理者可從[成員管理](member-administration.md)新增或停用帳戶。沒有公開註冊，正式共用部署仍須通過完整階段 B 門檻。相關設計見[第 11 至 15 票](../archive/ticket-drafts/stock-research-platform/README.md)。
 
+## 哪些驗證適用於本機
+
+本機預設免登入。測試分兩組進行，避免把共用工作區的密碼流程當成本機使用步驟。
+
+- 本機直接連線與容器代理都測試無 Cookie 開啟資產總覽、保留原帳戶及隱藏成員管理。另測試資料庫有多位成員、帳號停用或鎖定時，系統不代選帳戶。
+- 密碼與角色測試使用隔離資料庫。`tests/conftest.py` 在一般測試中關閉本機自動存取，才能驗證匿名、已登出、已停用及跨帳戶請求會被拒絕。測試不會改動使用者的部署設定。
+
 ## 管理者操作
 
 先備份資料庫，在副本驗證升級；不要刪除帳本重新建立使用者。在專案目錄、使用正式部署相同的 `MME_DATABASE_URL`，於互動終端執行：
@@ -23,7 +30,7 @@ python -m backend.manage create-owner --username owner --email owner@example.com
 - 密碼以隨機 16-byte salt 與 scrypt（N=2^17、r=8、p=1）保存；使用固定時間摘要比對。參數依 [OWASP 密碼儲存指引](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)。
 - 會話為隨機 32-byte opaque token；資料庫只存 token 的 SHA-256 摘要、成員及到期時間。預設 8 小時絕對期限，可用 `MME_SESSION_MAX_AGE_SECONDS` 設為 60–86400 秒。每次登入產生新 token，舊瀏覽器 token 失效；登出刪除伺服器會話。
 - Cookie 為 HttpOnly、SameSite=Strict、Path=/，預設 Secure。正式部署須用 HTTPS。僅本機 HTTP 開發可在 `.env` 明確設 `MME_SESSION_COOKIE_SECURE=false`；此設定不可沿用到公開部署。依 [OWASP 會話指引](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)。
-- 所有業務 API 先驗證會話，`/users/me` 提供目前身分。`/users/singleton` 保留為已登入成員的相容入口，不再公開身分。健康檢查與登入可匿名使用。
+- 在密碼模式中，業務 API 先驗證會話，`/users/me` 提供目前身分。`/users/singleton` 保留為已登入成員的相容入口。即使以管理者密碼登入，也無法存取限本機的個人資產及研究。
 - 所有非讀取 API（含登入、登出）必須帶 `X-MME-Request: 1`。提供 Origin 時必須符合目前 origin 或明確 CORS 清單；瀏覽器跨站不能透過簡單表單偽造此標頭。部署時設定實際前端 origin，勿開放任意 origin。
 - 管理／批次同步及同步進度要求 `is_admin`；單股票明確同步亦同。第 12 票將網頁的手動自動化限定為本人成員計畫，同步標的預覽也只讀本人的個人脈絡；全工作區自動化僅供內部排程。讀取歷史／報價所需的資料補取仍為已登入成員的讀取能力。
 - 同一已知帳號連續 5 次密碼失敗，暫停登入 15 分鐘；帳號與 Email 共用計數。成功登入清除計數。登入與密碼重設以資料庫鎖序列化，避免重設後又簽發舊密碼會話。單一工作區的低頻憑證操作可接受這個鎖範圍；業務讀取不持有此鎖。

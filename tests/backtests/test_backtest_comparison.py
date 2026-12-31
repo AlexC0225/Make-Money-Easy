@@ -45,8 +45,12 @@ def test_different_capital_is_disclosed_and_foreign_results_cannot_be_compared(c
         'values': [{'result_id': second['id'], 'value': 100_000}, {'result_id': first['id'], 'value': 100_142}],
     }]
     assert [row['id'] for row in comparison['results']] == [second['id'], first['id']]
+    assert 'winner' not in comparison
     with second_member(client)[0] as other:
         own = run_trend_backtest(other, start, end, initial_cash=100_142)
+        mixed = [('result_ids', second['id']), ('result_ids', own['id'])]
+        denied = client.get('/api/v1/backtests/compare', params=mixed)
+        assert denied.status_code == 404 and 'results' not in denied.json()
         mixed = [('result_ids', own['id']), ('result_ids', first['id'])]
         denied = other.get('/api/v1/backtests/compare', params=mixed)
         assert denied.status_code == 404

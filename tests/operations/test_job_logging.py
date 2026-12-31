@@ -22,10 +22,19 @@ def test_sync_workspace_job_writes_daily_log_when_skipped(client, tmp_path, monk
     monkeypatch.setenv("MME_JOB_LOG_DIR", str(log_dir))
     get_settings.cache_clear()
     monkeypatch.setattr("backend.jobs.sync_workspace_data.TradingCalendarService.is_trading_day", lambda self, target_date=None: False)
+    monkeypatch.setattr("backend.services.market.daily_data_readiness.market_now",
+                        lambda: datetime(2026, 10, 24, 10, tzinfo=ZoneInfo('Asia/Taipei')))
+    def unexpected_source(*args, **kwargs):
+        raise AssertionError('No market requests on a closed day')
+
+    monkeypatch.setattr("backend.jobs.sync_workspace_data.MarketDataService.sync_history_batch", unexpected_source)
 
     result = run_close_sync_workspace_data_job()
 
     assert result["skipped"] is True
+    progress = client.get(f"/api/v1/jobs/sync/progress/{result['run_id']}").json()
+    assert progress['status'] == 'skipped' and progress['finished_at'] is not None
+    assert progress['error_message'] == 'non_trading_day'
     records = _read_daily_job_records(log_dir)
     assert records[0]["job_name"] == "sync-workspace-close-data"
     assert records[0]["status"] == "RUNNING"

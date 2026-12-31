@@ -36,6 +36,27 @@ def test_browser_brand_follows_navigation_and_zero_shares_leave_only_the_selecte
     expect(page).to_have_title('市場盤後｜Make Money Easy')
 
 
+def test_escape_from_holding_plan_restores_original_keyboard_target(local_workspace, browser_page, monkeypatch):
+    from playwright.sync_api import expect
+
+    monkeypatch.setattr('backend.api.routes.holding_research.public_material', lambda *args: ([], []))
+    assets.import_google(example())
+    page, url = browser_page
+    page.goto(url + '/investments?owner=YA')
+    opener = page.get_by_role('button', name='QQQ 持股明細', exact=True)
+    for width, height in [(1440, 900), (390, 844), (320, 800)]:
+        page.set_viewport_size(dict(width=width, height=height))
+        opener.press('Enter')
+        dialog = page.get_by_role('dialog')
+        dialog.get_by_role('button', name='編輯計畫').press('Enter')
+        dialog.get_by_role('textbox', name='持有理由').focus()
+        page.keyboard.press('Escape')
+        expect(dialog).to_have_count(0)
+        expect(opener).to_be_focused()
+        expect(opener).to_be_in_viewport(ratio=1)
+        assert opener.evaluate("el => el.matches(':focus-visible')")
+
+
 def test_theme_holdings_plan_and_return_to_scope(local_workspace, browser_page, monkeypatch):
     from playwright.sync_api import expect
     monkeypatch.setattr('backend.api.routes.holding_research.public_material', lambda *args: ([], []))

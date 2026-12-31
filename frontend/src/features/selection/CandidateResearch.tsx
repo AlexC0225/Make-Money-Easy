@@ -183,7 +183,7 @@ export function CandidateResearch({ integrated = false, focusedCode }: { integra
       <button className="ghost-button" disabled={!list.data || list.data.length < 20} onClick={() => changePage(offset + 20)}>較早批次</button>
     </div>}
     {batchId && (!integrated || detail.isPending || detail.error) ? <QueryStatus query={detail} label="候選詳情" /> : null}
-    {batch && matches ? <section aria-label="候選批次詳情">
+    {batch && matches ? <section className="candidate-results" aria-label="候選批次詳情">
       <div className={integrated ? 'desk-asof' : ''}>
         <h3>{batch.strategy_title} · 版本 {batch.strategy_version} · {context === 'after_close' ? '收盤分析' : '盤中訊號'}</h3>
         <p>產生時間：{jobTime(batch.generated_at)}</p>

@@ -17,17 +17,24 @@ def test_next_open_fill_changes_only_execution_day_equity(client):
     signal_date, execution_date = seed_trend_entry_history()
     set_last_bar(execution_date, open_price=110, close_price=120)
 
-    result = run_trend_backtest(client, signal_date, execution_date, initial_cash=200_000)["result"]
+    created = run_trend_backtest(client, signal_date, execution_date, initial_cash=200_000)
+    result = created["result"]
+    assert result["signals"][0]["date"] == signal_date.isoformat()
+    assert result["signals"][0]["signal"] == "BUY"
 
     signal_day = [point for point in result["equity_curve"] if point["date"] == signal_date.isoformat()][-1]
     assert signal_day["equity"] == 200_000
     assert signal_day["cash"] == 200_000
     assert signal_day["holdings_value"] == 0
     assert result["trades"][0]["date"] == execution_date.isoformat()
+    assert result["trades"][0]["signal_date"] == signal_date.isoformat()
+    assert result["trades"][0]["fee"] == 156
+    assert result["equity_curve"][-1]["cash"] == 89_844
     assert result["trades"][0]["price"] == 110
     assert result["equity_curve"][-1]["date"] == execution_date.isoformat()
     assert result["equity_curve"][-1]["equity"] == 209_844
     assert result["final_equity"] == 209_844
+    assert client.get(f"/api/v1/backtests/{created['id']}").json()["result"] == result
 
 
 def test_equity_includes_initial_cash_and_final_close_without_a_future_fill(client):

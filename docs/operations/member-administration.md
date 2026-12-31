@@ -25,7 +25,9 @@
 | stocks sync、jobs sync 與進度 | 僅管理者 | 一般成員 403；管理者也不能指定他人的同步目標 | 401 | sessions、member_portfolio、authorization_matrix |
 | members GET／POST／PATCH | 僅管理者管理資格 | 一般成員 403，沒有他人帳本入口 | 401 | member_administration、authorization_matrix、瀏覽器流程 |
 
-`tests/accounts/test_authorization_matrix.py` 明列目前 62 個受保護操作（含 #16 快照／重跑、#17 預檢、#18 回測任務、#19 重試、#20 執行歷史、#21 候選批次、#23 候選回測條件、#24 回測比較、#27 研究能力、#28 分鐘來源／預檢報告及 #29 分鐘保存／重試／快照），逐一檢查匿名、保留的登出 cookie、停用 cookie 與管理操作。它會比對 OpenAPI 操作清單：後續增加端點必須補上分類，並在該票加上有實際私人資料的所有權驗證；清單存在本身不取代上述各領域雙成員測試。
+`tests/accounts/test_authorization_matrix.py` 以 HTTP 方法與路徑核對 OpenAPI 和實際路由權限。受保護的 109 項操作包括 75 項成員、22 項本機限定、9 項管理及 3 項限密碼模式的成員管理。登入、登出另測。每次增加端點時，請更新對應分類並以合成資料驗證資料歸屬。
+
+清單核對與逐項呼叫分開執行。匿名、使用已登出的 Cookie 及帳號停用後的 Cookie 都應收到 401。一般成員嘗試 12 項管理操作應收到 403。一般成員和管理者以密碼登入後，嘗試 22 項本機限定操作都應收到 403。
 
 ## 正式共用模式的啟用順序
 

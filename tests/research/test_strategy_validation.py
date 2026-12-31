@@ -95,6 +95,8 @@ def test_continuous_study_uses_one_clock_and_freezes_candles_for_filled_position
     payload, days = seed_validation()
     split = validate(client, {**payload, 'split_date': days[201].isoformat()})['result']['samples']
     assert [len(segment['trades']) for segment in split] == [1, 0]
+    assert split[0]['trades'][0]['side'] == 'BUY'
+    assert split[1]['curve'][0]['equity'] == 1_000_000
     job = validate(client, {**payload, 'split_date': None})
     assert job['status'] == 'succeeded', job
     study, = job['result']['samples']
@@ -339,10 +341,15 @@ def test_gap_blocks_exit_only_until_rolling_history_is_complete_again(client):
 
 def test_repeated_submission_is_private_and_does_not_duplicate_pending_work(client):
     payload, _ = seed_validation()
-    initial = client.post(PATH, json=payload).json()
-    assert client.post(PATH, json=payload).json()['id'] == initial['id']
+    initial = client.post(PATH, json=payload)
+    repeated = client.post(PATH, json=payload)
+    assert initial.status_code == repeated.status_code == 202
+    assert repeated.json()['id'] == initial.json()['id']
     assert client.post(PATH, json={**payload, 'slippage_bps': 0}).status_code == 409
     assert len(client.get(PATH).json()) == 1
+    with second_member(client)[0] as other:
+        assert other.get(f"{PATH}/{initial.json()['id']}").status_code == 404
+        assert other.get(PATH).json() == []
     assert run_once()
     assert client.post(PATH, json={**payload, 'slippage_bps': 0}).status_code == 202
 

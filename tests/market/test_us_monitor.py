@@ -90,11 +90,19 @@ def test_read_never_fetches_or_writes_and_normalizes_instruments(feed):
 def test_one_download_per_symbol_even_if_held_watched_and_ranked(feed):
     monitor.refresh_us_monitor(['AAPL', 'aapl', 'VT', 'BRK.B', 'BRK-B', 'bad/input'], now=NOW)
     calls = list(feed['calls'])
-    assert [p.split('/')[-1] for kind, p, _ in calls if kind == 'price'].count('AAPL') == 1
-    assert len([r for r in calls if r[0] == 'price']) == 4
+    symbols = ['AAPL', 'BRK-B', 'MSFT', 'VT']
+    assert sorted(p.split('/')[-1] for kind, p, _ in calls if kind == 'price') == symbols
+    allowed = {'movers': {'scrIds', 'count'}, 'news': {'q', 'quotesCount', 'newsCount'},
+               'price': {'range', 'interval', 'events'}}
+    for kind, _, params in calls:
+        assert set(params) == allowed[kind]
+        if kind == 'news':
+            assert params['q'] in symbols
     assert 'bad/input' not in repr(calls)
     assert 'CCC' not in repr(calls) and 'YA' not in repr(calls)
     report = monitor.read_us_monitor(now=NOW)
+    assert set(report['stocks']) == set(symbols)
+    assert all(len(item['bars']) == 260 for item in report['stocks'].values())
     assert set(report['movers']) == {'AAPL', 'MSFT'}
     assert report['expected_date'] == DAY.isoformat()
     vt = report['stocks']['VT']

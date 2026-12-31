@@ -1,3 +1,4 @@
+from copy import deepcopy
 from datetime import date, datetime, timedelta
 import json
 
@@ -133,6 +134,44 @@ def test_manual_one_company_requires_published_queue_and_exact_documents(workspa
         assert len(calls) == 2
 
 
+@pytest.mark.parametrize('held', [True, False], ids=['holding', 'shortlist'])
+def test_changed_public_revision_and_generation_without_revision(workspace, setup, monkeypatch, held):
+    from backend.api.routes import holding_research
+    from tests.portfolio.test_holding_research import TICKER, URL, configured, response
+    from tests.portfolio.test_workbook_contracts import five_sheets
+
+    configured(monkeypatch)
+    monkeypatch.delenv('MME_CHATGPT_MODEL', raising=False)
+    docs = [dict(id='D1', published='2026-12-30', source='https://example.org', kind='revenue',
+                 text='月營收 1,250 千元', announced_at=None, truncated=False)]
+    calls = []
+    monkeypatch.setattr(public_analysis, '_ask', lambda prompt, model: calls.append(prompt) or response())
+    with connect() as client:
+        if held:
+            endpoint, body, route = URL, TICKER, holding_research
+        else:
+            personal_assets.import_google(five_sheets())
+            assert client.post(URL, json=TICKER).status_code == 404
+            batch = client.post(BASE + '/validate?owner=YA').json()
+            assert '2330' in batch['queue']
+            endpoint, route = BASE + '/research', selection
+            body = dict(owner='YA', batch_id=batch['batch_id'], code='2330')
+        monkeypatch.setattr(route, 'public_material', lambda *args: (docs, []))
+        old = client.post(endpoint, json=body).json()
+        assert old['analysis']['status'] == 'preview'
+        docs[0]['text'] += '（更正）'
+        stale = client.post(endpoint, json=dict(body, generate=True, expected_revision=old['revision']))
+        assert stale.status_code == 409 and not calls
+        current = client.post(endpoint, json=body).json()
+        assert current['revision'] != old['revision'] and not calls
+        missing = client.post(endpoint, json=dict(body, generate=True))
+        if held:
+            assert missing.status_code == 200 and missing.json()['analysis']['status'] == 'generated'
+            assert len(calls) == 1 and '更正' in calls[0]
+        else:
+            assert missing.status_code == 409 and not calls
+
+
 def test_failed_or_stale_refresh_keeps_last_good_run_and_disables_generation(workspace, setup, monkeypatch):
     with connect() as client:
         body = client.post(BASE + '/refresh?owner=YA').json()
@@ -207,8 +246,16 @@ def test_previous_rule_cache_is_preserved_without_showing_it_as_current(setup, m
 def test_stale_write_cannot_replace_newer_batch_or_mix_cost_settings(setup, workspace, monkeypatch):
     engine.refresh(None)
     batch, stats = store.latest()
-    store.save(dict(batch, batch_id='older', started_at='2000-01-01'), dict(stats, started_at='2000-01-01'))
+    old_batch, old_stats = deepcopy((batch, stats))
+    for item in (old_batch, old_stats):
+        item.update(batch_id='older', started_at='2000-01-01')
+    first, second = (old_batch['companies'][code]['hits'][0] for code in ('2330', '2331'))
+    assert first['rank'] != second['rank']
+    first['rank'], second['rank'] = second['rank'], first['rank']
+    old_stats['costs']['tax_rate'] += .01
+    store.save(old_batch, old_stats)
     assert store.latest() == (batch, stats)
+    assert batch['batch_id'] == stats['batch_id']
     stats['costs']['tax_rate'] += .01
     with get_session_factory()() as db:
         assert not queue.view(db, 1, 'CCC', batch, stats)['validation_current']

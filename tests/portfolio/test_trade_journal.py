@@ -47,6 +47,7 @@ def test_follow_decision_and_own_fills_are_private_and_compared_with_independent
     with second_member(client)[0] as member:
         assert member.get('/api/v1/trade-journal').json() == []
         assert member.post(url, json=buy).status_code == 404
+    assert client.get('/api/v1/trade-journal').json()[0]['fills'] == []
     assert client.post(url, json={**buy, 'trade_date':'2025-10-14'}).status_code == 422
     assert client.post(url, json=buy).status_code == 200
     assert client.post(url, json=buy).status_code == 409
@@ -70,6 +71,7 @@ def test_skipping_a_candidate_does_not_stop_its_rule_or_create_a_personal_fill(c
     assert row['personal']['gross_return'] is None
     assert client.post(f'/api/v1/trade-journal/{decision}/fills',
                        json=dict(side='BUY', price=99, trade_date='2025-10-10')).status_code == 409
+    assert client.get('/api/v1/trade-journal').json()[0]['fills'] == []
 
 
 def append_session(clock, day, opening, closing):
@@ -131,8 +133,11 @@ def test_journal_rejects_preopen_tiny_and_confirmed_closed_day_fills(client, mar
     url = f'/api/v1/trade-journal/{decision}/fills'
     buy = dict(side='BUY', price=99, trade_date='2025-10-10')
     market_clock['now'] = datetime(2025, 10, 10, 8, 59, tzinfo=ZoneInfo('Asia/Taipei'))
+    assert client.post(url, json=dict(buy, trade_date='2025-10-09')).status_code == 422
+    assert client.post(url, json=dict(buy, trade_date='2025-10-13')).status_code == 422
     assert client.post(url, json=buy).status_code == 422
     market_clock['now'] = datetime(2025, 10, 13, 9, tzinfo=ZoneInfo('Asia/Taipei'))
+    assert client.post(url, json=dict(buy, side='SELL')).status_code == 409
     original = requests.get
 
     def get(url, *args, **kwargs):

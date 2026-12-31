@@ -187,7 +187,8 @@ def test_unknown_account_never_triggers_and_legacy_editor_does_not_erase_rule(fa
         assert client.get(BASE + '/checks').json()['checks'][USD]['exit_status'] == 'unconfirmed'
 
 
-def test_old_support_warning_persists_until_recovery_without_retriggering_exit(facts):
+@pytest.mark.parametrize('rebound', [95, 96])
+def test_old_support_warning_persists_until_recovery_without_retriggering_exit(facts, rebound):
     stamp, us, *_ = facts
     with connect() as client:
         data = payload(stamp)
@@ -197,6 +198,7 @@ def test_old_support_warning_persists_until_recovery_without_retriggering_exit(f
         previous, current = us['bars'][-2:]
         us['bars'][-12] = Bar(us['bars'][-12].trade_date, 101, 102, 100, 101, 20000)
         us['bars'][-2] = Bar(previous.trade_date, 100, 101, 94, 95, 20000)
+        us['bars'][-1] = Bar(current.trade_date, 95, 97, 94, rebound, 10000)
         row = client.get(BASE + '/checks').json()['checks'][USD]
         assert row['exit_status'] == 'clear'
         assert row['support10'] == 94
@@ -204,6 +206,7 @@ def test_old_support_warning_persists_until_recovery_without_retriggering_exit(f
                    and f'{previous.trade_date} 跌破當時的前 10 日低點 100' in i['detail'] for i in row['items'])
         us['bars'][-1] = Bar(current.trade_date, 98, 100, 97, 100, 20000)
         row = client.get(BASE + '/checks').json()['checks'][USD]
+        assert row['support10'] == 94
         assert row['exit_status'] == 'clear'
         assert all(i['state'] != 'ongoing' for i in row['items'])
 

@@ -150,6 +150,9 @@ def test_partial_sync_retains_raw_gap_and_records_failed_pair_then_retry_without
     assert retry.json()['status'] == 'succeeded'
     assert retry.json()['retry_of'] == job['id']
     assert retry.json()['snapshot_id'] != job['snapshot_id']
+    fresh = client.get(f"/api/v1/minute-data/snapshots/{retry.json()['snapshot_id']}").json()
+    assert len(fresh['samples']) == 4
+    assert client.get('/api/v1/strategies/research-capabilities').json()['intraday']['backtest_available'] is False
     assert client.get(snapshot_url).json() == snapshot
     assert client.get(f"/api/v1/minute-data/syncs/{job['id']}").json() == job
 

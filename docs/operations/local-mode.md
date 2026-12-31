@@ -1,6 +1,8 @@
 # 本機單人工作區
 
-只在自己使用的電腦開啟 `http://127.0.0.1:5173`，即可直接進入[資產總覽](../guides/personal-assets.md)。上方導覽列提供市場探索、關注清單、策略研究與股數紀錄。右上角可切換日夜模式，偏好由瀏覽器記住。設定頁仍可維護行情，畫面會隱藏登入、登出與成員管理。
+只在自己使用的電腦開啟 `http://127.0.0.1:5173`，即可直接進入[資產總覽](../guides/personal-assets.md)。上方導覽列提供盤中看盤、市場盤後、個股研究、今日機會、關注與決策、策略驗證及股數紀錄。右上角可切換日夜模式，偏好由瀏覽器記住。設定頁仍可維護行情，畫面會隱藏登入、登出與成員管理。
+
+CCC、YA 與「一起」用來切換試算表的資產範圍，兩份持股共用同一個本機工作區。初次使用不需另建成員。開啟頁面時，前端會呼叫 `GET /api/v1/users/me` 確認這次連線可用的工作區。單人模式不會送出密碼登入請求，也不會建立登入工作階段。
 
 **這台電腦上能連到工作區的其他使用者與程式，也能用你的身分讀寫資料。** 請使用有鎖定畫面保護的個人電腦。多人共用電腦、遠端存取或透過代理對外發布時，請關閉單人模式並使用原有的帳號驗證。
 
@@ -43,6 +45,6 @@ docker compose exec backend python -m backend.manage set-password --login local
 
 ## 驗證
 
-在本機開啟登入網址應直接轉往研究頁。開啟 `/settings?tab=members` 應只看到資料設定。瀏覽器開發工具中的 `GET /api/v1/users/me` 回應會包含 `local_personal_mode: true`。看到登入頁時請確認是否存在多個帳號、曾停用或鎖定帳號，或目前是透過其他主機名稱連線。請保留原始帳號與資料。
+在本機開啟 `/login` 應直接轉往 `/investments`，分頁標題為「資產總覽｜Make Money Easy」。開啟 `/settings?tab=members` 或 `/members`，重新整理後仍應停在設定頁，看不到成員管理、密碼及登出。瀏覽器開發工具中的 `GET /api/v1/users/me` 回應會包含 `local_personal_mode: true`。看到登入頁時請確認是否存在多個帳號、曾停用或鎖定帳號，或目前是透過其他主機名稱連線。請保留原始帳號與資料。
 
 自動測試使用獨立資料庫。執行 `python -m pytest tests/accounts/test_local_mode.py tests/accounts/test_sessions.py` 可驗證本機入口與原本的密碼登入。設定 `MME_RUN_BROWSER_TESTS=1` 後可另跑 `tests/browser/accounts/test_local_mode_browser.py`，驗證瀏覽器直接連線及私有代理轉送。

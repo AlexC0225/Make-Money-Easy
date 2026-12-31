@@ -2,6 +2,7 @@ from backend.api.deps import get_twstock_client
 from backend.db.models.watchlist import ResearchExclusion, WatchlistItem
 from backend.db.session import get_session_factory
 from backend.services.market import daily_data_readiness
+from tests.browser.qa_artifacts import capture
 from tests.browser.accounts.test_local_mode_browser import local_workspace  # noqa: F401
 from tests.market.test_stocks import FakeTwStockClient
 from tests.portfolio.test_holding_technicals import NOW, _history
@@ -60,6 +61,10 @@ def test_shared_watch_quotes_filter_navigation_removal_and_outage(local_workspac
     expect(us).to_have_count(0)
     page.get_by_role('button', name='復原', exact=True).click()
     expect(us).to_contain_text('BRK-B')
+    expect(us.locator('tbody tr')).to_have_count(1)
+    link = us.get_by_role('link', name='BRK-B 分時走勢').get_attribute('href')
+    assert 'market=US' in link and 'owner=CCC' in link
+    capture(page, 'market-watch-restore')
     switch.get_by_role('button', name='台股').click()
     expect(table).to_contain_text('-5.00%')
     for width in (320, 390, 768, 1100):

@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 
 from backend.db.models.market_data import DailyPrice
 from backend.db.models.stock import Stock
@@ -8,10 +8,11 @@ from backend.strategies.classic import STRATEGIES
 
 def _build_momentum_prices() -> list[DailyPrice]:
     prices: list[DailyPrice] = []
-    start_date = date(2025, 1, 1)
+    trade_date = date(2025, 1, 2)
 
     for offset in range(150):
-        trade_date = start_date + timedelta(days=offset)
+        while trade_date.weekday() >= 5:
+            trade_date += timedelta(days=1)
         if offset < 120:
             close_price = 50.0 + (offset * 0.4)
             volume = 200_000
@@ -28,6 +29,7 @@ def _build_momentum_prices() -> list[DailyPrice]:
         prices.append(
             DailyPrice(
                 trade_date=trade_date,
+                source_fetched_at=datetime.combine(trade_date, time(10), timezone.utc),
                 open_price=close_price - 0.5,
                 high_price=close_price + 1.5,
                 low_price=close_price - 1.5,
@@ -37,6 +39,7 @@ def _build_momentum_prices() -> list[DailyPrice]:
                 transaction_count=5_000 + offset,
             )
         )
+        trade_date += timedelta(days=1)
 
     return prices
 
@@ -106,7 +109,7 @@ def test_channel_breakout_backtest_executes_on_next_open(client):
         },
     )
 
-    assert response.status_code == 201
+    assert response.status_code == 201, response.text
     payload = response.json()
     assert payload["strategy_name"] == "donchian_20_10"
 
@@ -115,3 +118,18 @@ def test_channel_breakout_backtest_executes_on_next_open(client):
     assert trades[0]["date"] == prices[121].trade_date.isoformat()
     assert trades[1]["side"] == "SELL"
     assert trades[1]["date"] == prices[142].trade_date.isoformat()
+
+
+def test_channel_breakout_rejects_a_weekend_bar(client):
+    prices, code = _seed_momentum_stock()
+    friday = next(bar for bar in prices[30:] if bar.trade_date.weekday() == 4)
+    with get_session_factory()() as db:
+        db.get(DailyPrice, friday.id).trade_date = friday.trade_date + timedelta(days=1)
+        db.commit()
+    response = client.post('/api/v1/backtests/run', json={
+        'code': code, 'strategy_name': 'donchian_20_10',
+        'start_date': prices[20].trade_date.isoformat(),
+        'end_date': prices[-1].trade_date.isoformat(), 'initial_cash': 1_000_000,
+    })
+    assert response.status_code == 400
+    assert '交易日曆以外' in response.json()['detail']

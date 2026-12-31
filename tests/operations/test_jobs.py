@@ -1,10 +1,12 @@
 from datetime import date, datetime, timedelta
 
+import pytest
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 
 from backend.api.deps import get_twstock_client
 from backend.db.models.stock import Stock
+from backend.db.models.market_data import DailyPrice
 from backend.db.session import get_session_factory
 from backend.schemas.stock import HistoricalPriceRead
 from backend.services.market.market_data_service import MarketDataService
@@ -218,13 +220,15 @@ def test_sync_history_range_uses_default_targets_when_codes_omitted(client):
     assert payload["failed_codes"] == []
 
 
-def test_sync_history_range_only_uses_manual_codes_when_provided(client):
+@pytest.mark.parametrize('codes', [['2330'], ['2330', '2454']])
+def test_sync_history_range_only_uses_manual_codes_when_provided(client, codes):
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
+    watchlist = client.get('/api/v1/watchlist').json()
 
     response = client.post(
         "/api/v1/jobs/sync/history-range",
         json={
-            "codes": ["2330", "2454"],
+            "codes": codes,
             "start_date": "2026-03-24",
             "end_date": "2026-03-26",
         },
@@ -233,14 +237,17 @@ def test_sync_history_range_only_uses_manual_codes_when_provided(client):
     assert response.status_code == 200
     payload = response.json()
     assert payload["selection_mode"] == "custom"
-    assert payload["codes"] == ["2330", "2454"]
+    assert payload["codes"] == codes
     assert payload["watchlist_codes"] == []
     assert payload["default_pool_codes"] == []
     assert payload["default_pool_industries"] == []
     assert payload["default_pool_items"] == []
-    assert payload["synced_codes"] == 2
+    assert payload["synced_codes"] == len(codes)
     assert payload["skipped_codes"] == []
     assert payload["failed_codes"] == []
+    assert client.get('/api/v1/watchlist').json() == watchlist
+    result = client.get(f"/api/v1/jobs/sync/progress/{payload['run_id']}").json()
+    assert [row['code'] for row in result['results']] == codes
 
 
 def test_sync_history_range_isolates_failed_code_writes(client, monkeypatch):
@@ -437,6 +444,7 @@ def test_sync_history_range_returns_503_when_database_is_busy(client, monkeypatc
     def raise_locked_error(self, codes, start_date, end_date, user_id=None, progress_run_id=None):
         raise OperationalError("UPDATE daily_prices ...", {}, Exception("database is locked"))
 
+    original = MarketDataService.sync_history_range_batch
     monkeypatch.setattr(
         "backend.api.routes.jobs.MarketDataService.sync_history_range_batch",
         raise_locked_error,
@@ -453,6 +461,17 @@ def test_sync_history_range_returns_503_when_database_is_busy(client, monkeypatc
 
     assert response.status_code == 503
     assert response.json()["detail"] == "Database is busy. Please retry the sync in a few seconds."
+    with get_session_factory()() as db:
+        assert db.scalar(select(DailyPrice)) is None
+    assert all(job['status'] != 'completed' for job in client.get('/api/v1/jobs/sync/progress').json())
+    monkeypatch.setattr(MarketDataService, 'sync_history_range_batch', original)
+    retried = client.post('/api/v1/jobs/sync/history-range', json={
+        'codes': ['2330'], 'start_date': '2026-03-24', 'end_date': '2026-03-26', 'run_id': 'after-lock',
+    })
+    assert retried.status_code == 200
+    assert client.get('/api/v1/jobs/sync/progress/after-lock').json()['status'] == 'completed'
+    with get_session_factory()() as db:
+        assert sorted(db.scalars(select(DailyPrice.trade_date))) == [date(2026, 3, d) for d in (24, 25, 26)]
 
 
 def test_sync_history_range_treats_same_day_end_date_as_already_covered_before_daily_close(client, monkeypatch):

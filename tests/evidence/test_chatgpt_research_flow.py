@@ -8,6 +8,7 @@ import pytest
 
 from backend.services.evidence import public_analysis
 from scripts.research_holding import render
+from tests.accounts.test_local_mode import workspace, connect
 
 
 @pytest.mark.skipif(sys.platform != 'linux', reason='Docker OAuth session uses Linux file locks')
@@ -65,3 +66,46 @@ def test_container_research_uses_only_public_fields_and_never_retries(tmp_path, 
     assert '測試營收持平' in text
     for secret in ('fixture-access', 'fake-personal', 'sk-never-read', 'message-must-not-be-echoed'):
         assert secret not in text
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='Docker OAuth session uses Linux file locks')
+def test_local_holding_preview_then_one_transport_429_then_clean_preview(workspace, tmp_path, monkeypatch):
+    from backend.integrations import chatgpt
+    from backend.integrations.chatgpt.session import Session, PERMISSION
+    from backend.services.portfolio import personal_assets
+    from tests.portfolio.test_holding_research import TICKER, URL, save_plan
+    from tests.portfolio.test_personal_assets import example
+
+    session = Session(tmp_path)
+    session.save(dict(host='fake-host', grant=dict(access='fixture-access', scope=PERMISSION, expires=time.time()+3600)))
+    monkeypatch.setattr(public_analysis, '_SESSION', session.file)
+    monkeypatch.setattr(chatgpt, 'Session', lambda: session)
+    monkeypatch.delenv('MME_CHATGPT_MODEL', raising=False)
+    docs = [dict(id='D1', kind='revenue', published='2026-12-15', text='測試營收持平。',
+                 announced_at=None, source='https://example.org', truncated=False)]
+    monkeypatch.setattr('backend.api.routes.holding_research.public_material', lambda *args: (docs, []))
+    requests = []
+
+    def respond(request):
+        requests.append(request.url.path)
+        if request.url.path == '/v1/models':
+            return httpx.Response(200, json={'models': [{'slug': 'mock', 'visibility': 'list'}]})
+        payload = json.loads(request.content)
+        prompt = payload['input'][0]['content']
+        assert payload['stream'] is True and payload['store'] is False
+        assert '測試營收持平' in prompt
+        assert all(word not in prompt for word in ('私人假設', '祕密撤銷條件', 'YA', 'CCC', 'QQQ', 'shares', 'weight'))
+        return httpx.Response(429, json={'error': {'message': 'private-provider-detail'}})
+
+    monkeypatch.setattr(chatgpt, 'http_client', lambda: httpx.Client(transport=httpx.MockTransport(respond)))
+    stamp = personal_assets.import_google(example())['snapshot']['imported_at']
+    with connect() as client:
+        save_plan(client, **TICKER, stamp=stamp)
+        first = client.post(URL, json=TICKER).json()
+        assert not requests and first['analysis']['status'] == 'preview'
+        result = client.post(URL, json=dict(TICKER, generate=True, expected_revision=first['revision']))
+        assert result.json()['analysis']['status'] == 'unavailable'
+        assert 'HTTP 429' in result.text and 'private-provider-detail' not in result.text
+        assert client.post(URL, json=TICKER).json() == first
+    assert requests == ['/v1/models', '/v1/responses']
+    assert not list((personal_assets.SNAPSHOT_PATH.parent / 'research').glob('*.json'))

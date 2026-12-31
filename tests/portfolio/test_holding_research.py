@@ -148,6 +148,9 @@ def test_two_accounts_share_only_company_evidence(workspace, monkeypatch):
         assert first['analysis']['status'] == 'generated' and second['analysis']['status'] == 'cached'
         assert first['analysis']['generated_at'] == second['analysis']['generated_at']
         assert len(sent) == 1
+        saved = next((assets.SNAPSHOT_PATH.parent / 'research').glob('*.json')).read_text(encoding='utf-8')
+        for token in ('CCC', 'YA', 'shares', 'weight', '這是私人假設', '祕密撤銷條件'):
+            assert token not in sent[0] and token not in saved
         docs[0]['text'] += '更正申報。'
         assert c.post(URL, json=US).json()['analysis']['status'] == 'preview'
         assert c.post(URL, json=request).json()['analysis']['status'] == 'generated'
@@ -189,6 +192,22 @@ def test_no_evidence_no_request_and_no_invented_news(workspace, monkeypatch):
             report = c.post(URL, json=dict(**data, generate=True)).json()
             assert not report['documents'] and report['limitations']
             assert report['analysis']['status'] == 'no_evidence'
+
+
+def test_unheld_stock_and_custom_fields_never_reach_public_lookup(workspace, monkeypatch):
+    configured(monkeypatch)
+    assets.import_google(example())
+    calls = []
+    monkeypatch.setattr('backend.api.routes.holding_research.public_material',
+                        lambda *args: calls.append(args) or ([], ['沒有文件']))
+    with connect() as client:
+        query = dict(owner='CCC', currency='TWD', symbol='0050', generate=True)
+        assert client.post(URL, json=dict(query, symbol='2330')).status_code == 404
+        assert not calls
+        row = client.post(URL, json=query).json()
+        assert row['analysis']['status'] == 'no_evidence' and row['limitations'] and not row['documents']
+        assert client.post(URL, json=dict(query, custom='other')).status_code == 422
+        assert calls == [('TWD', '0050')]
 
 
 @pytest.mark.parametrize('reply', [

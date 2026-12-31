@@ -33,6 +33,9 @@ def test_joint_observe_repeat_lapse_and_missing_day():
     facts = price_facts(series)
     assert facts['ratio'] == 2 and facts['high'] == 98
     assert candidate(series)['scenario']['ceiling'] == 101
+    exact = series[:-1] + [Bar(DAYS[-1], 95, 104, 94, 100, 1500)]
+    assert price_facts(exact)['ratio'] == 1.5 and candidate(exact)['scenario']['ceiling'] == 101
+    assert candidate(series[:-1] + [Bar(DAYS[-1], 95, 99, 94, 98, 1500)])['state'] == 'observe'
     assert candidate(series[:-1] + [Bar(DAYS[-1], 95, 99, 94, 98, 2000)])['state'] == 'observe'
     assert candidate(series[:-1] + [Bar(DAYS[-1], 95, 103, 94, 100, 1499)])['state'] == 'observe'
     assert candidate(series[:5] + [None] + series[6:]) is None
@@ -102,6 +105,10 @@ def test_repeated_monthly_file_does_not_renew_event_and_correction_has_own_date(
 
 @BOTH_DATABASES
 def test_local_daily_screen_decision_integrity_and_watch_scope(workspace, monkeypatch):
+    from backend.db.models.order import Order
+    from backend.services.evidence import public_analysis
+
+    monkeypatch.setattr(public_analysis, '_ask', lambda *args: pytest.fail('unexpected model request'))
     monkeypatch.setattr(daily_data_readiness, 'market_now', lambda: NOW)
     monkeypatch.setattr(desk.archive, '_archive', lambda *args: [])
     monkeypatch.setattr(desk, 'positions', lambda owner: {('TWD', '2330')} if owner != 'CCC' else set())
@@ -118,6 +125,9 @@ def test_local_daily_screen_decision_integrity_and_watch_scope(workspace, monkey
         assert data['tw']['checked'] == 1 and data['us']['issue']
         assert len(data['picks']) == 1 and data['picks'][0]['code'] == '2330'
         assert not client.get(BASE + '/opportunities?owner=YA').json()['picks']
+        assert not client.get(BASE + '/opportunities?owner=both').json()['picks']
+        with get_session_factory()() as db:
+            assert db.scalar(select(Order)) is None
         body = dict(owner='CCC', revision=data['picks'][0]['revision'], action='track')
         post = lambda **kw: client.post(BASE + '/decisions', json={**body, **kw})
         assert post(evidence={'fake': True}).status_code == 422
@@ -154,6 +164,7 @@ def test_currency_ceiling_fees_and_snapshot_changes(workspace, monkeypatch):
                                'YA': dict(cash=dict(TWD=100, USD=30))})
     monkeypatch.setattr(personal_assets, 'read_assets', lambda: dict(snapshot=snapshot, stale=False))
     with connect() as client:
+        ledger = client.get('/api/v1/portfolio').json()
         def size(**changes):
             payload = dict(owner='CCC', currency='TWD', price=100, budget=10000, expected_cash=100000)
             return client.post(BASE + '/scenario', json={**payload, **changes})
@@ -164,5 +175,6 @@ def test_currency_ceiling_fees_and_snapshot_changes(workspace, monkeypatch):
         assert size(currency='USD', expected_cash=80).json()['quantity'] == 0
         assert size(expected_cash=99999).status_code == 409
         assert size(price=0).status_code == 422
+        assert client.get('/api/v1/portfolio').json() == ledger
         monkeypatch.setattr(personal_assets, 'sync_attempt', lambda _: dict(status='error', failed=True))
         assert size().status_code == 422

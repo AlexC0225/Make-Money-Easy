@@ -23,18 +23,28 @@ def test_personal_workspace_opens_without_credentials_and_hides_member_controls(
         local_workspace, browser_page, tmp_path, client):
     from playwright.sync_api import expect
     page, url = browser_page
+    login_requests = []
+    page.on('request', lambda request: login_requests.append(request.method)
+            if request.url.endswith('/api/v1/users/login') else None)
     page.add_init_script("localStorage.setItem('mme-active-user-id', '500')")
     page.goto(f'{url}/login')
     expect(page.get_by_role('heading', name='資產總覽', exact=True)).to_be_visible()
+    expect(page).to_have_url(url + '/investments')
+    expect(page).to_have_title('資產總覽｜Make Money Easy')
     expect(page.get_by_role('button', name='登出', exact=True)).to_have_count(0)
     assert not any(cookie['name'] == 'mme_session' for cookie in page.context.cookies())
     assert page.evaluate("localStorage.getItem('mme-active-user-id')") == '1'
     for path in ('/settings?tab=members', '/members'):
         page.goto(url + path)
         expect(page.get_by_role('heading', name='設定', exact=True)).to_be_visible()
+        page.reload()
+        expect(page.get_by_role('heading', name='設定', exact=True)).to_be_visible()
         expect(page.get_by_text('成員管理', exact=True)).to_have_count(0)
         expect(page.get_by_label('成員帳號')).to_have_count(0)
         expect(page.get_by_label('密碼', exact=True)).to_have_count(0)
+        expect(page.get_by_role('button', name='登出', exact=True)).to_have_count(0)
+    assert not login_requests
+    assert not any(cookie['name'] == 'mme_session' for cookie in page.context.cookies())
     req = page.context.request
     endpoint = url + '/api/v1/users/me'
     headers = {'X-MME-Request': '1'}

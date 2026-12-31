@@ -999,7 +999,10 @@ body {
 }
 
 .job-list, .job-detail { min-width:0; overflow-wrap:anywhere; scroll-margin-top:16px; }
-.job-list:focus,.job-detail:focus { outline:none; }
+.job-list:focus-visible, .job-detail:focus-visible {
+  outline: 2px solid var(--accent, #285aac);
+  outline-offset: 3px;
+}
 .job-line { display:flex; gap:10px 24px; flex-wrap:wrap; align-items:center; padding:12px 0; border-bottom:1px solid var(--line, #d1d7d9); }
 .job-line>div { flex:1 1 280px; }
 .job-line p { margin:0; }
@@ -1397,6 +1400,17 @@ fieldset.setup-form { margin:0; border:0; padding:0; min-width:0; }
 
 .signal-item--stacked {
   align-items: flex-start;
+}
+
+.candidate-results .signal-item--stacked {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+  overflow-wrap: anywhere;
+}
+
+.candidate-results .signal-item--stacked .data-table {
+  min-width: 34rem;
 }
 
 .signal-item-copy {

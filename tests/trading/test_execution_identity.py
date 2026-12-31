@@ -133,6 +133,7 @@ def test_new_completed_daily_signal_on_same_calendar_day_is_not_a_replay(client,
     request = prepare_buy(client, market_clock, quote_source)
     original = client.post('/api/v1/strategies/run', json=request).json()
     assert original['signal'] == 'BUY'
+    assert original['execution']['status'] == 'APPLIED'
     market_clock['now'] = market_clock['now'].replace(hour=18)
     with get_session_factory()() as db:
         stock_id = db.scalar(select(Stock.id).where(Stock.code == '2330'))
@@ -146,4 +147,8 @@ def test_new_completed_daily_signal_on_same_calendar_day_is_not_a_replay(client,
     assert current['execution_identity']['key'] != original['execution_identity']['key']
     assert current['execution_identity']['disposition'] == 'new'
     assert current['signal'] == 'SELL'
+    assert current['execution']['status'] == 'REJECTED'
+    assert current['execution']['rejection_code'] == 'quote_stale'
+    assert len(client.get('/api/v1/portfolio/trades').json()) == 1
+    assert original['data_readiness']['expected_data_date'] != current['data_readiness']['expected_data_date']
     assert current['data_readiness']['expected_data_date'] == market_clock['now'].date().isoformat()

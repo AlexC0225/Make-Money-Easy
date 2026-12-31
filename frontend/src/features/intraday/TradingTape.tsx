@@ -109,11 +109,16 @@ export function TradingTape() {
     strip.scrollLeft = active ? active.getBoundingClientRect().left - strip.getBoundingClientRect().left + strip.scrollLeft : 0
   }, [index, selection, activeIndex, group])
   const emptyWatch = !code && group === '關注' && !watched.length
+  const loadingList = !code && (group === '關注' ? watch.isPending : assets.isPending || watch.isPending)
+  const resolved = params.get('symbol') === selected.symbol && params.get('market') === selected.market
+  // A cached quote can render before the router commits the default symbol.
+  // Keep the chart and polling tied to the instrument in the current address.
+  const waiting = loadingList || (!emptyWatch && !resolved)
   const mine = positions.filter(({ position }) => keyOf(instrumentOf(position.symbol, position.currency)) === selection)
   const named = [...holdings, ...watched].find(row => keyOf(row) === selection && row.name && row.name !== row.symbol)
   const lookup = useQuery({
     queryKey: ['stock-search', selected.symbol], queryFn: () => api.searchStocks(selected.symbol, 10),
-    enabled: !emptyWatch && !named && selected.market === 'TW', staleTime: 60_000, retry: false,
+    enabled: !waiting && !emptyWatch && !named && selected.market === 'TW', staleTime: 60_000, retry: false,
   })
   const title = named?.name || lookup.data?.find(row => row.code === selected.symbol)?.name
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000))
@@ -123,15 +128,14 @@ export function TradingTape() {
     document.addEventListener('visibilitychange', tick)
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', tick) }
   }, [])
-  const waiting = !code && (group === '關注' ? watch.isPending : assets.isPending || watch.isPending)
   useEffect(() => {
-    if (waiting || emptyWatch || (code === selected.symbol && params.get('market') === selected.market)) return
+    if (loadingList || emptyWatch || resolved) return
     const next = new URLSearchParams(params)
     if (!code) next.delete('candidate_strategy')
     next.set('symbol', selected.symbol)
     next.set('market', selected.market)
     setParams(next, { replace: true })
-  }, [waiting, emptyWatch, code, params, selected.symbol, selected.market, setParams])
+  }, [loadingList, emptyWatch, resolved, code, params, selected.symbol, selected.market, setParams])
   const symbols = [selected, ...visible.filter(item => keyOf(item) !== selection)]
   const queries = useQueries({ queries: symbols.map(item => ({
     ...seriesQuery(item), enabled: !waiting && !emptyWatch,

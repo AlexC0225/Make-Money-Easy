@@ -40,6 +40,44 @@ def test_skipped_sync_history_explains_the_reason_in_chinese_after_reload(client
     expect(detail.get_by_text('指定期間的歷史資料已備妥，略過重複同步。', exact=True)).to_be_visible()
 
 
+def test_incomplete_daily_sync_and_closed_day_remain_explainable(client, browser_page, market_clock):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from playwright.sync_api import expect
+    from backend.jobs.sync_workspace_data import run_close_sync_workspace_data_job
+
+    class FirstDayOnly(FakeTwStockClient):
+        def get_history_range(self, code, start_date, end_date):
+            return super().get_history_range(code, start_date, end_date)[:1]
+
+    market_clock['now'] = datetime(2026, 10, 24, 10, tzinfo=ZoneInfo('Asia/Taipei'))
+    skipped = run_close_sync_workspace_data_job()
+    client.app.dependency_overrides[get_twstock_client] = FirstDayOnly
+    request = dict(codes=['2330'], start_date='2026-03-24', end_date='2026-03-26')
+    partial = client.post('/api/v1/jobs/sync/history-range', json=request).json()
+    reason = partial['readiness']['2330']['reason']
+    page, url = browser_page
+    enter_workspace(client, page, url)
+    detail = page.get_by_role('region', name='同步任務詳情')
+    page.goto(f"{url}/setup?sync_run={skipped['run_id']}")
+    expect(detail).to_contain_text('今日為非交易日，已略過排程同步。')
+    page.reload()
+    expect(detail).to_contain_text('今日為非交易日，已略過排程同步。')
+    progress = f"**/jobs/sync/progress/{partial['run_id']}"
+    with page.expect_response(progress) as first_read:
+        page.goto(f"{url}/setup?sync_run={partial['run_id']}")
+    original = first_read.value.json()
+    assert original['pending_codes'] == ['2330']
+    expect(detail).to_contain_text(reason)
+    client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
+    repaired = client.post('/api/v1/jobs/sync/history-range', json=request).json()
+    assert client.get(f"/api/v1/jobs/sync/progress/{repaired['run_id']}").json()['status'] == 'completed'
+    with page.expect_response(progress) as second_read:
+        page.reload()
+    assert second_read.value.json() == original
+    expect(detail).to_contain_text(reason)
+
+
 def test_sync_partial_result_survives_navigation_and_can_be_found_after_clearing_banner(client, browser_page):
     from playwright.sync_api import expect
 
@@ -63,6 +101,11 @@ def test_sync_partial_result_survives_navigation_and_can_be_found_after_clearing
     detail = page.get_by_role('region', name='同步任務詳情', exact=True)
     expect(detail.get_by_text('部分完成', exact=True)).to_be_visible()
     expect(detail.get_by_text('History source unavailable for 2317.', exact=True)).to_be_visible()
+    page.reload()
+    expect(detail.get_by_text('History source unavailable for 2317.', exact=True)).to_be_visible()
+    expect(detail).not_to_contain_text('正在同步')
+    detail.get_by_role('button', name='返回任務清單').click()
+    expect(history).to_be_focused()
 
 
 def test_member_can_reopen_actual_execution_counts_after_reload(client, browser_page, market_clock, quote_source, monkeypatch):

@@ -21,16 +21,23 @@ def market_clock(monkeypatch):
     monkeypatch.setattr(daily_data_readiness, 'market_now', lambda: state['now'])
     # Holiday schedule is the external calendar boundary; production parser still runs.
     class CalendarResponse:
+        def __init__(self, year):
+            self.year = year
+
         def raise_for_status(self):
             pass
 
         def json(self):
-            return {'stat': 'ok', 'data': state['calendar_rows']}
+            # Mixing calendar years makes the parser reject the entire response
+            # and fall back to the monthly feed, losing custom holidays.
+            return {'stat': 'ok', 'queryYear': self.year,
+                    'data': [row for row in state['calendar_rows'] if date.fromisoformat(row[0]).year == self.year]}
 
     from backend.services.market.trading_calendar_service import TradingCalendarService
     original_get = requests.get
     monkeypatch.setattr('backend.services.market.trading_calendar_service.requests.get',
-                        lambda url, *args, **kwargs: CalendarResponse() if url == TradingCalendarService.HOLIDAY_API_URL
+                        lambda url, *args, **kwargs: CalendarResponse(int(kwargs['params']['queryYear']) + 1911)
+                        if url == TradingCalendarService.HOLIDAY_API_URL
                         else original_get(url, *args, **kwargs))
     monkeypatch.setattr(TradingCalendarService, '_holiday_cache', {})
     monkeypatch.setattr(TradingCalendarService, '_failures', {}, raising=False)
@@ -202,11 +209,53 @@ def test_preliminary_same_day_rows_need_a_post_deadline_source_refresh(client, m
     payload = {'codes': ['2330'], 'start_date': '2026-03-31', 'end_date': '2026-03-31'}
     first = client.post('/api/v1/jobs/sync/history-range', json=payload)
     assert first.json()['readiness']['2330']['status'] == 'pending'
-    market_clock['now'] = market_clock['now'].replace(hour=18, minute=0)
-    assert client.get('/api/v1/stocks/2330/readiness').json()['ready'] is False
+    market_clock['now'] = market_clock['now'].replace(hour=18, minute=1)
+    cached = client.get('/api/v1/stocks/2330/readiness').json()
+    assert cached['status'] == 'pending' and cached['source_fetched_at'].startswith('2026-03-31T14:10')
+    market_clock['now'] = market_clock['now'].replace(minute=2)
     confirmed = client.post('/api/v1/jobs/sync/history-range', json=payload)
     assert confirmed.json()['readiness']['2330']['status'] == 'ready'
-    assert confirmed.json()['readiness']['2330']['source_fetched_at'].startswith('2026-03-31T18:00')
+    assert confirmed.json()['readiness']['2330']['source_fetched_at'].startswith('2026-03-31T18:02')
+    with get_session_factory()() as db:
+        assert db.query(DailyPrice).filter_by(trade_date=date(2026, 3, 31)).count() == 1
+    market_clock['now'] = market_clock['now'].replace(month=4, day=1, minute=1)
+    assert client.get('/api/v1/stocks/2330/readiness').json()['status'] == 'stale'
+
+
+def test_calendar_timeout_then_zero_volume_requires_two_independent_recoveries(client, market_clock, monkeypatch):
+    from backend.services.market import trading_calendar_service as calendar
+
+    _, end = seed_trend_entry_history()
+    market_clock['now'] = datetime.combine(end, datetime.min.time(), ZoneInfo('Asia/Taipei')).replace(hour=18, minute=5)
+    now = calendar.monotonic()
+    monkeypatch.setattr(calendar, 'monotonic', lambda: now)
+    user_id = workspace_user(client)
+    body = dict(user_id=user_id, code='2330', strategy_name='sma200_trend', execute_trade=True)
+
+    def set_volume(value):
+        with get_session_factory()() as db:
+            db.query(DailyPrice).filter_by(trade_date=end).one().volume = value
+            db.commit()
+
+    def blocked(reason):
+        result = client.post('/api/v1/strategies/run', json=body).json()
+        assert result['data_readiness']['status'] == reason and result['signal'] == 'BLOCKED'
+        assert result['execution']['applied'] is False
+        assert client.get('/api/v1/portfolio/trades').json() == []
+
+    def timeout(*args, **kwargs):
+        raise requests.Timeout()
+
+    set_volume(0)
+    with monkeypatch.context() as patch:
+        patch.setattr(calendar.requests, 'get', timeout)
+        blocked('calendar_unavailable')
+    now += 31
+    market_clock['now'] += timedelta(seconds=31)
+    blocked('not_tradable')
+    set_volume(100_000)
+    result = client.post('/api/v1/strategies/run', json=body).json()
+    assert result['data_readiness']['status'] == 'ready' and result['signal'] == 'BUY'
 
 
 def test_legacy_prices_upgrade_with_unknown_confirmation_time(client, market_clock):

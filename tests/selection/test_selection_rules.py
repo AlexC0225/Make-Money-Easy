@@ -90,7 +90,7 @@ def test_invalid_inputs_do_not_cancel_other_stocks(name, offset, field, invalid)
 
 
 @pytest.mark.parametrize(('today', 'entry', 'holding'), [
-    (99, 'HOLD', 'SELL'), (100, 'HOLD', 'SELL'), (101, 'BUY', 'HOLD'),
+    (99, 'HOLD', 'SELL'), (100, 'HOLD', 'SELL'), (101, 'BUY', 'HOLD'), (120, 'BUY', 'HOLD'),
 ])
 def test_trend_uses_200_closes_including_today_and_exits_at_equality(today, entry, holding):
     bars = stock(today)['bars']
@@ -99,8 +99,26 @@ def test_trend_uses_200_closes_including_today_and_exits_at_equality(today, entr
     decision = strategy.evaluate(bars)
     assert decision.signal == entry
     assert decision.snapshot['trigger'] == (199 * 100 + today) / 200
+    with pytest.raises(ValueError, match='200'):
+        strategy.evaluate(bars[-200:-1])
+    assert strategy.evaluate(bars[-200:]).signal == entry
     assert strategy.evaluate(bars, {'quantity': 1}).signal == holding
     assert assessment(decision)['holding_signal'] == holding
+
+
+def test_momentum_return_is_independent_of_today_even_after_a_sharp_fall():
+    sample = stock()
+    bars = sample['bars']
+    bars[-22].close_price = bars[-22].high_price = 110
+    strategy = STRATEGIES[MOMENTUM]
+    for current in (100, 50):
+        bars[-1].close_price = bars[-1].low_price = current
+        assert strategy.evaluate(bars).signal == 'BUY'
+        assert screen({'2330': sample}, DAY)[MOMENTUM]['rows'][0]['score'] == 10
+    bars[-22].close_price = 100
+    assert strategy.evaluate(bars, {'quantity': 1}).signal == 'SELL'
+    with pytest.raises(ValueError, match='253'):
+        strategy.evaluate(bars[1:])
 
 
 def test_momentum_ignores_recent_month_and_exits_when_earlier_gains_disappear():
@@ -129,6 +147,23 @@ def test_momentum_ranks_large_returns_by_strength_without_clipping():
     stocks['2330']['bars'][-253].close_price = 25
     rows = screen(stocks, DAY)[MOMENTUM]['rows']
     assert [(row['code'], row['score']) for row in rows] == [('2330', 300), ('2317', 150)]
+
+
+def test_breakout_requires_strict_crossing_with_exactly_21_bars():
+    bars = stock()['bars'][-21:]
+    for bar in bars[:-1]:
+        bar.high_price, bar.low_price = 100, 90
+    bars[-1].high_price, bars[-1].low_price = 110, 80
+    strategy = STRATEGIES[BREAKOUT]
+    for close, position, expected in ((100, None, 'HOLD'), (101, None, 'BUY'),
+                                      (90, {'quantity': 1}, 'HOLD'), (89, {'quantity': 1}, 'SELL')):
+        bars[-1].close_price = close
+        decision = strategy.evaluate(bars, position)
+        assert decision.signal == expected
+        assert decision.snapshot['trigger'] == 100
+        assert decision.snapshot['structure_level'] == 90
+    with pytest.raises(ValueError, match='21'):
+        strategy.evaluate(bars[1:])
 
 
 def test_breakout_both_channels_exclude_signal_day_and_prior_low_outside_window():

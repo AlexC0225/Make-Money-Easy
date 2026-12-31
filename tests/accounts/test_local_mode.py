@@ -85,6 +85,27 @@ def test_default_local_mode_bootstraps_once_without_issuing_a_session(workspace,
         assert db.scalar(select(AuthSession)) is None
 
 
+def test_local_proxy_restarts_keep_one_owner_and_no_browser_session(workspace, tmp_path, monkeypatch):
+    key = tmp_path / 'local-proxy.key'
+    monkeypatch.setattr(get_settings(), 'local_proxy_key_file', key)
+    identities = []
+    for _ in range(2):
+        with connect('172.23.0.7') as client:
+            client.headers['X-MME-Local-Proxy'] = key.read_text(encoding='ascii').strip()
+            response = client.get(ME)
+            assert response.status_code == 200
+            body = response.json()
+            assert body['local_personal_mode'] is True
+            assert body['user']['username'] == 'local' and body['user']['is_admin'] is True
+            assert 'set-cookie' not in response.headers
+            assert client.get('/api/v1/portfolio').json()['available_cash'] == 1_000_000
+            assert client.get('/api/v1/members').status_code == 403
+            identities.append(body['active_user_id'])
+    with get_session_factory()() as db:
+        assert identities == [db.scalars(select(User)).one().id] * 2
+        assert db.scalar(select(AuthSession)) is None
+
+
 def test_local_session_rechecks_origin_peer_and_forwarding_on_every_request(workspace):
     with connect() as client:
         assert client.get(ME, headers={'Origin': LOCAL_ORIGIN, 'Sec-Fetch-Site': 'same-origin'}).status_code == 200
@@ -122,6 +143,10 @@ def test_existing_owner_preserves_credentials_ledger_and_login_flow(workspace, m
 
 @pytest.mark.parametrize('condition', ['second-disabled', 'disabled', 'locked', 'non-admin'])
 def test_personal_mode_never_selects_a_member_or_reactivates_an_account(workspace, condition):
+    def accounts(db):
+        return [(user.id, user.is_admin, user.login_enabled, user.account.available_cash)
+                for user in db.scalars(select(User).order_by(User.id))]
+
     owner_id, password = seed_owner()
     with get_session_factory()() as db:
         if condition == 'second-disabled':
@@ -137,9 +162,12 @@ def test_personal_mode_never_selects_a_member_or_reactivates_an_account(workspac
             else:
                 owner.is_admin = False
         db.commit()
+        before = accounts(db)
     with connect() as client:
         assert client.get(ME).status_code == 401
         assert client.get('/api/v1/portfolio').status_code == 401
+        with get_session_factory()() as db:
+            assert accounts(db) == before
         if condition == 'second-disabled':
             assert client.post('/api/v1/users/login', json={'login': 'owner', 'password': TEST_PASSWORD}).status_code == 200
             assert client.get(ME).json()['local_personal_mode'] is False

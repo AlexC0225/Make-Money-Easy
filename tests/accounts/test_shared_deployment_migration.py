@@ -118,9 +118,14 @@ def test_postgresql_restored_copy_preserves_ledger_and_quarantines_unverified_re
             monkeypatch.setenv('MME_CORS_ORIGINS', '["https://testserver"]')
             get_settings.cache_clear()
             with TestClient(create_app(), base_url='https://testserver', headers={'X-MME-Request': '1'}) as shared:
+                assert shared.get('/api/v1/users/me').status_code == 401
+                assert shared.get('/api/v1/portfolio').status_code == 401
                 response = shared.post('/api/v1/users/login', json={'login': 'colleague', 'password': TEST_PASSWORD})
                 assert response.status_code == 200
                 assert 'Secure' in response.headers['set-cookie']
+                assert shared.get('/api/v1/users/me').json()['local_personal_mode'] is False
+                assert shared.get('/api/v1/personal-assets').status_code == 403
+                assert shared.get(f'/api/v1/backtests/{unknown_id}').status_code == 404
                 assert shared.get(f"/api/v1/backtests/{research['id']}").json() == research
                 assert shared.get('/api/v1/members').status_code == 403
                 assert shared.get('/api/v1/portfolio?user_id=1').status_code == 404

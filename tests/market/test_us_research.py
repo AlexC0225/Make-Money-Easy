@@ -122,6 +122,7 @@ def test_invalid_us_input_rejected_without_silent_data_repair(client):
                  us_csv().replace(',100,', ',nan,'), us_csv() + '\n' + us_csv().splitlines()[-1]]:
         response = analyze(client, csv_text=data)
         assert response.status_code == 400, response.text
+        assert 'performance' not in response.json() and 'bars' not in response.json()
     for symbol in ('2330.TW', '2330', 'AAPL/..'):
         assert analyze(client, symbol=symbol).status_code in (400, 422)
 
@@ -191,9 +192,10 @@ def test_exact_cent_budget_buys_full_quantity_without_binary_float_loss(client):
 @pytest.mark.parametrize('strategy,minimum', [('sma200_trend', 200), ('donchian_20_10', 21), ('momentum_12_1', 253)])
 def test_quote_only_needs_signal_history_and_never_simulates_or_reads_cash(workspace, monkeypatch, strategy, minimum):
     def forbidden(*args, **kwargs):
-        pytest.fail('A chart request attempted to access a portfolio or simulate orders')
+        pytest.fail('A CSV chart attempted to access a portfolio, simulate orders or fetch Yahoo prices')
 
     monkeypatch.setattr('backend.services.market.us_research._simulate', forbidden)
+    monkeypatch.setattr('backend.services.market.us_daily.read_yahoo', forbidden)
     monkeypatch.setattr('backend.services.portfolio.personal_assets.read_assets', forbidden)
     data = us_csv(minimum + 2)
     dates = [line.split(',')[0] for line in data.splitlines()[1:]]
@@ -253,6 +255,8 @@ def test_yahoo_us_market_validation_and_unavailable_fallback(client, monkeypatch
     assert client.post(endpoint, json=payload).status_code == 502
     meta['currency'] = 'TWD'
     assert client.post(endpoint, json=payload).status_code == 400
+    meta['currency'] = 'USD'
+    quote['open'][20] = float(rows[20][1])
     Response.status_code = 429
     failed = client.post(endpoint, json=payload)
     assert failed.status_code == 502 and 'CSV' in failed.json()['detail']

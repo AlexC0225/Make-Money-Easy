@@ -69,6 +69,7 @@ def test_backtest_does_not_buy_more_shares_than_cash_can_cover(client, codes, in
     assert result["final_equity"] == initial_cash
     assert result["final_cash"] == initial_cash
     assert len(result["skipped_orders"]) == len(codes)
+    assert all(order["reason_code"] == "insufficient_cash" for order in result["skipped_orders"])
 
 
 @pytest.mark.parametrize("codes", [("2330",), ("2330", "2317")])

@@ -140,6 +140,7 @@ body:has(.pa-cash-dialog:modal) { overflow: hidden; }
 .pa-holdings tr > :first-child { padding-left: 10px; }
 .pa-holdings tr > :last-child { padding-right: 10px; }
 .pa-holdings tbody tr { cursor: pointer; }
+.pa-holdings tbody button { scroll-margin-block: 12px; }
 .pa-holdings tbody tr:is(.pa-lit, :hover, :focus-within) { background: var(--soft); }
 .pa-holdings .pa-r { text-align: right; }
 .pa-amount { font-weight: 600; }

@@ -23,7 +23,8 @@ def job_request():
 
 def run_worker_once(*args):
     run = subprocess.run([sys.executable, '-m', 'backend.jobs.backtests', '--once', *args],
-                         env=os.environ.copy(), capture_output=True, text=True, timeout=40)
+                         env={**os.environ, 'PYTHONIOENCODING': 'utf-8'},
+                         capture_output=True, encoding='utf-8', timeout=40)
     assert run.returncode == 0, run.stderr
 
 

@@ -79,7 +79,7 @@ def test_concurrent_submissions_and_member_scopes_keep_one_job_per_intent(client
     from tests.portfolio.test_member_portfolio import second_member
 
     seed_trend_entry_history()
-    headers = {'Idempotency-Key': 'parallel-research-001', 'X-MME-Request': '1'}
+    headers = {'Idempotency-Key': 'qa-job-001', 'X-MME-Request': '1'}
     barrier = Barrier(3)
 
     def submit():
@@ -93,13 +93,17 @@ def test_concurrent_submissions_and_member_scopes_keep_one_job_per_intent(client
     ids = {response.json()['id'] for response in responses}
     assert len(ids) == 1
     assert len(client.get('/api/v1/backtest-jobs').json()) == 1
+    changed = client.post('/api/v1/backtest-jobs', json={**job_request(), 'initial_cash': 200_000},
+                          headers=headers)
+    assert changed.status_code == 409
     intentional = client.post('/api/v1/backtest-jobs', json=job_request(),
-                               headers={'Idempotency-Key': 'parallel-research-002'})
+                              headers={'Idempotency-Key': 'qa-job-002'})
     assert intentional.status_code == 202 and intentional.json()['id'] not in ids
     with second_member(client)[0] as member:
         other = member.post('/api/v1/backtest-jobs', json=job_request(), headers=headers)
         assert other.status_code == 202 and other.json()['id'] not in ids
         assert len(member.get('/api/v1/backtest-jobs').json()) == 1
+    assert {job['id'] for job in client.get('/api/v1/backtest-jobs').json()} == ids | {intentional.json()['id']}
 
 
 def test_failed_retry_preserves_original_and_repeated_retry_finds_same_attempt(client):

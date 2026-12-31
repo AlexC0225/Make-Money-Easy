@@ -128,6 +128,7 @@ def test_list_stocks_default_empty(client):
 
 def test_sync_stock_history_persists_records(client):
     client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
+    assert client.get('/api/v1/stocks').json() == []
 
     response = client.post("/api/v1/stocks/2330/sync?year=2026&month=3")
 
@@ -196,4 +197,5 @@ def test_get_history_range_uses_cached_prices_for_weekend_boundary(client):
     assert payload["code"] == "0050"
     assert payload["prices"][0]["trade_date"] == "2026-03-02"
     assert payload["prices"][-1]["trade_date"] == "2026-03-27"
+    assert payload['prices'] == prime_response.json()['prices']
     assert FakeTwStockClient.history_range_calls == 1

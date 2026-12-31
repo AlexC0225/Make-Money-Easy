@@ -29,6 +29,7 @@ def test_result_retains_equal_weight_benchmark_with_fees_cash_and_drawdown(clien
         ('2330', 998, 100, start.isoformat()), ('2317', 998, 100, start.isoformat()),
     ]
     # Each 100,000 allocation pays 99,800 + floor(99,800 * 0.001425) = 99,942.
+    assert [trade['fee'] for trade in benchmark['trades']] == [142, 142]
     assert benchmark['final_cash'] == 116
     assert [point['equity'] for point in benchmark['equity_curve']] == [200_000, 199_716, 179_756]
     assert benchmark['final_equity'] == 179_756

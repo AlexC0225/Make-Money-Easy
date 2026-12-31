@@ -1,6 +1,7 @@
 import pytest
 
 from tests.browser.backtests.test_backtest_funds_browser import enter_workspace
+from tests.browser.qa_artifacts import capture
 from tests.market.test_daily_data_readiness import market_clock
 from tests.market.test_quote_freshness import quote_source
 
@@ -21,14 +22,23 @@ def test_asset_loading_and_failure_are_unknown_until_real_zero_is_loaded(client,
     cash = page.get_by_role('article').filter(has=page.get_by_text('可用現金', exact=True))
     expect(cash.get_by_text('讀取中…', exact=True)).to_be_visible()
     expect(cash.get_by_text('$0', exact=True)).to_have_count(0)
+    capture(page, 'UI-01-loading')
     while pending:
         pending.pop().fulfill(status=503, json={'detail': 'temporary server failure'})
     expect(cash.get_by_text('未知', exact=True)).to_be_visible()
-    expect(page.get_by_text('資產資料讀取失敗。服務暫時無法使用，請稍後重試。', exact=True)).to_be_visible()
+    expect(cash.get_by_text('$0', exact=True)).to_have_count(0)
+    error = page.get_by_text('資產資料讀取失敗。服務暫時無法使用，請稍後重試。', exact=True)
+    expect(error).to_be_visible()
+    capture(page, 'UI-01-unknown')
     page.unroute('**/api/v1/portfolio?*')
-    page.get_by_role('button', name='重試資產資料', exact=True).click()
+    with page.expect_response('**/api/v1/portfolio?*') as retry:
+        page.get_by_role('button', name='重試資產資料', exact=True).click()
+    assert retry.value.status == 200 and retry.value.json()['available_cash'] == 0
     expect(cash.get_by_text('$0', exact=True)).to_be_visible()
+    expect(error).to_have_count(0)
     expect(page.get_by_text('未知', exact=True)).to_have_count(0)
+    assert client.get('/api/v1/portfolio/trades').json() == []
+    capture(page, 'UI-01-zero')
 
 
 @pytest.mark.parametrize('path,endpoint,label,empty', [
@@ -94,8 +104,24 @@ def test_unknown_saved_signal_is_visible_as_unknown_and_never_hold(client, brows
     assert signal['signal'] == 'FUTURE_SIGNAL'
     assert signal['actionable'] is False
     page.goto(f'{url}/signals')
-    expect(page.get_by_text('未知訊號（FUTURE_SIGNAL），不可作為交易建議。', exact=True)).to_be_visible()
-    expect(page.get_by_text('資料與策略仍符合本批次分析條件；成交仍需另外檢查。', exact=True)).to_have_count(0)
+    detail = page.get_by_role('article', name='股票 2330 研究詳情')
+    for stage in ('expanded', 'reloaded'):
+        if stage == 'reloaded':
+            page.reload()
+        expect(detail.get_by_text('未知訊號（FUTURE_SIGNAL），不可作為交易建議。', exact=True)).to_be_visible()
+        expect(detail.get_by_role('heading').first).to_contain_text('未知結果')
+        expect(detail.get_by_text('HOLD', exact=True)).to_have_count(0)
+        expect(page.get_by_text('資料與策略仍符合本批次分析條件；成交仍需另外檢查。', exact=True)).to_have_count(0)
+        detail.get_by_text('檢視條件與風險', exact=True).click()
+        expect(detail.get_by_text('失效條件：', exact=False)).to_be_visible()
+        capture(page, 'UI-07-' + stage)
+        evidence = detail.locator('details').first
+        assert evidence.evaluate('el => el.clientWidth / el.parentElement.clientWidth') > .85
+        assert detail.get_by_role('cell').first.evaluate('el => el.clientWidth') >= 160
+    assert client.get('/api/v1/strategies/signals?latest_only=true').json() == [signal]
+    with get_session_factory()() as db:
+        assert db.query(CandidateBatch).one().result_json == result
+    assert client.get('/api/v1/portfolio/orders').json() == []
 
 
 @pytest.mark.parametrize('path,endpoint,label', [
@@ -158,3 +184,24 @@ def test_assets_expire_visibly_without_disappearing_or_resetting_success_time(cl
     page.clock.fast_forward(10_000)
     expect(timestamp).to_have_text(original_time)
     expect(cash.get_by_text('$1,000,000', exact=True)).to_be_visible()
+    capture(page, 'UI-02-expired')
+    endpoint = '**/api/v1/portfolio?*'
+    page.route(endpoint, lambda route: route.fulfill(status=503, json={'detail': 'unavailable'}))
+    notice.get_by_role('button', name='重新整理資產資料', exact=True).click()
+    expect(notice.get_by_role('alert')).to_contain_text('資產資料更新失敗，顯示上次成功資料。')
+    expect(timestamp).to_have_text(original_time)
+    expect(cash.get_by_text('$1,000,000', exact=True)).to_be_visible()
+    capture(page, 'UI-02-failed')
+    page.unroute(endpoint)
+    with page.expect_response(endpoint) as retry:
+        notice.get_by_role('button', name='重試資產資料', exact=True).click()
+    assert retry.value.status == 200
+    expect(notice.get_by_role('alert')).to_have_count(0)
+    expect(notice.get_by_role('status')).to_have_count(0)
+    expect(cash.get_by_text('$1,000,000', exact=True)).to_be_visible()
+    capture(page, 'UI-02-recovered')
+    # A fresh card intentionally hides its timestamp. Expire it once more to read the new one.
+    page.clock.fast_forward(61_000)
+    expect(timestamp).to_be_visible()
+    expect(timestamp).not_to_have_text(original_time)
+    capture(page, 'UI-02-new-success-time')

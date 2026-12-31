@@ -98,14 +98,20 @@ def test_disabling_member_pauses_their_plan_without_erasing_configuration_or_led
     from tests.portfolio.test_member_portfolio import second_member
 
     prepare_buy(client, market_clock, quote_source)
-    with second_member(client)[0] as colleague:
+    with second_member(client)[0] as colleague, TestClient(client.app, headers={'X-MME-Request': '1'}) as other:
+        assert other.post('/api/v1/users/login', json={'login': 'second', 'password': TEST_PASSWORD}).status_code == 200
         assert colleague.post('/api/v1/watchlist', json={'code': '2330'}).status_code == 201
         config = colleague.get('/api/v1/strategies/automation/2').json()
         assert config['enabled'] is True
         before = colleague.get('/api/v1/portfolio').json()
+        assert other.get('/api/v1/portfolio').json() == before
         assert client.patch('/api/v1/members/2', json={'login_enabled': False}).status_code == 200
+        for session in (colleague, other):
+            assert session.get('/api/v1/portfolio').status_code == 401
         run_daily_workspace_automation_job()
         assert client.patch('/api/v1/members/2', json={'login_enabled': True}).status_code == 200
+        for session in (colleague, other):
+            assert session.get('/api/v1/portfolio').status_code == 401
         assert colleague.post('/api/v1/users/login', json={'login': 'second', 'password': TEST_PASSWORD}).status_code == 200
         assert colleague.get('/api/v1/portfolio').json() == before
         assert colleague.get('/api/v1/portfolio/orders').json() == []

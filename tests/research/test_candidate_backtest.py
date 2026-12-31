@@ -44,15 +44,21 @@ def test_member_can_inspect_the_saved_candidate_backtest_conditions(client, mark
     assert client.get('/api/v1/portfolio/trades').json() == []
 
 
-def test_candidate_starts_private_job_using_saved_conditions_and_market(client, market_clock):
+@pytest.mark.parametrize('correction', ['before_preflight', 'after_queue'])
+def test_candidate_starts_private_job_using_saved_conditions_and_market(client, market_clock, correction):
     from backend.db.models.market_data import DailyPrice
     from backend.db.session import get_session_factory
     from tests.backtests.test_backtest_jobs import run_worker_once
 
+    def correct_prices():
+        with get_session_factory()() as db:
+            changed = db.query(DailyPrice).update({'close_price': 1, 'open_price': 1, 'high_price': 1, 'low_price': 1})
+            assert changed == 201
+            db.commit()
+
     batch, start, end = candidate_source(client, market_clock)
-    with get_session_factory()() as db:
-        db.query(DailyPrice).update({'close_price': 1, 'open_price': 1, 'high_price': 1, 'low_price': 1})
-        db.commit()
+    if correction == 'before_preflight':
+        correct_prices()
     request = {
         'source_candidate_batch_id': batch['id'], 'strategy_name': 'sma200_trend', 'code': '2330',
         'start_date': start.isoformat(), 'end_date': end.isoformat(), 'initial_cash': 100_142, 'lot_size': 1000,
@@ -65,6 +71,8 @@ def test_candidate_starts_private_job_using_saved_conditions_and_market(client, 
     assert job.status_code == 202, job.text
     assert job.json()['source_candidate']['batch_id'] == batch['id']
     assert job.json()['request']['source_candidate_batch_id'] == batch['id']
+    if correction == 'after_queue':
+        correct_prices()
     run_worker_once()
     completed = client.get(f"/api/v1/backtest-jobs/{job.json()['id']}").json()
     assert completed['status'] == 'succeeded', completed
@@ -73,6 +81,7 @@ def test_candidate_starts_private_job_using_saved_conditions_and_market(client, 
     assert result['result']['trades'][0]['date'] == end.isoformat()
     assert result['experiment']['strategy']['parameters']['minimum_required_history'] == 200
     assert result['experiment']['source_candidate']['data_version'] == batch['data_version']
+    assert client.get(f"/api/v1/backtests/{completed['result_id']}").json() == result
     assert client.get('/api/v1/portfolio/trades').json() == []
     with second_member(client)[0] as member:
         assert member.get(f"/api/v1/backtest-jobs/{completed['id']}").status_code == 404

@@ -3,9 +3,22 @@ import pytest
 from backend.api.deps import get_twstock_client
 from backend.services.market.twstock_client import TwStockClientError
 from tests.market.test_stocks import FakeTwStockClient
+from backend.services.operations.sync_progress_service import SyncProgressService
+from backend.db.session import get_session_factory
+from backend.db.models.market_data import DailyPrice
+from backend.db.models.stock import Stock
+from sqlalchemy import select
 
 
 pytestmark = pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], indirect=True)
+
+
+def stored_days(code):
+    with get_session_factory()() as db:
+        return [d.isoformat() for d in db.scalars(
+            select(DailyPrice.trade_date).join(Stock, Stock.id == DailyPrice.stock_id)
+            .where(Stock.code == code).order_by(DailyPrice.trade_date)
+        )]
 
 
 class MixedHistoryClient(FakeTwStockClient):
@@ -40,6 +53,11 @@ def test_sync_reports_partial_completion_and_retains_per_stock_failure(client):
     failed = next(item for item in progress['results'] if item['code'] == '2317')
     assert failed['status'] == 'failed'
     assert failed['reason'] == 'History source unavailable for 2317.'
+    assert stored_days('2330') == ['2026-03-24', '2026-03-25', '2026-03-26']
+    assert not stored_days('2317')
+    for invalid in ('limit=0', 'limit=101', 'offset=-1'):
+        assert client.get('/api/v1/jobs/sync/progress?' + invalid).status_code == 422
+    assert client.get('/api/v1/jobs/sync/progress?limit=1').json() == [progress]
 
 
 def test_sync_progress_can_be_read_in_a_fresh_api_process(client):
@@ -86,8 +104,15 @@ def test_sync_without_client_identifier_is_discoverable_and_cannot_overwrite_his
     listing = client.get('/api/v1/jobs/sync/progress')
     assert listing.status_code == 200, listing.text
     assert [row['run_id'] for row in listing.json()] == [run_id]
+    with get_session_factory()() as db:
+        stocks = list(db.execute(select(Stock.id, Stock.code).order_by(Stock.id)))
+        assert stocks
     duplicate = client.post(f'/api/v1/jobs/sync/stocks?run_id={run_id}')
     assert duplicate.status_code == 409, duplicate.text
+    assert client.get('/api/v1/jobs/sync/progress/not-a-job').status_code == 404
+    assert client.get('/api/v1/jobs/sync/progress').json() == listing.json()
+    with get_session_factory()() as db:
+        assert list(db.execute(select(Stock.id, Stock.code).order_by(Stock.id))) == stocks
     invalid = client.post('/api/v1/jobs/sync/history-range', json={
         'codes': ['2330'], 'start_date': 'invalid', 'end_date': '2026-03-26', 'run_id': run_id,
     })
@@ -113,6 +138,14 @@ def test_sync_retains_missing_data_reason_instead_of_reporting_complete(client):
     assert result['pending_codes'] == ['2330']
     assert result['results'][0]['status'] == 'pending'
     assert result['results'][0]['reason'] == submitted.json()['readiness']['2330']['reason']
+    assert stored_days('2330') == ['2026-03-24']
+    client.app.dependency_overrides[get_twstock_client] = FakeTwStockClient
+    repaired = client.post('/api/v1/jobs/sync/history-range', json={
+        'codes': ['2330'], 'start_date': '2026-03-24', 'end_date': '2026-03-26',
+    }).json()
+    assert client.get(f"/api/v1/jobs/sync/progress/{repaired['run_id']}").json()['status'] == 'completed'
+    assert stored_days('2330') == ['2026-03-24', '2026-03-25', '2026-03-26']
+    assert client.get(f"/api/v1/jobs/sync/progress/{submitted.json()['run_id']}").json() == result
 
 
 def test_single_stock_sync_and_skipped_schedule_are_retained(client, monkeypatch):
@@ -145,6 +178,8 @@ def test_failed_stock_universe_no_longer_reports_a_stock_as_running(client):
 
 
 def test_sync_process_interruption_preserves_completed_stocks_and_ends_on_restart(client):
+    scheduler = SyncProgressService('scheduler')
+    scheduler.start_run('other-process', 'history-range', 2)
     import json
     import os
     import subprocess
@@ -213,3 +248,6 @@ with TestClient(create_app(), headers={'X-MME-Request': '1'}) as client:
     assert progress['completed_codes'] == 1
     assert progress['results'][0]['code'] == '2330'
     assert progress['finished_at'] is not None
+    assert len(progress['results']) == 1
+    assert stored_days('2330') and not stored_days('2317')
+    assert scheduler.get_run('other-process').status == 'running'

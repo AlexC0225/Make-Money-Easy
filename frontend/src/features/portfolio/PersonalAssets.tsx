@@ -1,6 +1,6 @@
 import { Link, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, ChevronDown, ChevronRight, Clock3, Info, ListFilter, RefreshCw, X } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { isApiError } from '../../api/client'
 import { needsAttention, statusText, useHoldingChecks, type HoldingCheck } from '../holdings/holdingChecks'
 import { Attention } from './Attention'
@@ -185,6 +185,17 @@ function AssetOverview({ snapshot, scope }: { snapshot: Snapshot; scope: AssetSc
   const owner = scope === 'both' ? owners.find(o => o === params.get('account')) : scope
   const detail = owner && snapshot.summaries[owner].positions.find(
     p => p.currency + ':' + p.symbol === params.get('detail'))
+  useEffect(() => {
+    // Wait until the drawer has unmounted, including the modal plan editor.
+    // A frame scheduled by the click handler can run before the route commits.
+    if (detail) return
+    const trigger = opener.current
+    opener.current = null
+    if (!trigger?.isConnected) return
+    if (document.activeElement === document.body) trigger.focus()
+    // Native dialog focus restoration can leave the row below a narrow viewport.
+    if (trigger.matches(':focus-visible')) trigger.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [detail])
   function select(owner?: AssetOwner, p?: AssetPosition, edit = false) {
     setActive(null)
     const next = new URLSearchParams(params)
@@ -197,13 +208,6 @@ function AssetOverview({ snapshot, scope }: { snapshot: Snapshot; scope: AssetSc
       if (scope === 'both') next.set('account', owner)
       next.set('detail', p.currency + ':' + p.symbol)
       if (edit) next.set('edit', 'plan')
-    } else {
-      // The desktop side panel is non-modal, so closing it may leave keyboard focus on the body.
-      const trigger = opener.current
-      opener.current = null
-      requestAnimationFrame(() => {
-        if (trigger?.isConnected && document.activeElement === document.body) trigger.focus()
-      })
     }
     setParams(next, { replace: true })
   }

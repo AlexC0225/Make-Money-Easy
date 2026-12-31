@@ -1,3 +1,5 @@
+from urllib.parse import parse_qs, urlsplit
+
 import pytest
 
 from backend.api.deps import get_twstock_client
@@ -47,7 +49,14 @@ def test_member_checks_warmup_before_running_and_sees_saved_effective_interval(c
     saved = page.get_by_role('region', name='當次有效區間', exact=True)
     expect(saved.get_by_text('整體有效區間：2025-10-08 ～ 2025-10-09', exact=True)).to_be_visible()
     expect(saved.get_by_text('要求區間：2025-01-02 ～ 2025-10-09', exact=True)).to_be_visible()
-    page.reload()
+    job_id = parse_qs(urlsplit(page.url).query)['job'][0]
+    # A document load finishes before the saved job and report are fetched.
+    with page.expect_response(f'**/backtest-jobs/{job_id}') as lookup:
+        page.reload()
+    assert lookup.value.ok
+    restored = lookup.value.json()
+    assert restored['id'] == job_id and restored['result_id'] is not None
+    expect(job.get_by_text('已完成', exact=True)).to_be_visible()
     expect(saved.get_by_text('整體有效區間：2025-10-08 ～ 2025-10-09', exact=True)).to_be_visible()
 
 

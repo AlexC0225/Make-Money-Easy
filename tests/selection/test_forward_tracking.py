@@ -14,7 +14,7 @@ from backend.db.session import get_session_factory
 from backend.jobs.scheduler import build_scheduler
 from backend.services.evidence import research_archive
 from backend.services.selection import forward_tracking as forward
-from tests.accounts.test_local_mode import workspace  # noqa: F401
+from tests.accounts.test_local_mode import connect, workspace  # noqa: F401
 from tests.market.test_market_coverage import DAYS, seed
 
 SIGNAL, BUY, EXIT, SELL = DAYS[-4:]
@@ -184,6 +184,19 @@ def test_performance_uses_all_qualified_matches_not_only_the_visible_page(market
     assert [r['code'] for r in data['rows']] == ['2103']
     assert data['performance'] == dict(closed_count=101, win_rate=pytest.approx(100 / 101),
                                        mean_return=pytest.approx(14.75 / 101), worst_return=-.25)
+    with connect() as client:
+        endpoint = '/api/v1/desk/breakout/forward'
+        ledger = client.get('/api/v1/portfolio').json()
+        first, second, full = [client.get(endpoint, params={
+            'search': '股份', 'offset': offset, 'limit': size,
+        }).json() for offset, size in ((0, 1), (1, 1), (0, 500))]
+        assert first['rows'] + second['rows'] == full['rows'][:2]
+        assert first['rows'] != second['rows']
+        for page in (first, second, full):
+            assert page['total'] == 104 and page['performance'] == data['performance']
+        for limit in (0, 501):
+            assert client.get(endpoint, params={'limit': limit}).status_code == 422
+        assert client.get('/api/v1/portfolio').json() == ledger
     assert forward.forward_report()['performance']['closed_count'] == 102
     assert forward.forward_report(search='210')['total'] == 6
     assert forward.forward_report(code='2104', search='別間')['performance']['win_rate'] == 0

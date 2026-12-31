@@ -51,6 +51,8 @@ def test_member_switches_from_dated_daily_research_to_quality_labelled_quote_obs
     expect(observation).to_have_count(0)
     assert client.get('/api/v1/backtests').json() == []
     assert client.get('/api/v1/backtest-jobs').json() == []
+    assert client.get('/api/v1/portfolio/orders').json() == []
+    assert client.get('/api/v1/portfolio/trades').json() == []
 
 
 def test_each_explicit_quote_request_refreshes_even_when_returning_to_a_cached_stock(client, browser_page, market_clock, quote_source):

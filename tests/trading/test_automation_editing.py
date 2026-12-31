@@ -38,16 +38,19 @@ def test_retired_rule_never_heads_into_another_automated_trade(client):
 def test_config_save_advances_version_and_stale_editor_cannot_overwrite(client):
     user_id, original = read_config(client)
     url = f'/api/v1/strategies/automation/{user_id}'
+    other = client.get(url).json()
+    assert other['version'] == original['version']
     first = client.put(url, json=update_payload(original, buy_quantity=2000))
     assert first.status_code == 200
     assert first.json()['version'] == original['version'] + 1
-    stale = client.put(url, json=update_payload(original, max_open_positions=5))
+    stale = client.put(url, json=update_payload(other, max_open_positions=5))
     assert stale.status_code == 409
     assert stale.json()['detail']['code'] == 'config_version_conflict'
     assert stale.json()['detail']['current']['buy_quantity'] == 2000
     assert client.get(url).json()['max_open_positions'] == original['max_open_positions']
-    refreshed = client.put(url, json=update_payload(first.json(), max_open_positions=5))
+    refreshed = client.put(url, json=update_payload(stale.json()['detail']['current'], max_open_positions=5))
     assert refreshed.status_code == 200
+    assert refreshed.json()['version'] == original['version'] + 2
     assert refreshed.json()['buy_quantity'] == 2000
     assert refreshed.json()['max_open_positions'] == 5
 

@@ -43,6 +43,8 @@ def test_performance_includes_initial_capital_and_explains_open_loss(client, por
     # Still hold 9, valued at 851: cash 99 + holdings 851 = 950.
     result = created['result']
     assert [point['equity'] for point in result['equity_curve']] == [1000, 1000, 900, 950]
+    assert [trade['quantity'] for trade in result['trades']] == [9]
+    assert result['final_cash'] == 99
     assert created['max_drawdown'] == .1
     report = result['performance']
     assert report['version'] == 1

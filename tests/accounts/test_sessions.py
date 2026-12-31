@@ -108,14 +108,40 @@ def test_private_responses_and_session_cookie_have_safe_transport_defaults(clien
     assert 'Secure' in response.headers['set-cookie']
 
 
+def test_secure_password_session_logout_and_expiry(raw_client, monkeypatch):
+    from datetime import timedelta
+    from fastapi.testclient import TestClient
+    from backend.config import get_settings
+    from backend.services.accounts import auth_service
+
+    seed_member()
+    monkeypatch.setattr(get_settings(), 'session_cookie_secure', True)
+    monkeypatch.setattr(get_settings(), 'session_max_age_seconds', 28_800)
+    login = {'login': 'researcher', 'password': PASSWORD}
+    with TestClient(raw_client.app, base_url='https://testserver', headers={'X-MME-Request': '1'}) as browser:
+        response = browser.post('/api/v1/users/login', json=login)
+        assert response.status_code == 200
+        flags = response.headers['set-cookie'].lower().split('; ')[1:]
+        assert {'httponly', 'secure', 'samesite=strict', 'max-age=28800'} <= set(flags)
+        portfolio = browser.get('/api/v1/portfolio')
+        assert portfolio.status_code == 200 and portfolio.headers['cache-control'] == 'no-store'
+        assert browser.post('/api/v1/users/logout').status_code == 204
+        assert browser.get('/api/v1/users/me').status_code == 401
+        assert browser.post('/api/v1/users/login', json=login).status_code == 200
+        now = auth_service.auth_now()
+        monkeypatch.setattr(auth_service, 'auth_now', lambda: now + timedelta(hours=9))
+        assert browser.get('/api/v1/users/me').status_code == 401
+
+
 def test_repeated_bad_passwords_are_limited_until_cooldown(raw_client, monkeypatch):
     from datetime import timedelta
     from backend.services.accounts import auth_service
     seed_member()
+    now = auth_service.auth_now()
+    monkeypatch.setattr(auth_service, 'auth_now', lambda: now)
     for _ in range(5):
         assert raw_client.post('/api/v1/users/login', json={'login': 'researcher', 'password': 'wrong'}).status_code == 401
     credentials = {'login': 'researcher@example.com', 'password': PASSWORD}
     assert raw_client.post('/api/v1/users/login', json=credentials).status_code == 429
-    now = auth_service.auth_now()
     monkeypatch.setattr(auth_service, 'auth_now', lambda: now + timedelta(minutes=16))
     assert raw_client.post('/api/v1/users/login', json=credentials).status_code == 200

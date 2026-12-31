@@ -5,6 +5,7 @@ from backend.db.session import get_session_factory
 from backend.services.market import daily_data_readiness
 from backend.services.portfolio import personal_assets
 from tests.browser.accounts.test_local_mode_browser import local_workspace  # noqa: F401
+from tests.browser.qa_artifacts import capture
 from tests.market.test_market_coverage import DAYS, NOW, seed
 from tests.portfolio.test_personal_assets import example
 
@@ -225,9 +226,90 @@ def test_research_navigation_search_and_refresh(desk):
     check_width(page)
 
 
+def test_old_industry_bookmark_to_tw_fundamentals_us_csv_and_back(desk):
+    from playwright.sync_api import expect
+    from tests.browser.market.test_us_research_browser import upload
+
+    page, url = desk
+    with get_session_factory()() as db:
+        seed(db, '2330', DAYS[-22:], industry='半導體業')
+        db.commit()
+    page.route('**/market/revenue', lambda route: route.fulfill(json={
+        'source': 'https://example.org/monthly', 'published': '2026-12-30', 'period': '2026-11',
+        'fetched_at': '2026-12-30T12:00:00+08:00', 'stale': False,
+        'rows': [dict(symbol='2330', name='測試 2330', industry='半導體業', revenue=120, yoy=.2, mom=.1)],
+    }))
+    page.set_viewport_size(dict(width=390, height=844))
+    main = page.get_by_role('navigation', name='主要功能')
+    industry = page.get_by_role('navigation', name='市場盤後')
+    company = page.get_by_role('navigation', name='個股研究')
+    lookup = page.get_by_role('dialog', name='查詢股票')
+    us = page.get_by_role('region', name='美股個股研究')
+    source = page.get_by_role('link', name='證交所原始資料')
+
+    page.goto(url + '/research?view=candidates&candidate_industry=半導體業')
+    for stage in ('bookmark', 'bookmark-reload'):
+        if stage.endswith('reload'):
+            page.reload()
+        expect(page).to_have_title('產業強弱｜Make Money Easy')
+        expect(main.locator('[aria-current=page]')).to_have_text('市場盤後')
+        expect(industry.locator('[aria-current=page]')).to_have_text('產業強弱')
+        expect(page.locator('#mx-members h2')).to_have_text('半導體業')
+        expect(page.locator('#mx-members')).to_contain_text('2330')
+        capture(page, 'UI-03-' + stage)
+
+    def check_fundamentals():
+        expect(page).to_have_title('基本面｜Make Money Easy')
+        expect(main.locator('[aria-current=page]')).to_have_text('個股研究')
+        expect(company.locator('[aria-current=page]')).to_have_text('基本面')
+        expect(page.get_by_role('heading', name='2330 測試 2330')).to_be_visible()
+        expect(source).to_have_attribute('href', 'https://example.org/monthly')
+        expect(us).to_have_count(0)
+        assert 'symbol=2330' in page.url and 'AAPL' not in page.url
+
+    with page.expect_response('**/market/revenue') as revenue:
+        industry.get_by_role('link', name='基本面').click()
+    assert revenue.value.status == 200
+    page.get_by_role('button', name='搜尋台美股').click()
+    lookup.get_by_role('textbox').fill('2330')
+    lookup.get_by_role('button', name='2330 測試 2330').click()
+    check_fundamentals()
+    tw_url = page.url
+    capture(page, 'UI-03-tw')
+    page.get_by_role('button', name='搜尋台美股').click()
+    lookup.get_by_role('textbox').fill('AAPL')
+    lookup.get_by_role('button', name='AAPL 美股研究').click()
+    expect(page).to_have_title('美股研究｜Make Money Easy')
+    expect(main.locator('[aria-current=page]')).to_have_text('個股研究')
+    expect(company.locator('[aria-current=page]')).to_have_text('美股研究')
+    expect(us.get_by_label('美股代碼')).to_have_value('AAPL')
+    expect(source).to_have_count(0)
+    assert 'symbol=AAPL' in page.url and '2330' not in page.url
+    us.get_by_label('行情來源').select_option('csv')
+    upload(us)
+    with page.expect_response('**/us-research/quote') as quote:
+        us.get_by_role('button', name='查看日線與判讀').click()
+    assert quote.value.status == 200
+    data = quote.value.json()
+    assert (data['symbol'], data['source'], data['currency']) == ('AAPL', 'csv', 'USD')
+    expect(us.get_by_role('img', name='日 K 線與成交量')).to_be_visible()
+    capture(page, 'UI-03-us')
+    page.go_back()
+    check_fundamentals()
+    assert page.url == tw_url
+    capture(page, 'UI-03-back')
+    with page.expect_response('**/market/revenue') as fresh:
+        page.reload()
+    assert fresh.value.status == 200
+    check_fundamentals()
+    assert page.url == tw_url
+    capture(page, 'UI-03-back-reload')
+
+
 def test_switching_rule_preserves_inputs_in_submitted_requests(local_workspace, browser_page):
     from playwright.sync_api import expect
     from tests.backtests.test_personal_capital import snapshot
+    from tests.market.test_us_research import us_csv
 
     snapshot()
     page, url = browser_page
@@ -235,9 +317,17 @@ def test_switching_rule_preserves_inputs_in_submitted_requests(local_workspace, 
     def submit(endpoint):
         path = '**/' + endpoint
         page.route(path, lambda route: route.fulfill(status=503, json={'detail': '測試中斷'}))
-        page.locator('.lab-rules a').filter(has_text='唐奇安').click()
+        rule = page.locator('.lab-rules a').filter(has_text='唐奇安')
+        rule.click()
+        expect(rule).to_have_attribute('aria-current', 'true')
+        if endpoint == 'us-research/analyze':
+            expect(page.get_by_label('回測起始日')).to_have_value('2024-03-01')
+            expect(page.get_by_label('單邊手續費')).to_have_value('8')
+            assert page.get_by_label('日線 CSV 檔案').evaluate('el => el.files[0]?.name') == 'test.csv'
+            capture(page, 'UI-04-msft')
         with page.expect_request(path) as sent:
             page.get_by_role('button', name='開始驗證', exact=True).click()
+        assert sent.value.method == 'POST'
         body = sent.value.post_data_json
         assert body['start_date'] == '2024-03-01'
         assert body['cash_scope'] == 'both'
@@ -260,19 +350,27 @@ def test_switching_rule_preserves_inputs_in_submitted_requests(local_workspace, 
     page.get_by_label('行情來源').select_option('csv')
     page.get_by_label('判讀截止日').fill('2025-03-03')
     page.get_by_role('link', name='前往策略驗證').click()
-    page.get_by_label('日線 CSV 檔案').set_input_files(
-        {'name': 'test.csv', 'mimeType': 'text/csv', 'buffer': b'Date,Close'})
+    # Both screens have a CSV picker. Wait for the backtest form, not the
+    # outgoing research form which may still be mounted during navigation.
+    study = page.get_by_role('region', name='美股個股回測', exact=True)
+    expect(study.get_by_label('回測截止日')).to_have_value('2025-03-03')
+    csv = us_csv().replace('AAPL', 'MSFT')
+    study.get_by_label('日線 CSV 檔案').set_input_files(
+        {'name': 'test.csv', 'mimeType': 'text/csv', 'buffer': csv.encode()})
     page.get_by_text('調整期間與成本', exact=True).click()
     page.get_by_label('回測起始日').fill('2024-03-01')
     page.get_by_label('單邊手續費').fill('8')
     body = submit('us-research/analyze')
     assert body['symbol'] == 'MSFT' and body['end_date'] == '2025-03-03'
-    assert body['source'] == 'csv' and body['csv_text'] == 'Date,Close' and body['fee_bps'] == 8
+    assert body['source'] == 'csv' and body['csv_text'] == csv and body['fee_bps'] == 8
     expect(page.locator('.us-study [role=alert]')).to_contain_text('測試中斷')
     page.locator('.lab-rules a').filter(has_text='200 日均線').click()
     expect(page.locator('.us-study [role=alert]')).to_have_count(0)
     page.get_by_role('link', name='台股個股回測').click()
     assert all(item not in page.url for item in ('MSFT', 'source=', 'end_date='))
+    expect(page.get_by_label('台股名稱或代碼')).not_to_have_value('MSFT')
+    expect(page.get_by_label('日線 CSV 檔案')).to_have_count(0)
+    capture(page, 'UI-04-return')
 
 
 def test_paper_quote_finishing_late_preserves_manual_changes(desk):
@@ -302,6 +400,7 @@ def test_paper_quote_finishing_late_preserves_manual_changes(desk):
     expect(editor.get_by_label('股數', exact=True).first).to_have_value('25')
     expect(editor.get_by_label('目前市價').first).to_have_value('118')
     expect(code).to_have_count(2)
+    capture(page, 'UI-05-first')
     with page.expect_request('**/stocks/2330/quote'):
         code.last.fill('2330')
     editor.get_by_role('button', name='刪除持倉').last.click()
@@ -309,14 +408,22 @@ def test_paper_quote_finishing_late_preserves_manual_changes(desk):
         pending.pop().fulfill(json={'latest_trade_price': 100})
     page.set_viewport_size(dict(width=320, height=800))
     expect(code).to_have_count(1)
+    expect(editor.get_by_label('股數', exact=True)).to_have_value('25')
     expect(editor.get_by_label('目前市價')).to_have_value('118')
     check_width(page)
+    capture(page, 'UI-05-after-delete')
 
 
 def test_sync_scope_outage_and_details_return_to_list(desk):
     from playwright.sync_api import expect
 
     page, url = desk
+    with get_session_factory()() as db:
+        seed(db, '2330', DAYS[-22:])
+        db.commit()
+    headers = {'Origin': url, 'X-MME-Request': '1'}
+    watched = page.context.request.post(url + '/api/v1/watchlist', headers=headers, data={'code': '2330'})
+    assert watched.status == 201, watched.text()
     row = dict(run_id='example-job', job_name='sync-otc-history', status='completed', total_codes=3,
                completed_codes=3, synced_codes=3, failed_codes=[], skipped_codes=[], pending_codes=[],
                results=[dict(code='2026-11-02', status='applied', reason=None)],
@@ -326,19 +433,28 @@ def test_sync_scope_outage_and_details_return_to_list(desk):
     page.route('**/jobs/sync/progress/example-job', lambda route: route.fulfill(json=row))
     page.set_viewport_size(dict(width=320, height=800))
     page.goto(url + '/settings')
-    page.get_by_role('button', name='查看同步結果').click()
+    page.get_by_role('button', name='查看同步結果').press('Enter')
     detail = page.get_by_role('region', name='同步任務詳情')
     expect(detail.get_by_text('已寫入', exact=True)).to_be_visible()
     expect(detail).to_be_focused()
+    expect(detail).to_have_css('outline-style', 'solid')
     expect(detail.get_by_text('已過期', exact=False)).to_have_count(0)
-    page.get_by_role('button', name='返回任務清單').click()
-    expect(page.get_by_role('region', name='同步任務歷史')).to_be_focused()
+    page.get_by_role('button', name='返回任務清單').press('Enter')
+    history = page.get_by_role('region', name='同步任務歷史')
+    expect(history).to_be_focused()
+    expect(history).to_have_css('outline-style', 'solid')
     expect(detail).to_have_count(0)
+    capture(page, 'UI-08-return')
     page.get_by_text('同步範圍（資料維護用途）', exact=True).click()
     expect(page.get_by_text('暫時無法核對預設同步範圍。')).to_be_visible()
     expect(page.get_by_text('目前沒有可同步標的', exact=False)).to_have_count(0)
+    capture(page, 'UI-08-unavailable')
     page.unroute('**/jobs/sync/targets?*')
-    page.get_by_role('button', name='重新讀取同步範圍').click()
+    with page.expect_response('**/jobs/sync/targets?*') as response:
+        page.get_by_role('button', name='重新讀取同步範圍').click()
+    assert response.value.status == 200 and '2330' in response.value.json()['codes']
     expect(page.get_by_text('暫時無法核對預設同步範圍。')).to_have_count(0)
+    expect(page.locator('.setup-chip').filter(has_text='2330').first).to_be_visible()
+    capture(page, 'UI-08-recovered')
     check_width(page)
     assert page.locator('.setup-sync-card--feature').evaluate('e => e.scrollWidth <= e.clientWidth + 1')
