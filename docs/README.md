@@ -39,6 +39,8 @@
 
 ## 設計與歷史紀錄
 
+- [日常投資工作流程](design/specs/daily-investment-workflow.md)記錄產品優先順序、試算表與異動確認的分工，以及尚待討論的情境。
+
 - 架構決策涵蓋[共用成交與帳本](design/adr/0001-modular-monolith-and-shared-execution.md)、[共用行情與私人持倉](design/adr/0002-shared-market-private-member-context.md)及[候選資格與個人排除](design/adr/0003-shared-qualification-private-exclusions.md)。
 - 設計規格包含[股票研究平台](design/specs/stock-research-platform.md)與[研究工作臺整合](design/specs/research-workspace-consolidation.md)。[互動原型](mockups/)使用示意資料，供比對已討論的設計。
 - [議題管理](agents/issue-tracker.md)和[標籤](agents/triage-labels.md)說明如何維護開發紀錄。[早期提案](archive/ticket-drafts/stock-research-platform/README.md)保留原始票單與發布對照。
