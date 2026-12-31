@@ -11,6 +11,7 @@ from backend.db.models.stock import Stock
 from backend.db.repositories.stock_repository import StockRepository
 from backend.schemas.strategy import BacktestResultRead
 from backend.services.market.market_data_service import MarketDataService
+from backend.services.market.instrument_currency import FOREIGN_ETF_REASON, is_foreign_etf
 from backend.services.portfolio.simulation_cash import visible_study
 from backend.services.backtests.daily_backtest_engine import run_daily_backtest
 from backend.services.backtests.backtest_performance import build_performance_report
@@ -115,6 +116,9 @@ class BacktestService:
         if payload.source_candidate_batch_id and (len(payload.codes) != 1 or payload.portfolio_mode):
             raise BacktestServiceError('候選來源回測須明確指定一檔股票，不能套用預設股票池或投組模式。')
         payload.codes = self._resolve_backtest_codes(payload.codes, user_id=payload.user_id, strategy_name=payload.strategy_name)
+        for code in payload.codes:
+            if is_foreign_etf(code):
+                raise BacktestServiceError(f'{code} {FOREIGN_ETF_REASON}')
         try:
             strategy = self.strategy_service.get_strategy(payload.strategy_name)
         except StrategyServiceError as exc:

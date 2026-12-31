@@ -10,7 +10,7 @@
 docker compose up --build -d --wait
 ```
 
-開啟[資產總覽](http://127.0.0.1:5173/investments)。預設採[本機單人模式](docs/operations/local-mode.md)，這台電腦上的其他人和程式也能使用本機入口，請勿轉發連接埠。首次啟動將逐批補齊上市日線。
+開啟[資產總覽](http://127.0.0.1:5173/investments)。預設採[本機單人模式](docs/operations/local-mode.md)，這台電腦上的其他人和程式也能使用本機入口，請勿轉發連接埠。啟動後會自動補齊上市、上櫃股票與台幣 ETF 的日線，可在[資料範圍](http://127.0.0.1:5173/research?view=coverage)查看收錄筆數與連續有效日數。
 
 ## 常用入口
 

@@ -7,7 +7,7 @@ from backend.db.models.minute_history import MinuteSnapshot, MinuteSyncJob
 from backend.db.models.sync_job import SyncJob
 from backend.db.models.automation_job import AutomationJob
 from backend.db.models.market_data import DailyPrice, RealtimeQuote
-from backend.db.models.market_report import MarketReportMonth, MarketReportDay
+from backend.db.models.market_report import MarketReportMonth, MarketReportDay, TpexReportMonth, TpexReportDay
 from backend.db.models.order import Order, Trade
 from backend.db.models.portfolio import Position
 from backend.db.models.stock import Stock
@@ -33,6 +33,8 @@ __all__ = [
     "DailyPrice",
     "MarketReportMonth",
     "MarketReportDay",
+    "TpexReportMonth",
+    "TpexReportDay",
     "Order",
     "Position",
     "RealtimeQuote",

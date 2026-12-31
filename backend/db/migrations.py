@@ -74,6 +74,8 @@ REVISIONS = (
     ("0032_trade_decisions", "trade_decisions", ()),
     ("0033_candidate_price_slices", "candidate_price_slices", ()),
     ("0034_retire_previous_automation_rules", "automation_configs", ()),
+    ("0035_tpex_report_months", "tpex_report_months", ()),
+    ("0036_tpex_report_days", "tpex_report_days", ()),
 )
 
 

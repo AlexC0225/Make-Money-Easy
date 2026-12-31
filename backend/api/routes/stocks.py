@@ -18,9 +18,15 @@ from backend.schemas.stock import (
 from backend.services.market.daily_data_readiness import DailyDataReadiness
 from backend.services.market.quote_freshness import assess_quote
 from backend.services.market import daily_data_readiness
+from backend.services.market.instrument_currency import FOREIGN_ETF_REASON, is_foreign_etf
 from backend.services.market.twstock_client import TwStockClient, TwStockClientError
 
 router = APIRouter(prefix="/stocks", tags=["stocks"])
+
+
+def _require_twd(code: str) -> None:
+    if is_foreign_etf(code):
+        raise HTTPException(400, FOREIGN_ETF_REASON)
 
 
 def _history_range_needs_sync(prices: list, start_date: date, end_date: date) -> bool:
@@ -60,7 +66,7 @@ def search_stocks(
             name=stock.name,
             market=stock.market,
             industry=stock.industry,
-            latest_price=repository.get_latest_price(stock.id),
+            latest_price=None if is_foreign_etf(stock.code) else repository.get_latest_price(stock.id),
         )
         for stock in rows
     ]
@@ -73,6 +79,7 @@ def get_stock_history(
     month: int = Query(..., ge=1, le=12),
     client: TwStockClient = Depends(get_twstock_client),
 ) -> HistoricalPricesResponse:
+    _require_twd(code)
     try:
         return HistoricalPricesResponse(
             code=code,
@@ -89,6 +96,7 @@ def get_stock_history(
 
 @router.get('/{code}/readiness', response_model=DailyDataReadinessRead)
 def get_daily_readiness(code: str, db: Session = Depends(get_db_session)) -> DailyDataReadinessRead:
+    _require_twd(code)
     repository = StockRepository(db)
     stock = repository.get_by_code(code)
     return DailyDataReadiness().assess(repository.get_daily_prices(stock.id) if stock else [], for_execution=True)
@@ -102,6 +110,7 @@ def get_stock_history_range(
     db: Session = Depends(get_db_session),
     client: TwStockClient = Depends(get_twstock_client),
 ) -> HistoricalRangeResponse:
+    _require_twd(code)
     repository = StockRepository(db)
     stock = repository.get_by_code(code)
     if stock is None:
@@ -158,6 +167,7 @@ def get_realtime_quote(
     db: Session = Depends(get_db_session),
     client: TwStockClient = Depends(get_twstock_client),
 ) -> RealtimeQuoteRead:
+    _require_twd(code)
     try:
         quote = assess_quote(client.get_realtime_quote(code=code, force_refresh=force_refresh))
         if persist:
@@ -181,6 +191,7 @@ def sync_stock_history(
     db: Session = Depends(get_db_session),
     client: TwStockClient = Depends(get_twstock_client),
 ) -> StockSyncResponse:
+    _require_twd(code)
     service = MarketDataService(db, client)
     _, _, synced_count, _, failed = service.sync_history_batch(codes=[code], year=year, month=month)
     if failed:

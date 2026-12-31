@@ -1,4 +1,4 @@
-"""Bounded, restartable TWSE maintenance, newest sessions first.
+"""Bounded, restartable TWSE and TPEx maintenance, newest sessions first.
 
 Use a dedicated session. A source request never holds a DB transaction open,
 and an individual report and its receipt commit together.
@@ -8,6 +8,7 @@ from calendar import monthrange
 from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
 from time import monotonic
+from typing import NamedTuple
 from uuid import uuid4
 
 import twstock
@@ -18,13 +19,13 @@ from sqlalchemy.orm import Session
 
 from backend.config import get_settings
 from backend.db.models.market_data import DailyPrice
-from backend.db.models.market_report import MarketReportDay, MarketReportMonth
+from backend.db.models.market_report import MarketReportDay, MarketReportMonth, TpexReportDay, TpexReportMonth
 from backend.db.models.portfolio import Position
 from backend.db.models.stock import Stock
 from backend.db.models.watchlist import WatchlistItem
-from backend.services.market import daily_data_readiness
+from backend.services.market import daily_data_readiness, market_transfers
 from backend.services.market.daily_data_readiness import DailyDataReadiness
-from backend.services.research.research_qualification import listed_stock
+from backend.services.market.instrument_currency import is_foreign_etf
 from backend.services.operations.sync_progress_service import SyncProgressService, SyncProgressState
 from backend.services.market.trading_calendar_service import TradingCalendarService, TradingCalendarServiceError
 from backend.services.market.twstock_client import TwStockClient, TwStockClientError
@@ -44,23 +45,41 @@ def _listing_date(code: str) -> date:
         return date.min
 
 
+class _Target(NamedTuple):
+    stock_id: int
+    first: date
+    until: date = date.max
+
+    def includes(self, day):
+        return self.first <= day < self.until
+
+
 class ListedHistoryService:
     MAX_MONTH_SCANS = 6
     MAX_SECONDS = 105
 
-    def __init__(self, session: Session, twstock_client: TwStockClient, *, executor_role='scheduler'):
+    def __init__(self, session: Session, twstock_client: TwStockClient, *, executor_role='scheduler', market='TSEC'):
+        self.market = market
+        self.job_name, self.day_model, self.month_model = {
+            'TSEC': ('sync-listed-history', MarketReportDay, MarketReportMonth),
+            'OTC': ('sync-otc-history', TpexReportDay, TpexReportMonth),
+        }[market]
         self.db = session
         self.client = twstock_client
         self.progress = SyncProgressService(executor_role)
         self.insert = sqlite_insert if session.get_bind().dialect.name == 'sqlite' else pg_insert
         self.other_codes: list[str] = []
-        self.listed: dict[str, tuple[int, date]] = {}
+        self.listed: dict[str, _Target] = {}
 
     def _load_targets(self):
         # Bootstrap without waiting for the 06:00 task. Do not reactivate disabled
         # securities. The regular metadata sync remains responsible for updates.
+        universe = {item['code']: item for item in self.client.list_stock_universe()}
+        transfers = {}
+        if any(item['market'] == 'OTC' for item in universe.values()):
+            transfers = market_transfers.listing_dates(self.client, daily_data_readiness.market_now())
         known = set(self.db.scalars(select(Stock.code)))
-        missing = [item for item in self.client.list_stock_universe() if item['code'] not in known]
+        missing = [item for code, item in universe.items() if code not in known]
         if missing:
             self.db.execute(self.insert(Stock).on_conflict_do_nothing(index_elements=['code']), missing)
         watched = set(self.db.scalars(select(WatchlistItem.stock_id)))
@@ -68,9 +87,21 @@ class ListedHistoryService:
         self.listed.clear()
         self.other_codes.clear()
         for stock in self.db.scalars(select(Stock).order_by(Stock.code)):
-            if listed_stock(stock) or (stock.id in watched and stock.market == 'TSEC'):
-                self.listed[stock.code] = stock.id, _listing_date(stock.code)
-            elif stock.id in watched:
+            if not stock.is_active or is_foreign_etf(stock.code):
+                continue
+            # Daily data serves charts and individual research too. Entry
+            # qualification remains separate and limited to listed stocks.
+            venue = universe.get(stock.code, {}).get('market')
+            if stock.market in ('TSEC', 'OTC') and stock.market == venue:
+                first = _listing_date(stock.code)
+                transfer = transfers.get((stock.code, stock.name)) if venue == 'OTC' else None
+                if transfer and transfer > first:
+                    self.listed[stock.code] = (_Target(stock.id, transfer) if self.market == 'TSEC'
+                                               else _Target(stock.id, first, transfer))
+                elif stock.market == self.market:
+                    self.listed[stock.code] = _Target(stock.id, first)
+            elif self.market == 'TSEC' and stock.id in watched:
+                # Unclassified watchlist instruments still use monthly history.
                 self.other_codes.append(stock.code)
         self.db.commit()
 
@@ -106,7 +137,8 @@ class ListedHistoryService:
         rows = self.db.execute(select(
             DailyPrice.trade_date, DailyPrice.stock_id, DailyPrice.source_fetched_at,
         ).where(
-            DailyPrice.trade_date.in_(days), DailyPrice.open_price > 0, DailyPrice.low_price > 0,
+            DailyPrice.trade_date.in_(days), DailyPrice.stock_id.in_([v.stock_id for v in self.listed.values()]),
+            DailyPrice.open_price > 0, DailyPrice.low_price > 0,
             DailyPrice.high_price >= DailyPrice.open_price, DailyPrice.high_price >= DailyPrice.close_price,
             DailyPrice.low_price <= DailyPrice.open_price, DailyPrice.low_price <= DailyPrice.close_price,
             DailyPrice.volume >= 0, DailyPrice.turnover >= 0, DailyPrice.source_fetched_at.is_not(None),
@@ -116,7 +148,7 @@ class ListedHistoryService:
             if confirmed_at <= now and (confirmed_at >= earliest[day] or now < earliest[day]):
                 covered[day].add(stock_id)
         receipts = {r.trade_date: r for r in self.db.scalars(
-            select(MarketReportDay).where(MarketReportDay.trade_date.in_(days)))}
+            select(self.day_model).where(self.day_model.trade_date.in_(days)))}
         needed = []
         for day in sorted(days, reverse=True):
             receipt = receipts.get(day)
@@ -127,8 +159,8 @@ class ListedHistoryService:
                 unavailable = set(receipt.unavailable_codes)
             elif receipt and not receipt.failures and receipt.retry_after is None:
                 unavailable = set(receipt.unavailable_codes)
-            gaps = {code for code, (stock_id, start) in self.listed.items()
-                    if start <= day and stock_id not in covered[day] and code not in unavailable}
+            gaps = {code for code, target in self.listed.items()
+                    if target.includes(day) and target.stock_id not in covered[day] and code not in unavailable}
             if gaps:
                 needed.append((day, gaps))
             elif receipt and receipt.retry_after and _utc(receipt.retry_after) <= now:
@@ -142,17 +174,17 @@ class ListedHistoryService:
     def _plan(self, start, end, limit, now, background):
         months = [date(year, month, 1) for year, month in self.client._iter_months(start, end)]
         receipts = {item.month: item for item in self.db.scalars(
-            select(MarketReportMonth).where(MarketReportMonth.month.between(months[0], months[-1])))}
+            select(self.month_model).where(self.month_model.month.between(months[0], months[-1])))}
         retries = {day.replace(day=1) for day in self.db.scalars(
-            select(MarketReportDay.trade_date).where(
-                MarketReportDay.trade_date.between(start, end), MarketReportDay.retry_after <= _utc(now)))}
+            select(self.day_model.trade_date).where(
+                self.day_model.trade_date.between(start, end), self.day_model.retry_after <= _utc(now)))}
         # Only skip a recently scanned complete month in the periodic sweep.
         # Adding a security, a holding or an earlier listing date invalidates the skip.
         scope = sha256(repr(self.listed).encode()).hexdigest()
         planned = []
         scans = 0
         for month in reversed(months):
-            receipt = receipts.get(month) or MarketReportMonth(month=month)
+            receipt = receipts.get(month) or self.month_model(month=month)
             last = month.replace(day=monthrange(month.year, month.month)[1])
             complete_month = start <= month and last < end
             if (background and complete_month and month not in retries
@@ -185,7 +217,7 @@ class ListedHistoryService:
         for code, price in prices.items():
             values = price.model_dump(exclude={'trading_status'})
             valid = all(value is not None for value in values.values())
-            values.update(stock_id=self.listed[code][0], source_fetched_at=_utc(fetched))
+            values.update(stock_id=self.listed[code].stock_id, source_fetched_at=_utc(fetched))
             (complete if valid else partial).append(values)
         key = ['stock_id', 'trade_date']
         statement = self.insert(DailyPrice.__table__)
@@ -203,16 +235,17 @@ class ListedHistoryService:
         return {item['stock_id'] for item in complete}
 
     def _ingest(self, day, gaps):
-        expected = {code for code, (_, start) in self.listed.items() if start <= day}
+        expected = {code for code, target in self.listed.items() if target.includes(day)}
         self.db.commit()
         # Timestamp the request conservatively if it straddles the 18:00 cutoff.
         fetched = daily_data_readiness.market_now()
-        prices = self.client.get_listed_market_report(day, expected)
+        fetch = self.client.get_otc_market_report if self.market == 'OTC' else self.client.get_listed_market_report
+        prices = fetch(day, expected)
         # Do not invalidate every stock's retained analysis when repairing one symbol.
         complete = self._upsert_prices({code: price for code, price in prices.items() if code in gaps}, fetched)
-        previous = self.db.get(MarketReportDay, day)
+        previous = self.db.get(self.day_model, day)
         unresolved = set(previous.unavailable_codes) - gaps if previous else set()
-        missing = sorted(unresolved | {code for code in gaps if self.listed[code][0] not in complete})
+        missing = sorted(unresolved | {code for code in gaps if self.listed[code].stock_id not in complete})
         preliminary = fetched < datetime.combine(day, DailyDataReadiness.SOURCE_EXPECTED_TIME, fetched.tzinfo)
         # Absent securities and exchange '--' values are evidence of a gap, not
         # reasons to request the same report at every sweep.
@@ -221,7 +254,7 @@ class ListedHistoryService:
             retry = fetched + timedelta(days=1)
         if preliminary:
             retry = datetime.combine(day, DailyDataReadiness.SOURCE_EXPECTED_TIME, fetched.tzinfo)
-        self.db.merge(MarketReportDay(trade_date=day, fetched_at=_utc(fetched), failures=0,
+        self.db.merge(self.day_model(trade_date=day, fetched_at=_utc(fetched), failures=0,
                                      unavailable_codes=missing, retry_after=_utc(retry) if retry else None))
         self.db.commit()
         reason = None
@@ -233,7 +266,7 @@ class ListedHistoryService:
 
     def _record_failure(self, day):
         self.db.rollback()
-        receipt = self.db.get(MarketReportDay, day) or MarketReportDay(trade_date=day)
+        receipt = self.db.get(self.day_model, day) or self.day_model(trade_date=day)
         receipt.failures = (receipt.failures or 0) + 1
         delay = timedelta(minutes=min(360, 15 * 2 ** min(5, receipt.failures - 1)))
         now = daily_data_readiness.market_now()
@@ -247,7 +280,7 @@ class ListedHistoryService:
         if not plan and not record_empty:
             return None
         run_id = str(uuid4())
-        self.progress.start_run(run_id, 'sync-listed-history', len(plan))
+        self.progress.start_run(run_id, self.job_name, len(plan))
         if not plan:
             return self.progress.skip_run(run_id, '本輪沒有需抓取的收盤報表，行情已確認或仍在等待來源重試。')
         started = monotonic()
@@ -299,9 +332,11 @@ class ListedHistoryService:
         self.db.commit()
         return self._run(plan)
 
-    def sync_close(self, day: date) -> SyncProgressState:
+    def sync_close(self, day: date) -> SyncProgressState | None:
         """Called by the close job after checking the expected session."""
         self._load_targets()
+        if not self.listed and self.market == 'OTC':
+            return None
         pending = self._needed_days([day], daily_data_readiness.market_now())
         self.db.commit()
         return self._run([(day, gaps, None) for day, gaps in pending], record_empty=True)

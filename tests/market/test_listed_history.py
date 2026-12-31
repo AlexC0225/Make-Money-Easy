@@ -237,3 +237,123 @@ def test_close_job_keeps_non_listed_watchlist_maintenance(client, market, monkey
     assert result['listed_run_id'] != result['run_id']
     assert market['reports'] == ['20251010']
     assert calls == [('9999', 2025, 10)]
+
+
+@pytest.fixture
+def both_markets(market, monkeypatch):
+    from backend.schemas.stock import HistoricalPriceRead
+
+    # A cold workspace, with no watchlist or portfolios. Eligibility for entry
+    # is deliberately narrower than the set of instruments needing daily bars.
+    entries = {
+        '0056': ('ETF', '上市'), '6488': ('股票', '上櫃'), '00679B': ('ETF', '上櫃'),
+        '6666': ('股票', '上櫃'), '7777': ('權證', '上櫃'),
+    }
+    for code, (kind, exchange) in entries.items():
+        item = twstock.codes['2330']._replace(code=code, market=exchange, type=kind,
+                                              start='2025/10/10' if code == '6666' else '2021/01/01')
+        monkeypatch.setitem(twstock.codes, code, item)
+    from backend.services.market import market_transfers
+
+    monkeypatch.setattr(market_transfers, 'listing_dates', lambda client, now: {})
+    market['otc'] = []
+
+    def report(self, day, codes):
+        market['otc'].append((day, set(codes)))
+        if market.get('offline'):
+            from backend.services.market.twstock_client import TwStockClientError
+            raise TwStockClientError('OTC unavailable')
+        return {code: HistoricalPriceRead(trade_date=day, open_price=39, high_price=41, low_price=38,
+                                          close_price=40, volume=5000, turnover=200000, transaction_count=3)
+                for code in codes}
+
+    monkeypatch.setattr(TwStockClient, 'get_otc_market_report', report, raising=False)
+    return market
+
+
+def test_cold_coverage_includes_unwatched_etfs_and_otc_but_does_not_change_the_screener(client, both_markets):
+    from backend.services.research.validation_universe import resolve_universe
+
+    scheduled_job()
+    with get_session_factory()() as db:
+        assert db.scalar(select(DailyPrice).join(Stock).where(Stock.code == '0056')) is not None
+    otc = build_scheduler().get_job('sync-otc-history')
+    assert otc and otc.max_instances == 1
+    run = otc.func()
+    assert run['synced_rows'] == 5
+    assert both_markets['otc'] == [
+        (date(2025, 10, 10), {'6488', '00679B', '6666'}),
+        (date(2025, 10, 9), {'6488', '00679B'}),
+    ]
+    with get_session_factory()() as db:
+        assert set(resolve_universe(db, [])) == {'2330', '2317'}
+        codes = set(db.scalars(select(Stock.code).join(DailyPrice)))
+        assert codes == {'2330', '2317', '0056', '6488', '00679B', '6666'}
+    otc.func()
+    assert [day for day, _ in both_markets['otc']][-2:] == [date(2025, 10, 8), date(2025, 10, 7)]
+
+
+def test_otc_retry_does_not_mark_twse_missing_or_repeat_successful_dates(client, both_markets):
+    both_markets['offline'] = True
+    close = build_scheduler().get_job('sync-workspace-close-data').func
+    report = close()
+    assert report['synced_rows'] == 3 and report['otc_failed_dates'] == ['2025-10-10']
+    assert client.get('/api/v1/stocks/0056/readiness').json()['ready']
+    assert not client.get('/api/v1/stocks/6488/readiness').json()['ready']
+    assert len(both_markets['otc']) == 1
+    both_markets['offline'] = False
+    close()
+    assert len(both_markets['otc']) == 1
+    both_markets['now'] += timedelta(minutes=16)
+    report = close()
+    assert report['synced_rows'] == 3 and not report['otc_failed_dates']
+    assert both_markets['reports'] == ['20251010']
+    assert client.get('/api/v1/stocks/6488/readiness').json()['ready']
+    assert close()['skipped']
+
+
+def test_otc_transfer_switches_source_on_first_listed_day(client, both_markets, monkeypatch):
+    from backend.services.market import market_transfers
+
+    day = date(2025, 10, 10)
+    keys = {('6488', twstock.codes['6488'].name): day, ('00679B', 'wrong name'): day}
+    monkeypatch.setattr(market_transfers, 'listing_dates', lambda client, now: keys)
+    scheduled_job()
+    build_scheduler().get_job('sync-otc-history').func()
+    assert both_markets['otc'] == [
+        (day, {'00679B', '6666'}),
+        (date(2025, 10, 9), {'6488', '00679B'}),
+    ]
+    with get_session_factory()() as db:
+        data = db.execute(select(DailyPrice.trade_date, DailyPrice.close_price)
+                          .join(Stock).where(Stock.code == '6488').order_by(DailyPrice.trade_date))
+        assert list(data) == [(date(2025, 10, 9), 40), (day, 100.5)]
+
+
+def test_transfer_registry_keeps_last_verified_dates_on_outage(market, monkeypatch):
+    from backend.services.market import market_transfers
+
+    fields = ['公司代號', '公司簡稱', '備註', '股票上市買賣日期']
+    rows = [['6488', '環球晶', '櫃轉市', '114/10/10'], ['4444', '送審', '櫃轉市', ''],
+            ['3333', '初上市', '', '114/09/09']]
+    calls = []
+
+    class Listing:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return dict(stat='ok', total=len(rows), data=rows, fields=fields)
+
+    def get(*args, **kwargs):
+        calls.append(True)
+        if len(calls) > 1:
+            raise requests.Timeout
+        return Listing()
+
+    monkeypatch.setattr(requests, 'get', get)
+    monkeypatch.setattr(market_transfers, '_cache', None)
+    for delay in (0, 1, 24 * 60, 24 * 60 + 1):
+        dates = market_transfers.listing_dates(TwStockClient(), market['now'] + timedelta(minutes=delay))
+        assert dates == {('6488', '環球晶'): date(2025, 10, 10)}
+    assert len(calls) == 2

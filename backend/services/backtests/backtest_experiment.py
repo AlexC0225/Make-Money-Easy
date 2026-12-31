@@ -9,6 +9,7 @@ import platform
 from math import isfinite
 
 from backend.services.backtests.daily_backtest_engine import daily_execution_policy
+from backend.services.market.instrument_currency import FOREIGN_ETF_REASON, is_foreign_etf
 from backend.db.models.market_data import DailyPrice
 from backend.db.models.stock import Stock
 
@@ -120,6 +121,8 @@ def replay_unavailable_reason(snapshot, strategies, settings) -> str | None:
             optional.add('cash_source')
         if set(request) != required | optional:
             return '實驗快照缺少原始回測條件，無法原樣重跑。'
+        if any(is_foreign_etf(code) for code in request['codes'] if isinstance(code, str)):
+            return FOREIGN_ETF_REASON
         if source_id is not None and (not isinstance(source_id, str) or not source_id
                                      or snapshot.get('source_candidate', {}).get('batch_id') != source_id):
             return '實驗快照缺少一致的候選來源，無法原樣重跑。'

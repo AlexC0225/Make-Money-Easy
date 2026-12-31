@@ -12,6 +12,7 @@ from backend.schemas.portfolio import (
     PositionRead,
 )
 from backend.services.market.twstock_client import TwStockClient
+from backend.services.market.instrument_currency import FOREIGN_ETF_REASON, is_foreign_etf
 from backend.services.accounts.auth_service import lock_credential_change
 from backend.services.accounts.account_lock import lock_account
 
@@ -79,6 +80,8 @@ class PortfolioService:
     ) -> PortfolioBootstrapResponse:
         if payload.user_id is None:
             raise ValueError('A verified owner is required to initialize a portfolio.')
+        if any(is_foreign_etf(item.code) for item in payload.positions):
+            raise ValueError(FOREIGN_ETF_REASON)
         lock_credential_change(self.session)
         user = self.user_repository.get_user(payload.user_id)
         if user is None:

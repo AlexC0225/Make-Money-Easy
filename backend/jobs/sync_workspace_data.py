@@ -31,10 +31,12 @@ def run_close_sync_workspace_data_job() -> dict[str, object]:
                 logger.log_event(job_name=job_name, status='SKIPPED', payload=result)
                 return result
             target_date = daily_data_readiness.DailyDataReadiness().expected_date(now)
-            listed = None
+            listed = otc = None
             if get_settings().listed_history_enabled:
                 history = ListedHistoryService(session, client)
                 listed = history.sync_close(target_date)
+                otc_history = ListedHistoryService(session, client, market='OTC')
+                otc = otc_history.sync_close(target_date)
                 codes = history.other_codes
             else:
                 codes = AutomationService(session, client).resolve_daily_sync_codes()
@@ -43,14 +45,19 @@ def run_close_sync_workspace_data_job() -> dict[str, object]:
                 _, synced_codes, synced_rows, skipped_codes, failed_codes = market.sync_history_batch(
                     codes=codes, year=target_date.year, month=target_date.month,
                 )
+            reports = [report for report in (listed, otc) if report and report.status != 'skipped']
             if listed:
-                synced_codes += listed.synced_rows
-                synced_rows += listed.synced_rows
-                codes = [*history.listed, *codes]
-            run_id = market.progress_run_id or listed.run_id
-            idle = listed is not None and listed.status == 'skipped' and market.progress_run_id is None
+                added = sum(report.synced_rows for report in reports)
+                synced_codes += added
+                synced_rows += added
+                codes = list(dict.fromkeys([*history.listed, *otc_history.listed, *codes]))
+            run_id = market.progress_run_id or (reports[0] if reports else listed).run_id
+            idle = not reports and market.progress_run_id is None
             result = dict(run_id=run_id, skipped=idle,
                           listed_run_id=listed.run_id if listed else None,
+                          otc_run_id=otc.run_id if otc else None,
+                          otc_failed_dates=otc.failed_codes if otc else [],
+                          otc_pending_dates=otc.pending_codes if otc else [],
                           failed_dates=listed.failed_codes if listed else [],
                           pending_dates=listed.pending_codes if listed else [],
                           readiness={code: state.model_dump(mode='json') for code, state in market.history_readiness.items()},
@@ -58,9 +65,9 @@ def run_close_sync_workspace_data_job() -> dict[str, object]:
                           year=target_date.year, month=target_date.month, codes=codes,
                           synced_codes=synced_codes, synced_rows=synced_rows,
                           skipped_codes=skipped_codes, failed_codes=failed_codes)
-            states = {progress.get_run(run_id).status}
-            if listed and listed.total_codes:
-                states.add(listed.status)
+            states = {report.status for report in reports}
+            if market.progress_run_id:
+                states.add(progress.get_run(market.progress_run_id).status)
             if idle:
                 result['reason'] = listed.error_message
                 status = 'SKIPPED'

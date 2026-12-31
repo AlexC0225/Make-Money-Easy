@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from backend.api.deps import get_db_session, require_member
 from backend.core.execution_policy import execution_cost_policy
 from backend.services.market import daily_data_readiness
+from backend.services.market.instrument_currency import FOREIGN_ETF_REASON, is_foreign_etf
 from backend.services.market.daily_data_readiness import DailyDataReadiness
 from backend.services.portfolio.holding_strategy import resolve_holding_strategy
 from backend.services.research.strategy_service import StrategyService, StrategyServiceError
@@ -50,6 +51,8 @@ def _series(prices, start_date):
 @router.get('/{code}')
 def technicals(code: str, strategy_name: str, start_date: date | None = None, end_date: date | None = None,
                db: Session = Depends(get_db_session), member=Depends(require_member)):
+    if is_foreign_etf(code):
+        raise HTTPException(400, FOREIGN_ETF_REASON)
     if start_date and end_date and start_date > end_date:
         raise HTTPException(400, '起始日期不能晚於截止日期。')
     service = StrategyService(db)

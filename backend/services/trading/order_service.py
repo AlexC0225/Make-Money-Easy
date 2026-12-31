@@ -17,6 +17,7 @@ from backend.services.market.twstock_client import TwStockClient, TwStockClientE
 from backend.services.market.quote_freshness import assess_quote
 from backend.services.accounts.account_lock import lock_account
 from backend.services.market import daily_data_readiness
+from backend.services.market.instrument_currency import FOREIGN_ETF_REASON, is_foreign_etf
 from backend.services.trading.position_sizing_service import PositionSizingServiceError, resolve_buy_quantity
 from backend.utils.fees import calculate_fee, calculate_tax
 
@@ -62,6 +63,8 @@ class OrderService:
                     raise TradingServiceError('找不到交易帳戶。', reason_code='account_missing')
                 if quantity <= 0:
                     raise TradingServiceError('委託股數必須大於零。', reason_code='invalid_quantity')
+                if is_foreign_etf(code):
+                    raise TradingServiceError(FOREIGN_ETF_REASON, reason_code='unsupported_currency')
                 quote = self.validate_quote(self.twstock_client.get_realtime_quote(code))
                 evidence = quote.model_dump(mode='json')
                 if side is OrderSide.buy and position_sizing_mode is not None:

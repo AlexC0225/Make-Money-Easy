@@ -6,7 +6,7 @@ from apscheduler.triggers.cron import CronTrigger
 from backend.config import get_settings
 from backend.jobs.run_automation import run_daily_workspace_automation_job
 from backend.jobs.sync_stocks import run_sync_stocks_job
-from backend.jobs.sync_listed_history import run_listed_history_job
+from backend.jobs.sync_listed_history import run_listed_history_job, run_otc_history_job
 from backend.jobs.sync_workspace_data import run_close_sync_workspace_data_job
 from backend.services.evidence.research_archive import archive_reports
 from backend.services.selection.selection_engine import run_daily_selection
@@ -30,12 +30,16 @@ def build_scheduler() -> BackgroundScheduler:
             coalesce=True, misfire_grace_time=1800,
         )
     if settings.listed_history_enabled:
-        scheduler.add_job(
-            run_listed_history_job, 'interval', minutes=2,
-            next_run_time=datetime.now(scheduler.timezone) + timedelta(seconds=10),
-            id='sync-listed-history', replace_existing=True, max_instances=1,
-            coalesce=True, misfire_grace_time=60,
-        )
+        for job, name, delay in (
+            (run_listed_history_job, 'sync-listed-history', 10),
+            (run_otc_history_job, 'sync-otc-history', 20),
+        ):
+            scheduler.add_job(
+                job, 'interval', minutes=2,
+                next_run_time=datetime.now(scheduler.timezone) + timedelta(seconds=delay),
+                id=name, replace_existing=True, max_instances=1,
+                coalesce=True, misfire_grace_time=60,
+            )
     scheduler.add_job(
         run_sync_stocks_job,
         CronTrigger(hour=6, minute=0, timezone=settings.scheduler_timezone),

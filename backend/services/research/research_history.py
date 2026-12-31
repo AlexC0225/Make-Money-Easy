@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 
 from backend.db.repositories.stock_repository import StockRepository
 from backend.services.market import daily_data_readiness
+from backend.services.market.instrument_currency import FOREIGN_ETF_REASON, is_foreign_etf
 from backend.services.backtests.backtest_preflight import complete_prices
 from backend.services.market.daily_data_readiness import DailyDataReadiness, confirmed_daily_source
 from backend.services.research.strategy_service import StrategyService
@@ -62,6 +63,8 @@ def required_sessions(start, through, warmup, calendar, stored):
 
 
 def prepare_history(db, client, request: HistoryRequest):
+    if is_foreign_etf(request.code):
+        raise ValueError(FOREIGN_ETF_REASON)
     strategy = StrategyService(db).get_strategy(request.strategy_name)
     repository = StockRepository(db)
     code = request.code

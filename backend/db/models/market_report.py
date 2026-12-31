@@ -1,4 +1,4 @@
-"""TWSE calendar and ingestion receipts. Neither table is a source of prices."""
+"""Independent TWSE and TPEx ingestion receipts. Prices live in daily_prices."""
 
 from datetime import date, datetime
 
@@ -8,9 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from backend.db.base import Base
 
 
-class MarketReportMonth(Base):
-    __tablename__ = 'market_report_months'
-
+class _ReportMonth:
     month: Mapped[date] = mapped_column(Date, primary_key=True)
     sessions: Mapped[list[str]] = mapped_column(JSON, default=list)
     fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -19,11 +17,25 @@ class MarketReportMonth(Base):
     retry_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
-class MarketReportDay(Base):
-    __tablename__ = 'market_report_days'
-
+class _ReportDay:
     trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
     fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     unavailable_codes: Mapped[list[str]] = mapped_column(JSON, default=list)
     failures: Mapped[int] = mapped_column(default=0)
     retry_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class MarketReportMonth(_ReportMonth, Base):
+    __tablename__ = 'market_report_months'
+
+
+class MarketReportDay(_ReportDay, Base):
+    __tablename__ = 'market_report_days'
+
+
+class TpexReportMonth(_ReportMonth, Base):
+    __tablename__ = 'tpex_report_months'
+
+
+class TpexReportDay(_ReportDay, Base):
+    __tablename__ = 'tpex_report_days'

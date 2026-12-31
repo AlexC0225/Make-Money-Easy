@@ -15,6 +15,7 @@ from backend.services.operations.sync_progress_service import SyncProgressServic
 from backend.services.market.twstock_client import TwStockClient
 from backend.services.market.daily_data_readiness import DailyDataReadiness
 from backend.services.market import daily_data_readiness
+from backend.services.market.instrument_currency import is_foreign_etf
 from backend.services.research.research_qualification import listed_stock
 
 
@@ -316,6 +317,8 @@ class MarketDataService:
         end_date: date,
         fetch_history: Callable[[], list],
     ) -> HistorySyncResult:
+        if is_foreign_etf(code):
+            return HistorySyncResult(status='skipped', synced_rows=0)
         stock = self.stock_repository.get_by_code(code)
         prices = self.stock_repository.get_daily_prices(stock.id, start_date=start_date, end_date=end_date) if stock else []
         readiness = DailyDataReadiness().assess(prices, start_date=start_date, requested_end=end_date)

@@ -77,6 +77,12 @@ class TwStockClient:
             )
         return universe
 
+    def get_otc_market_report(self, day: date, codes: set[str]) -> dict[str, HistoricalPriceRead]:
+        from backend.services.market.tpex_daily import fetch_tpex_daily
+
+        self._acquire_twse_slot()
+        return fetch_tpex_daily(day, codes)
+
     def get_listed_market_report(self, day: date, codes: set[str]) -> dict[str, HistoricalPriceRead]:
         self._acquire_twse_slot()
         try:

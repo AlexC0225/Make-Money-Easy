@@ -10,6 +10,7 @@ from backend.db.models.market_data import DailyPrice
 from backend.db.models.stock import Stock
 from backend.schemas.market import CoverageStock, MarketCoverageRead
 from backend.services.market import daily_data_readiness, daily_panel
+from backend.services.market.instrument_currency import FOREIGN_ETF_REASON, is_foreign_etf
 from backend.services.market.trading_calendar_service import TradingCalendarServiceError
 from backend.services.research.candidate_ranking import rank_candidates
 from backend.services.research.research_qualification import (
@@ -75,6 +76,8 @@ def _stock_row(stock, history, panel, rejections, as_of, previous, warning):
     signals = _signals(window) if stock.is_active else {}
     if not stock.is_active:
         reason = '主檔已停用。'
+    elif is_foreign_etf(code):
+        reason = FOREIGN_ETF_REASON
     elif not history:
         reason = '尚未收錄日線。'
     elif not panel:
@@ -151,7 +154,9 @@ def market_coverage(db: Session) -> MarketCoverageRead:
     except daily_panel.MarketUnavailable:
         warning = '尚無近期日線可判讀，請先同步收盤資料。'
     rejections = {}
-    panel = daily_panel.bars(db, stocks, dates, now, rejections=rejections) if dates else {}
+    # Keep inventory and receipt counts, but never expose a foreign quote as a TWD close.
+    twd_stocks = {sid: stock for sid, stock in stocks.items() if not is_foreign_etf(stock.code)}
+    panel = daily_panel.bars(db, twd_stocks, dates, now, rejections=rejections) if dates else {}
     expected = dates[-1] if dates else None
     as_of = next((day for day in reversed(dates) if panel[day]), None)
     previous = dates[dates.index(as_of) - 1] if as_of and as_of != dates[0] else None
