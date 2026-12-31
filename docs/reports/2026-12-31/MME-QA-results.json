@@ -1,0 +1,846 @@
+{
+  "revision": "2f9d51d4acf5e6dda527bae5004fabf39317fabb",
+  "run": "MME · 單人版與共用隔離 · 2026-12-31T16:45:48+08:00",
+  "cases": {
+    "AUTH-01": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "空庫直連及代理重建 API 後仍只有 1 位 local 管理者，ID 不變，模擬現金 1,000,000。本機旗標為真，不發 Cookie，成員清單回 403。 tests/accounts/test_local_mode.py::test_default_local_mode_bootstraps_once_without_issuing_a_session、tests/accounts/test_local_mode.py::test_local_proxy_restarts_keep_one_owner_and_no_browser_session"
+    },
+    "AUTH-02": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "Edge 直連及容器代理模擬都由 /login 進 /investments，標題為「資產總覽｜Make Money Easy」。設定與成員入口重新整理後均為設定畫面，無成員管理、密碼或登出，未發登入請求或建立會話 Cookie。 tests/browser/accounts/test_local_mode_browser.py::test_personal_workspace_opens_without_credentials_and_hides_member_controls，auth-02-direct.png、auth-02-container-proxy.png"
+    },
+    "AUTH-03": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "雙帳戶含一停用、單帳戶停用、鎖定及非管理者四種情形，本人與帳本皆 401。前後帳號數分別維持 2、1、1、1，角色、啟用狀態及資金不變。 tests/accounts/test_local_mode.py::test_personal_mode_never_selects_a_member_or_reactivates_an_account"
+    },
+    "AUTH-04": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "密碼管理者讀資產、歷史、檢查及研究狀態，以及匯入合法活頁簿皆 403。原合成快照位元組與股數歷史完全相同，未接觸模型。 tests/accounts/test_access_boundaries.py::test_password_admin_cannot_read_or_replace_local_snapshot"
+    },
+    "AUTH-05": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "QA01 雙資料庫初驗均失敗，原清單 105 項，缺走勢、報價及兩項突破查詢。修正後與附件及執行中 OpenAPI 的 109 項差集為空。每個資料庫匿名、登出、停用各 109 次均 401。一般成員對管理 12 項及本機 22 項全為 403，密碼管理者對本機 22 項亦均 403。 tests/accounts/test_authorization_matrix.py::test_openapi_declares_exactly_one_access_boundary_per_operation、tests/accounts/test_authorization_matrix.py::test_every_business_endpoint_rejects_anonymous_logged_out_and_disabled_members，auth-matrix.csv、auth-manifest.json"
+    },
+    "AUTH-06": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "隔離 HTTPS 測試端登入 200，Cookie 含 HttpOnly、Secure、SameSite=Strict、Max-Age=28800，帳本 200 且 no-store。登出 204 後讀取 401，再登入並把測試時鐘推進 9 小時亦為 401。 tests/accounts/test_sessions.py::test_secure_password_session_logout_and_expiry"
+    },
+    "AUTH-07": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "固定測試時鐘下，帳號連續 5 次密碼錯誤均 401，以同帳戶信箱和正確密碼嘗試為 429，推進 16 分鐘後 200。 tests/accounts/test_sessions.py::test_repeated_bad_passwords_are_limited_until_cooldown"
+    },
+    "AUTH-08": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "建立成員 201，已啟用且無管理權，未回傳密碼或帳本。帳號與既有信箱衝突回 409，人數維持 2。新成員模擬現金 1,000,000，讀成員清單 403。 tests/accounts/test_member_administration.py::test_admin_creates_a_fixed_member_without_receiving_their_private_account、tests/accounts/test_member_administration.py::test_member_creation_and_profile_edits_cannot_make_login_identities_ambiguous"
+    },
+    "AUTH-09": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "停用後及重新啟用後，兩端舊會話皆 401。停用期間執行測試排程，重新登入確認帳本與策略參數保留、策略停用且版本增加 1，委託 0 筆。 tests/accounts/test_member_administration.py::test_disabling_member_pauses_their_plan_without_erasing_configuration_or_ledger"
+    },
+    "AUTH-10": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "Edge 雙分頁切換 A → B → A。跨帳戶讀取兩項皆 404。兩頁登出均清除舊資料，B 只見 80,000 與 0050，切回 A 仍為 120,000 與 2330，委託股數設定各自保留。SQLite 及 PostgreSQL 均通過。 tests/browser/portfolio/test_member_portfolio_browser.py::test_member_switch_clears_cash_settings_and_watchlist_in_every_open_tab，auth-10-sqlite-a-tab1.png、auth-10-sqlite-a-tab2.png、auth-10-sqlite-b-watch-tab1.png、auth-10-sqlite-b-watch-tab2.png"
+    },
+    "AUTH-11": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "本機代理查 2330 突破歷史及追蹤報告均為 200，合成資料分別 2 筆及 0 筆。密碼成員與管理者各為 403，匿名、登出及停用皆 401，拒絕回應只含 detail。 tests/accounts/test_access_boundaries.py::test_local_proxy_can_read_both_breakout_reports、tests/accounts/test_authorization_matrix.py::test_every_business_endpoint_rejects_anonymous_logged_out_and_disabled_members，auth-matrix.csv"
+    },
+    "AUTH-12": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "有效成員都可讀合成走勢。A 的報價只含 2330 且無註記，B 清單空白，指定 A 回 404。匿名、登出、停用在兩端點均為 401，拒絕期間外部行情呼叫增加 0 次。 tests/accounts/test_access_boundaries.py::test_only_active_members_can_read_quotes_and_trigger_intraday_lookup，auth-12-sqlite.json、auth-12-postgresql.json"
+    },
+    "ASSET-01": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "初始空快照，F-A 經 Excel 匯入後 CCC 現金 12,200、台股 5,000、美股 4,000，總額 21,200，現金比 57.55%、美元曝險 33.96%。YA 7,000。試算帳本未變更。 tests/portfolio/test_workbook_contracts.py::test_workbook_totals_and_failed_replacements"
+    },
+    "ASSET-02": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "Edge 1440×900、390×844 首次為 CCC，共同持股只列 0050，分別顯示 100 股 23.58%、20 股 14.29%。開啟 YA 明細後重整仍為 YA，未水平溢出。 tests/browser/market/test_research_contracts_browser.py::test_common_holdings_keep_account_denominators"
+    },
+    "ASSET-03": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "結算與市值各測分差 0.01 可收、0.02 拒收。結算保留 9,000.01，持股按單價重算 5,000。數字 50 轉 0050，小數股 AAPL 1.25 保留。 tests/portfolio/test_workbook_contracts.py::test_settlement_and_valuation_tolerance"
+    },
+    "ASSET-04": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "缺合計、負股、零股仍有市值、匯率為零都回 422，兩人金額、匯入時間、歷史筆數和檔案內容均保留。 tests/portfolio/test_workbook_contracts.py::test_workbook_totals_and_failed_replacements"
+    },
+    "ASSET-05": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "無效 xlsx 5,242,880 位元組回 422，多 1 位元組回 413，原快照與歷史未變更。 tests/portfolio/test_workbook_contracts.py::test_workbook_totals_and_failed_replacements"
+    },
+    "ASSET-06": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "連接器替身只讀一次中繼資料、一次五範圍原始值。同步和狀態查詢皆回 0，查狀態未新增讀取或股數紀錄。未連線私人雲端。 tests/portfolio/test_workbook_contracts.py::test_five_sheet_sync_status_recovery"
+    },
+    "ASSET-07": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "來源時間不一致時同步回 1，API 顯示失敗且不露表單識別。恢復一致後回 0，解除提示並只增加 1 筆歷史。 tests/portfolio/test_workbook_contracts.py::test_five_sheet_sync_status_recovery"
+    },
+    "ASSET-08": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "插入 Excel 後仍拒收早兩小時的 Google 版本。超前 300 秒可收、301 秒拒收，拒收未新增歷史。 tests/portfolio/test_workbook_contracts.py::test_clock_skew_and_version_across_xlsx"
+    },
+    "ASSET-09": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "五次匯入 100、0、缺列、40、40，僅三筆異動。差額依序 −100、未知、未知。歷史未帶現金與市值。 tests/portfolio/test_workbook_contracts.py::test_history_keeps_zero_distinct_from_unknown"
+    },
+    "ASSET-10": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "註記改移轉成功，以舊值改買進回 409，移轉保留。改回待確認成功，快照與模擬持倉未變。 tests/portfolio/test_personal_assets.py::test_local_share_history_reports_observations_and_keeps_annotations_separate"
+    },
+    "ASSET-11": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "兩個執行緒分別寫入 YA 25 股、30 股，三筆歷史含原基準，當前摘要與末筆一致。替換前強制失敗後檔案不變，無殘留半檔，後續可再寫入。 tests/portfolio/test_workbook_contracts.py::test_xlsx_concurrent_writers_and_interrupted_replace"
+    },
+    "ASSET-12": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "僅讀未變更舊快照，補基準依序成功、略過，保留原觀察時間。匯入 102 股後只有增 2 股一筆異動。 tests/portfolio/test_workbook_contracts.py::test_seed_five_sheet_baseline_once"
+    },
+    "HOLD-01": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "純文字計畫無退出規則。省略欄位保留 low10，傳 null 後為 unconfirmed。YA 計畫未受影響，委託仍空白。 tests/portfolio/test_holding_contracts.py::test_omission_cancellation_and_per_owner_low_threshold"
+    },
+    "HOLD-02": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "AAPL 首存 200。舊版號及同股數新匯入後的舊時間均回 409，原先儲存的理由仍可讀取。 tests/portfolio/test_holding_contracts.py::test_plan_conflicts_and_reopened_holding_keep_independent_history"
+    },
+    "HOLD-03": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "CCC 的 AAPL 歸零再持有 1.25 股時未套用舊計畫，兩版本由新到舊保留。查詢透過 POST 本文，YA 看不到 CCC 版本。 tests/portfolio/test_holding_contracts.py::test_plan_conflicts_and_reopened_holding_keep_independent_history、tests/browser/portfolio/test_daily_journeys_browser.py::test_reopen_after_labeled_zero_preserves_other_owner"
+    },
+    "HOLD-04": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "0050 前低分別為 100、90，不含當日最低 94。收 95 時 CCC 觸發、YA 未觸發，收 100 時兩人都未觸發。模擬委託數為零。 tests/portfolio/test_holding_contracts.py::test_omission_cancellation_and_per_owner_low_threshold"
+    },
+    "HOLD-05": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "來源恰滿 48 小時仍可判讀。再過一秒、較新同步失敗、狀態檔損壞均為 unknown，影響金額空白、有資料缺口，未發退出提醒。 tests/portfolio/test_holding_contracts.py::test_stale_cutoff_and_unreliable_sync_disable_exit_and_impact"
+    },
+    "HOLD-06": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "200 筆含當日收 90 算出均線 99.95 並觸發，199 筆為 unknown。前日不可用時不跨日取值，前低及漲跌幅空白。 tests/portfolio/test_holding_contracts.py::test_sma_requires_all_closes_and_support_does_not_bridge_a_missing_day、tests/portfolio/test_holding_checks.py::test_taiwan_exit_rule_does_not_span_gaps_and_works_when_us_feed_is_down"
+    },
+    "HOLD-07": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "六組均符合。±5% 有價格提醒，−4.99% 無。20% 有集中提醒，19.99% 無。1.25 股原幣影響為 USD −6.25、6.25、−6.2375。 tests/portfolio/test_holding_contracts.py::test_daily_change_allocation_and_native_impact"
+    },
+    "HOLD-08": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "跌破 100 後反彈至 96，新門檻 94，退出狀態 clear，仍有未收復 100 提醒。收 100 時解除。 tests/portfolio/test_holding_checks.py::test_old_support_warning_persists_until_recovery_without_retriggering_exit"
+    },
+    "HOLD-09": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "會員相容模式的首筆追蹤回 201 且 pending。重送回 409，另一成員查無紀錄，代填回 404，成交紀錄未變。 tests/portfolio/test_trade_journal.py::test_follow_decision_and_own_fills_are_private_and_compared_with_independent_next_open"
+    },
+    "HOLD-10": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "系統進出價 98、103，狀態 closed。手動 99 買、102 賣，毛報酬 0.030303，理由保留，未新增回測。 tests/portfolio/test_trade_journal.py::test_follow_decision_and_own_fills_are_private_and_compared_with_independent_next_open"
+    },
+    "HOLD-11": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "略過後買入及未買先賣均回 409。訊號日、開盤前當日、未來日、確認休市日回 422，均無手動成交，略過仍保留系統追蹤。 tests/portfolio/test_trade_journal.py::test_skipping_a_candidate_does_not_stop_its_rule_or_create_a_personal_fill、tests/portfolio/test_trade_journal.py::test_journal_rejects_preopen_tiny_and_confirmed_closed_day_fills"
+    },
+    "AI-01": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "在持股側欄、完整研究與重讀時模型替身呼叫為零。按整理後生成一次，同版重整命中快取，總計仍一次。 tests/browser/portfolio/test_daily_journeys_browser.py::test_preview_then_explicit_research_is_never_retried"
+    },
+    "AI-02": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "無持股的 CCC 查 2330 回 404，來源呼叫為零。0050 無材料回 no_evidence 和限制說明，額外欄位回 422，模型未呼叫。 tests/portfolio/test_holding_research.py::test_unheld_stock_and_custom_fields_never_reach_public_lookup"
+    },
+    "AI-03": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "公開報表更正後，舊版兩個入口均回 409，無模型呼叫。省略版號時選股仍 409，持股 200 並生成一次。符合附件不對稱契約，保留差異。 tests/selection/test_selection.py::test_changed_public_revision_and_generation_without_revision"
+    },
+    "AI-04": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "同版 QQQ 兩人共用一次整理與相同生成時間。外送資料和研究檔無帳戶、股數或私人理由，YA 未帶 CCC 計畫。更正後重讀為預覽。 tests/portfolio/test_holding_research.py::test_two_accounts_share_only_company_evidence"
+    },
+    "AI-05": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "Linux 容器禁網，HTTP 替身測正確引用、錯引、未完成串流、429，依序為 generated、unverified、unavailable、unavailable。每輪僅一次生成請求，stream 開、store 關，僅成功時存檔。 tests/evidence/test_chatgpt_research_flow.py::test_container_research_uses_only_public_fields_and_never_retries、tests/evidence/test_chatgpt_research_flow.py::test_local_holding_preview_then_one_transport_429_then_clean_preview"
+    },
+    "AI-06": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "首請求暫停期間重送回 busy，首請求失敗為 unavailable，再讀仍是 preview。未建立成功快取。 tests/portfolio/test_holding_research.py::test_reject_concurrent_inference_and_no_retries"
+    },
+    "MKT-01": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "QA06 14:10 首抓及 18:01 重讀為 pending。18:02 重抓後 ready，來源時間更新，同股同日僅一列。隔日 18:01 未抓新行情為 stale。 tests/market/test_daily_data_readiness.py::test_preliminary_same_day_rows_need_a_post_deadline_source_refresh、tests/market/test_daily_data_readiness.py::test_stale_daily_data_cannot_create_executable_recommendation"
+    },
+    "MKT-02": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "日曆逾時為 calendar_unavailable，31 秒恢復後零量為 not_tradable，兩輪均無成交，量恢復才有 BUY 評估。修正混年測試日曆誤觸備援，假日與週末已重測通過。 tests/market/test_daily_data_readiness.py::test_calendar_timeout_then_zero_volume_requires_two_independent_recoveries、tests/market/test_daily_data_readiness.py::test_readiness_checks_calendar_history_and_completed_prices"
+    },
+    "MKT-03": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "台股五檔可比，漲 3、平 1、跌 1，成交額 500 萬，半導體中位數 1.5%。帳戶查詢參數與 ETF 不改結果。 tests/market/test_market_data_contracts.py::test_tw_pulse_ignores_account_filters_and_recovers_despite_us_outage"
+    },
+    "MKT-04": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "前一交易日全缺時不跨日計算，補回後台股恢復漲跌統計，美股故障單獨提示。會員相容模式廣度只比相鄰且已確認的普通股。 tests/market/test_market_data_contracts.py::test_tw_pulse_ignores_account_filters_and_recovers_despite_us_outage、tests/market/test_market_breadth.py::test_market_breadth_compares_only_confirmed_prices_for_matching_days_and_ordinary_shares"
+    },
+    "MKT-05": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "09:00 價 100，同份快取在 120 秒可用、121 秒失效。未知時間和未來時間均不可執行，重讀未更改原來源或觀察時間。 tests/market/test_market_data_contracts.py::test_cached_quote_exact_freshness_boundary"
+    },
+    "MKT-06": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "QA02 修復前美股 GOOGL 被列入台股並判為可用。修復後兩種美股主檔均排除。0、1、21 筆顯示正確，刪中間日後僅連續 10 日。00636K 可搜尋但無台幣價，預檢回 400。 tests/browser/market/test_research_contracts_browser.py::test_tw_coverage_counts_only_contiguous_days_and_keeps_currency、tests/market/test_instrument_currency.py::test_foreign_etf_metadata_remains_searchable_without_twd_valuation"
+    },
+    "MKT-07": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "QA09 只查 6488.TWO。保留盤內 09:00、09:01、09:03:47，量為 1,250、未知、0，未補造缺失分鐘。 另修正切換盤中市場時，標題和網址暫時顯示不同標的的問題。 tests/market/test_intraday.py::test_known_otc_uses_taiwan_bounds_and_preserves_source_times_without_writing · tests/browser/market/test_session_browser.py::test_intraday_market_switch_isolates_holdings_and_polling"
+    },
+    "MKT-08": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "YA 顯示 2330 −5.00%。輸入 brk.b 轉 BRK-B 並提示缺價，CCC 移除及復原後僅一筆，分時連結保留 US 和 CCC。 tests/browser/market/test_watchlist_browser.py::test_shared_watch_quotes_filter_navigation_removal_and_outage"
+    },
+    "MKT-09": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "相鄰台股報酬 −0.05、美股 0.01。缺日保留末段行情，舊價 100 保留日期與異常提示，兩者均不算當日漲跌。 tests/market/test_watchlist_quotes.py::test_local_quotes_only_compare_consecutive_completed_sessions"
+    },
+    "MKT-10": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "空主檔同步一筆 2330 TSMC，另一獨立庫以 23 搜尋首筆為 2330，收盤價 990。 tests/market/test_stocks.py::test_sync_stock_history_persists_records、tests/research/test_stock_lookup_and_strategy_catalog.py::test_search_stocks_returns_matches_and_latest_price"
+    },
+    "MKT-11": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "3/2 至 3/27 的完整回應與延至週六 3/28 的收盤資料相同，兩次共查來源一次。 tests/market/test_stocks.py::test_get_history_range_uses_cached_prices_for_weekend_boundary"
+    },
+    "MKT-12": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "會員相容模式 3/27 漲幅、跌幅、成交量榜首依序 2330、2317、0050。各榜至多兩筆。 tests/market/test_market_watchlist.py::test_market_overview_lists_rankings"
+    },
+    "MKT-13": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "會員 A 重複排除兩次都回 204，保留單筆排除與 core 註記。B 無法解除 A 排除。A 取消排除與關注後 B 仍有 2317。 tests/market/test_market_watchlist.py::test_member_watch_and_exclusions_are_independent_and_idempotent"
+    },
+    "DATA-01": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "100 檔中 89 檔整日拒收，90 檔入庫、10 檔列缺口。16 分鐘後僅重抓失敗日並補 100 檔，原成功日仍 90 列。 tests/market/test_market_data_contracts.py::test_report_accepts_ninety_of_one_hundred_and_retries_only_failed_day"
+    },
+    "DATA-02": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "上櫃成交量 12,345 股，金額 1,234,500 元。缺價保留既有收盤 99。日期不符該日回填失敗，未寫入價格。 tests/market/test_market_data_contracts.py::test_otc_report_retains_units_and_previous_close_on_incomplete_or_wrong_day"
+    },
+    "DATA-03": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "當月 110、去年 100、上月 125，年增 10%、月增 −12%。新報部分到齊保留 11 月千筆並標過期，完整才換 12 月。 tests/evidence/test_listed_revenue.py::test_growth_recomputed_from_amounts_and_mutation_does_not_change_cache、tests/evidence/test_listed_revenue.py::test_taipei_month_boundary_and_partial_new_period_never_mix_reports"
+    },
+    "DATA-04": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "毛利率 12.51%、營益率 −5.00%。缺毛利不顯示該比率，營業利益為零顯示 0.00%，零營收不產生比率。 tests/evidence/test_listed_income.py::test_stable_report_ratios_and_dates_are_separate、tests/evidence/test_listed_income.py::test_no_invalid_or_missing_ratio_treated_as_zero"
+    },
+    "DATA-05": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "多行公告保留。台北午夜立即再讀，時間 0 解析為 2026-12-31 00:00（UTC+8）。240000 拒收。 tests/evidence/test_listed_disclosures.py::test_public_report_preserves_announcements_and_uses_taipei_time、tests/evidence/test_listed_disclosures.py::test_local_midnight_refreshes_even_when_utc_date_has_not_changed、tests/evidence/test_listed_disclosures.py::test_reject_invalid_dates_unverified_shape_and_mixed_reports"
+    },
+    "DATA-06": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "未設定來源時未外呼。兩檔兩日第三份缺一分鐘，四份筆數為 270、270、269、270，報告 insufficient_data。一般會員可讀、發起回 403，無金鑰。 tests/market/test_market_data_contracts.py::test_minute_preflight_unconfigured_then_third_sample_has_one_gap"
+    },
+    "DATA-07": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "第二次讀取遇 429 即停止。明確重試後獨立快照含四份資料，retry_of 指向舊任務，舊快照與任務未變，盤中回測仍未開放。 tests/market/test_minute_history.py::test_partial_sync_retains_raw_gap_and_records_failed_pair_then_retry_without_overwrite"
+    },
+    "DATA-08": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "2330 同主旨取即時修訂，2454 讀封存。12/25 零時納入、前一秒排除。查詢後原始檔案位元組不變。 tests/market/test_market_events.py::test_events_combine_revisions_by_company_time_and_subject_without_writing"
+    },
+    "DATA-09": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "重排與抓取時間變更未重存。公告原文、更正、恢復共兩版三次觀察，營收 750 另存，損益不變。回溯讀更正、最新讀原文，讀取未外呼。 tests/evidence/test_research_archive.py::test_scheduler_archives_by_taipei_day_and_read_never_fetches、tests/evidence/test_research_archive.py::test_same_day_corrections_and_reversions_are_reproducible"
+    },
+    "SEL-01": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "100 元與 1,500 股同時達標，量比 1.5，上限 101。收 98 或量 1,499 只觀察，缺日未補訊號。 tests/selection/test_daily_opportunities.py::test_joint_observe_repeat_lapse_and_missing_day"
+    },
+    "SEL-02": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "最多三檔，2317 重複事件只計一次，無行情不試算。量價與事件同時成立的 2454 優先，未來事件不採用。 tests/selection/test_daily_opportunities.py::test_event_can_qualify_independently_and_share_one_slot_with_momentum"
+    },
+    "SEL-03": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "同月同值重抓未重置首次觀察日，逾七日不列新事件。營收 8 更正為 10 才標新。 tests/selection/test_daily_opportunities.py::test_repeated_monthly_file_does_not_renew_event_and_correction_has_own_date"
+    },
+    "SEL-04": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "僅 YA 持有的 2330 出現在 CCC，YA 及一起均排除。美股快取故障未阻斷台股。未呼叫模型或建立委託。 tests/selection/test_daily_opportunities.py::test_local_daily_screen_decision_integrity_and_watch_scope、tests/browser/portfolio/test_daily_journeys_browser.py::test_breakout_sizing_track_skip_and_reopen"
+    },
+    "SEL-05": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "重送追蹤沿用同一決策，改略過保留兩筆歷史與一筆關注。舊版本回 409、額外 evidence 回 422，YA 無決策。 tests/selection/test_daily_opportunities.py::test_local_daily_screen_decision_integrity_and_watch_scope、tests/browser/portfolio/test_daily_journeys_browser.py::test_breakout_sizing_track_skip_and_reopen"
+    },
+    "SEL-06": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "10 萬元現金，以 1 萬預算試算 100 元標的，99 股、費 14、占用 9,914、餘 90,086。現金不符回 409，零價回 422，帳本不變。 tests/selection/test_daily_opportunities.py::test_currency_ceiling_fees_and_snapshot_changes"
+    },
+    "SEL-07": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "開盤才觀察到的訊號為 late_signal。已記錄但缺次日行情時 18:00 等待、22:00 為 missing_open，再隔日仍略過，未延後補買。 tests/selection/test_forward_tracking.py::test_missed_open_cannot_be_retroactively_bought、tests/selection/test_forward_tracking.py::test_missing_day_is_not_a_delayed_order_and_revisions_do_not_fill_it"
+    },
+    "SEL-08": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "四檔均可個股判讀。上市普通股一日 99,999,999 元未入選，補足 1 元後兩檔入選。ETF、上櫃未納入進階排名。 tests/market/test_market_data_contracts.py::test_listing_and_turnover_do_not_limit_individual_research"
+    },
+    "SEL-09": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "40 筆只分布兩日仍不足。200 筆個股覆蓋 100%，基準僅 85% 仍不足。僅作事件研究。 tests/selection/test_selection_validation.py::test_screen_keeps_top_twenty_and_requires_distinct_dates_and_pool_coverage"
+    },
+    "SEL-10": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "無帳戶採標準 10 萬及 0、10、30 基點。開盤改成 104 後新版超出上限，原版仍可回放 97 股。指定期間衝突回 409。 tests/selection/test_scenario_history.py::test_scenario_prices_and_results_can_be_replayed_after_an_upstream_correction"
+    },
+    "SEL-11": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "搜尋共 104 筆，合格 101 筆。兩個單筆分頁與全頁績效一致，勝率 100/101，平均 14.75/101，最差 −25%。筆數 0、501 回 422，帳本未變。 tests/selection/test_forward_tracking.py::test_performance_uses_all_qualified_matches_not_only_the_visible_page"
+    },
+    "SEL-12": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "重整故障回 503，仍為原批次，標示過期且無焦點。舊批次研究回 409，未生成。 tests/selection/test_selection.py::test_failed_or_stale_refresh_keeps_last_good_run_and_disables_generation"
+    },
+    "RES-01": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "前 20 根的上軌 100、前 10 根的下軌 90 均未被當天的 110 和 80 改寫。收 100、101、90、89 的結果依序為觀望、買入、續抱、賣出。只剩 20 根會拒絕計算。 tests/selection/test_selection_rules.py::test_breakout_requires_strict_crossing_with_exactly_21_bars"
+    },
+    "RES-02": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "199 根未達門檻。第 200 根收 120 時均線 100.1，出現買訊。改收 100 時，空手不進、持有退出。 tests/selection/test_selection_rules.py::test_trend_uses_200_closes_including_today_and_exits_at_equality"
+    },
+    "RES-03": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "D−252 為 100、D−21 為 110，當天從 100 跌到 50，兩次仍為買訊、動能 10%。歷史兩價相等時退出，只有 252 根時拒算。 tests/selection/test_selection_rules.py::test_momentum_ignores_recent_month_and_exits_when_earlier_gains_disappear、tests/selection/test_selection_rules.py::test_momentum_return_is_independent_of_today_even_after_a_sharp_fall"
+    },
+    "RES-04": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "瀏覽器顯示 2317、2454、2330，篩半導體後 2330 保留原第 3 名及 5.333185 分，也說明分數與勝率的差別。 tests/browser/research/test_candidate_ranking_browser.py::test_member_sees_saved_ranking_components_and_filtered_original_rank"
+    },
+    "RES-05": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "切到盤中，600 秒舊報價顯示過期，日線名次隱藏、回測按鈕停用。切回盤後可重新選回測。操作後查詢的回測、工作、委託、成交清單皆空。另測過即時與無時間報價。 tests/browser/research/test_research_contexts_browser.py::test_member_switches_from_dated_daily_research_to_quality_labelled_quote_observation"
+    },
+    "RES-06": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "讓早啟動的 A 交換兩檔名次並改稅率，晚於 B 寫入。重讀完整批次及驗證結果仍與 B 逐欄一致，兩者 batch_id 相同。成本改動後，原驗證不再有效。 tests/selection/test_selection.py::test_stale_write_cannot_replace_newer_batch_or_mix_cost_settings"
+    },
+    "RES-07": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "分別在預檢前與排隊後將 201 根行情改為 1。工作均回 202 後成功，維持原價 100、200 根暖機、原資料版號。重開結果相同，另一成員查工作及結果皆 404，模擬成交為空。 tests/research/test_candidate_backtest.py::test_candidate_starts_private_job_using_saved_conditions_and_market"
+    },
+    "RES-08": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "由空歷史開始，在瀏覽器補入 201 根。可用區間為 2025-10-08 至 10-09。再改日期，舊摘要移除且不能直接執行舊預檢。 tests/browser/backtests/test_prepare_history_browser.py::test_member_prepares_missing_history_from_backtest_without_setting_sync_ranges"
+    },
+    "RES-09": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "目錄限定三套策略，最低日線 21、200、253 根，皆採下一開盤。共用判讀為買入且不帶持股及成交，私人結果分別買入與續抱，跨人無法讀取。 tests/research/test_signal_ownership.py::test_market_analysis_is_shared_but_member_holding_actions_are_private、tests/research/test_stock_lookup_and_strategy_catalog.py::test_strategy_catalog_lists_available_strategies"
+    },
+    "US-01": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "紐約一般日 16:29／16:30 分界回 12/29、12/30，提早收市日 13:29／13:30 回 12/23、12/24。夏令時對應 7/6，2030 超出日曆範圍回空值。 tests/market/test_us_monitor.py::test_ny_cutoff_including_early_close_dst_and_official_holidays"
+    },
+    "US-02": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "以替身攔截外送參數。AAPL、BRK-B、MSFT、VT 各取價一次，各留 260 根。僅使用來源需要的查價、榜單及新聞欄位，沒有帳戶欄位，5 分鐘後未重抓。 tests/market/test_us_monitor.py::test_one_download_per_symbol_even_if_held_watched_and_ranked"
+    },
+    "US-03": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "模擬隔日來源中斷。當期異動榜及日線皆空，錯誤可見，上次行情與日期仍是 12/30，舊事件標示未核對。 tests/market/test_us_monitor.py::test_new_day_outage_keeps_last_known_bars_and_never_publishes_stale_movers"
+    },
+    "US-04": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "歷史日線尚未到齊時，同日正常盤收盤值 103.25 可補入，來源標明 regularMarketPrice。三種異常輸入都未被當作收盤價。 tests/market/test_us_monitor.py::test_uses_only_verified_same_day_regular_close_when_history_is_still_pending"
+    },
+    "US-05": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "CSV 查圖只讀到第 21 根，縮到 20 根回 400，夾帶本金回 422。掛上禁止讀取試算表、模擬、取 Yahoo 價格的檢查後仍通過，回應無績效和資金欄位。 tests/market/test_us_research.py::test_quote_only_needs_signal_history_and_never_simulates_or_reads_cash"
+    },
+    "US-06": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "幣別、代碼或末日重複的 CSV 都回 400 且無片段報告。模擬 Yahoo 429 回 502 並提示 CSV。基準只查 SPY、QQQ 兩檔，前者成功後者 502。 tests/market/test_us_research.py::test_invalid_us_input_rejected_without_silent_data_repair、tests/market/test_us_research.py::test_us_reference_queries_only_requested_market_etf_and_is_independent_of_csv、tests/market/test_us_research.py::test_yahoo_us_market_validation_and_unavailable_fallback"
+    },
+    "VAL-01": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "首日 2330 排在 2317 前，下一開盤以 100.10 買、再下一開盤以 108.89 賣。另一檔受持倉上限限制。完整交易 1 筆，本金加淨損益能對上期末權益。 tests/research/test_strategy_validation.py::test_daily_ranking_costs_exit_after_liquidity_loss_and_private_history"
+    },
+    "VAL-02": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "更正未來行情後，前段資料逐欄相同。刪除交易日後前段無成交，兩筆標記 missing_session，當日觀測數及翌日可判定數為 0。 tests/research/test_strategy_validation.py::test_no_future_leakage_or_order_rollover_after_a_missing_market_session"
+    },
+    "VAL-03": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "先固定市場前 20 名才套用排除與持有條件。排除首名後未遞補第 21 名，已持有者有註記，首名和第 21 名皆無成交。 tests/research/test_strategy_validation.py::test_market_top20_is_frozen_before_personal_exclusions_and_holdings"
+    },
+    "VAL-04": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "持倉上限 1 檔。出現 2330 退出與 2317 入選時，下一開盤先賣 2330 再買 2317。 tests/research/test_strategy_validation.py::test_liquid_lower_rank_is_filled_after_an_exit_frees_the_slot"
+    },
+    "VAL-05": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "成交金額缺值當日無法新進場，原 2330 的退出仍能判讀，下一日賣出。儲存的回放保留該日技術指標。 tests/research/test_strategy_validation.py::test_missing_turnover_excludes_entries_but_keeps_price_exits_and_candles"
+    },
+    "VAL-06": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "600 元等分三筆。兩檔各買 1 股，第三檔買不起。未重分額度，扣兩筆 101.1 後剩 397.8。 tests/research/test_strategy_validation.py::test_equal_budget_retains_remainder_and_skipped_allocations"
+    },
+    "VAL-07": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "將日成交量壓低至 1 股，策略與等額基準分別記 2、3 次超量，沒有回溯縮單。當前驗證依據為空，未引用先前報告。 tests/research/test_strategy_validation.py::test_daily_volume_is_a_retrospective_warning_and_never_resizes_at_open"
+    },
+    "VAL-08": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "同方案連送均回 202 且同 ID，清單只有 1 筆。改滑價回 409，乙查詳情 404 且清單空白。原工作完成後改版可排隊。 tests/research/test_strategy_validation.py::test_repeated_submission_is_private_and_does_not_duplicate_pending_work"
+    },
+    "VAL-09": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "分段驗證前段只有買入，後段重設為 100 萬且未成交。全期則一買一賣，含期初與 8 個收盤點。清除來源日線後重開回放仍相同。 tests/research/test_strategy_validation.py::test_continuous_study_uses_one_clock_and_freezes_candles_for_filled_positions"
+    },
+    "VAL-10": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "停牌與一拆四情境，權益依序 1,880、1,880、1,880、1,920。停牌日作起點不能計算，復牌日單獨回測為 480。 tests/research/test_validation_reference.py::test_split_keeps_last_mark_during_verified_halt_and_adjusts_quantity"
+    },
+    "VAL-11": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "改費率後舊排隊案失敗且無結果。原完成報告仍可讀，但失去當前引用資格。再送新版後，引用指向新工作 ID。 tests/research/test_validation_evidence.py::test_changed_costs_require_a_new_submission_and_preserve_old_results"
+    },
+    "BT-01": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "以過期試算表的已結算新台幣 100,142 作本金。100 元買 1,000 股後現金歸零，基準同本金。模擬帳本及試算表快照未變。 tests/backtests/test_personal_capital.py::test_cash_preview_and_fills_use_settled_twd_only_without_touching_the_ledger"
+    },
+    "BT-02": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "直連與容器代理均只預檢一次，送出 100,000 後遇 409，畫面更新至 100,001 並要求重新確認，未自動建立工作。 tests/browser/backtests/test_study_context_browser.py::test_conflict_reloads_selected_cash_without_resubmission"
+    },
+    "BT-03": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "瀏覽器回溯日期正確落在 2024-02-29、2023-02-28。自訂日期倒置時出現欄位提示，沒有預檢請求。 tests/browser/backtests/test_backtest_planning_browser.py::test_lookback_handles_calendar_boundaries_and_rejects_invalid_dates"
+    },
+    "BT-04": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "混合 2330 缺日與 9999 不存在，預檢不能執行，直接送出 400 且無結果。只送 2330 回 201，揭露缺日且未產生訊號。 tests/backtests/test_backtest_preflight.py::test_preflight_names_missing_sessions_and_unusable_members_of_the_requested_universe"
+    },
+    "BT-05": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "只有 0050 出現未確認的一拆四。整批預檢被擋，同步及排隊入口均回 400，未產生工作或結果。 tests/backtests/test_backtest_splits.py::test_unverified_split_blocks_both_execution_paths"
+    },
+    "BT-06": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "訊號日現金與淨值均 200,000、持股 0。翌日 110 元買進，手續費 156、現金 89,844、收盤淨值 209,844。訊號與成交日期分開，重讀結果一致。 tests/backtests/test_backtest_chronology.py::test_next_open_fill_changes_only_execution_day_equity"
+    },
+    "BT-07": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "修改最後一日行情後，期末淨值變動，前兩日的訊號、成交、淨值均非空且逐欄不變。 tests/backtests/test_backtest_chronology.py::test_future_prices_cannot_change_prior_signals_trades_or_equity"
+    },
+    "BT-08": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "兩檔在缺少次日行情時均標記 missing_session，隔日不補單，原始重跑一致。補資料後新實驗可成交且版號改變。 tests/backtests/test_backtest_execution_policy.py::test_missing_exchange_session_for_entire_universe_never_delays_orders"
+    },
+    "BT-09": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "零成交量、未知成交量、停牌分別標記 no_volume、unknown_volume、not_tradable。三組無成交，期末皆 200,000。 tests/backtests/test_backtest_execution_policy.py::test_no_fill_when_daily_volume_cannot_support_a_trade、tests/backtests/test_backtest_execution_policy.py::test_dated_suspension_blocks_fills_without_using_current_stock_status"
+    },
+    "BT-10": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "依序買 2330、賣 2330、再買 2317，賣出款可供下一單使用。每日現金均非負，期末 9,372。 tests/backtests/test_backtest_execution_policy.py::test_portfolio_sells_before_using_proceeds_for_another_entry"
+    },
+    "BT-11": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "固定股數資金 100,141 因含費不足被拒，100,142 買 1,000 股後餘 0。比例模式依序買 0、1、998 股，餘 100、0、58。 tests/backtests/test_backtest_funds.py::test_backtest_does_not_buy_more_shares_than_cash_can_cover、tests/backtests/test_backtest_funds.py::test_backtest_can_spend_exact_cash_including_fee、tests/backtests/test_backtest_funds.py::test_cash_allocation_reserves_fees_before_buying"
+    },
+    "BT-12": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "等額基準每檔買 998 股、各付 142，總餘 116。權益由 200,000 至 199,716 至 179,756，最大回撤 10.122%。改行情後原報告維持相同。 tests/backtests/test_backtest_benchmark.py::test_result_retains_equal_weight_benchmark_with_fees_cash_and_drawdown"
+    },
+    "BT-13": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "買 9 股、手續費 1，餘 99。權益 1,000、1,000、900、950，報酬 −5%、回撤 10%。未實現損失 50，已實現為零，無結清交易時獲利因子留空。 tests/backtests/test_backtest_performance.py::test_performance_includes_initial_capital_and_explains_open_loss"
+    },
+    "BT-14": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "兩組各付費 2、稅 2，實現 +86 和 −49，勝率 100% 與 0%。前者無虧損，獲利因子留空，夏普值 3.657537。後者獲利因子為 0。 tests/backtests/test_backtest_performance.py::test_closed_pnl_includes_both_fees_and_sell_tax"
+    },
+    "BT-15": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "重跑回 201 且建立新 ID，source_result_id 指向原件。保存的交易、設定、淨值與快照一致，原件未被覆寫。 tests/backtests/test_backtest_experiments.py::test_rerun_uses_retained_prices_and_costs_and_creates_a_linked_result"
+    },
+    "BT-16": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "舊版本或快照不完整時仍可讀歷史，但標示不可重跑並列原因。重跑回 409，結果清單長度不變。 tests/backtests/test_backtest_experiments.py::test_rerun_refuses_unavailable_versions_or_incomplete_saved_prices"
+    },
+    "BT-17": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "比較依 B、A 順序回傳，只列本金差異，未判贏家。雙向混入他人結果皆回 404 且無結果。單筆、重複 ID 及 5 筆均回 422。 tests/backtests/test_backtest_comparison.py::test_different_capital_is_disclosed_and_foreign_results_cannot_be_compared"
+    },
+    "BT-18": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "美股模擬按 165.33 買 6 股、99.80 賣出，稅率 0，費用合計 1.59078 美元。期末 605.22922 美元，最大回撤約 39.477078%。 tests/market/test_us_research.py::test_us_daily_trade_at_next_open_usd_costs_and_drawdown"
+    },
+    "BT-19": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "刪去第 81、201、203 筆行情分別送驗，皆回 400 並指出缺日。未跳過缺日改用其他開盤價。 tests/market/test_us_research.py::test_us_missing_day_stops_before_using_a_later_open_or_crossing_a_warmup_gap"
+    },
+    "BT-20": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "瀏覽器預設本機 0050。模擬指數失敗時保留策略、移除落後字樣，等額基準讀原報告。切換未多送工作，390 像素寬頁面未水平溢出。 tests/browser/backtests/test_close_lab_browser.py::test_local_stock_study_checks_history_then_uses_selected_cash_once"
+    },
+    "JOB-01": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "送出回 202，排隊中無結果 ID。工作程序完成後狀態成功，時間戳完整，仍以原價 100 成交。另一成員查工作或結果皆 404。 tests/backtests/test_backtest_jobs.py::test_submitted_job_retains_inputs_and_result_is_private_after_worker_process"
+    },
+    "JOB-02": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "SQLite 和 PostgreSQL 各以三個連線同時提交同鍵，均回 202 且同一 ID。原鍵改本金回 409。換鍵及換人均可另建，兩人分別有 2、1 筆。 tests/backtests/test_backtest_job_retries.py::test_concurrent_submissions_and_member_scopes_keep_one_job_per_intent"
+    },
+    "JOB-03": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "瀏覽器在 202 後攔截回應，畫面報連線失敗，伺服器已有一筆。重整再送仍為同一 ID，主動另建才增加第 2 筆。 tests/browser/backtests/test_backtest_job_retries_browser.py::test_lost_submission_response_can_be_retried_after_reload_without_duplicate_job"
+    },
+    "JOB-04": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "隔離 PostgreSQL 中止正在寫入的工作程序，原件標為 worker_interrupted，無半份報告。重試共用新 ID 且指回原件，總計 2 個工作、1 個結果。 tests/backtests/test_backtest_job_process.py::test_killed_worker_is_explicitly_failed_and_retry_commits_only_one_result"
+    },
+    "JOB-05": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "QA08 執行失敗與不相容快照分別回 execution_failed、snapshot_unavailable，均留存起訖時間且無結果。修正 Windows 子程序輸出亂碼後，在兩種資料庫將執行緒警告視為錯誤重跑，4 組皆通過。 tests/backtests/test_backtest_jobs.py::test_unexecutable_job_records_failure_without_a_partial_result"
+    },
+    "JOB-06": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "下架策略仍可查到 retired、failed 與 snapshot_unavailable。重試回 409，沒有替換策略、增加工作或產生結果。 tests/backtests/test_backtest_job_retries.py::test_retired_job_is_readable_but_cannot_run_or_return_to_the_queue"
+    },
+    "SIM-01": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "以相同成交價在回測及模擬帳本各跑一輪，買費 142、賣費 156、賣稅 330。兩路結清現金皆 209,372，實現 +9,372，成交時點政策分別為 daily_next_open_v2 及 paper_current_quote_v3。 tests/trading/test_ranked_paper_execution.py::test_identical_fill_prices_and_costs_replay_the_same_buy_sell_ledger"
+    },
+    "SIM-02": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "現金不足時 HTTP 200，業務結果為拒單。insufficient_cash、成交量 0、均價空值皆可追溯。原買訊理由與 20 萬現金保留，無持股或成交。 tests/trading/test_atomic_orders.py::test_insufficient_cash_records_rejection_without_fill_or_balance_change"
+    },
+    "SIM-03": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "模擬儲存失敗只留拒單與 storage_error，資金部位回滾。第 2 次指回原訊號並成交，第三次重播，合計成交 1 筆，餘 99,858。 tests/trading/test_atomic_orders.py::test_storage_failure_rolls_back_whole_fill_and_later_retry_succeeds"
+    },
+    "SIM-04": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "正常賣出收費 142、稅 300，現金 299,558、實現 9,558。持股不足與報價過期分別拒單，原 1,000 股及現金 200,000 保留。 tests/trading/test_atomic_orders.py::test_sell_validates_current_position_and_quote_with_atomic_accounting"
+    },
+    "SIM-05": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "同檔並行 1 次新執行、2 次重播。不同檔競爭資金時 1 次成交、2 次拒單。兩輪都僅買 1,000 股、費 142，餘款 99,858。 tests/trading/test_execution_identity.py::test_concurrent_executions_keep_one_fill_and_conserve_cash"
+    },
+    "SIM-06": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "盤中買訊成交。18:00 新增收盤資訊後出現獨立賣訊，ID、識別鍵、資料日期都不同。舊報價已過期，賣單被拒，帳本仍只有原買入。 tests/trading/test_execution_identity.py::test_new_completed_daily_signal_on_same_calendar_day_is_not_a_replay"
+    },
+    "SIM-07": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "乙指定甲的身分回 404。乙以自己身分執行成功，兩人各保留獨立識別鍵、交易及訊號。 tests/trading/test_execution_identity.py::test_execution_identity_and_original_results_are_private_to_each_member"
+    },
+    "SIM-08": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "兩名測試成員各初始化一檔部位，現金分別 900,000 與 757,000。跨人寫入、讀取及要求已平倉紀錄均回 404。 tests/portfolio/test_member_portfolio.py::test_bootstrap_and_positions_preserve_owner_even_when_client_submits_another_id"
+    },
+    "AUTO-01": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "瀏覽器輸入 1,500 股，提示整千限制且保留草稿，沒有 PUT。修正並儲存後只送 1 次。重整後數量、比例與上限仍為 2,000、0.1、5。 tests/browser/trading/test_automation_editing_browser.py::test_editor_keeps_incomplete_input_local_then_validates_and_saves"
+    },
+    "AUTO-02": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "兩份相同版本設定，甲先存 2,000 股後版本加 1。乙存上限 5 回 409 並附目前 2,000 股，套用回傳版本後成功，總版本加 2。 tests/trading/test_automation_editing.py::test_config_save_advances_version_and_stale_editor_cannot_overwrite"
+    },
+    "AUTO-03": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "交換來源順序後同分仍按 2317、2330 排名，使用 entry_margin_v2。僅 2317 成交，餘 99,858。重讀任務仍見原名次，未新增共用批次。 tests/trading/test_ranked_paper_execution.py::test_equal_rank_entries_allocate_cash_by_declared_code_order"
+    },
+    "AUTO-04": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "費率變動後原計畫保留舊政策且拒絕執行，無成交。重存 0.002 後執行成功 1 筆、費 200，任務政策與設定一致。 tests/trading/test_ranked_paper_execution.py::test_plan_retains_policies_and_refuses_a_silent_cost_policy_change"
+    },
+    "AUTO-05": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "HTTP 200，實際為部分成功。評估 4、符合 3、成交 1、略過 1、失敗 3。2317 成交，2330、0050 拒單，2454 略過，6505 受阻。 tests/trading/test_automation_job_results.py::test_automation_counts_actual_results_instead_of_normal_function_returns"
+    },
+    "AUTO-06": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "中止測試程序後以原 ID 結束，狀態 failed、原因 execution_interrupted，完成時間已填。只留下已提交的 1 筆明細及成交，現金 99,858。 tests/trading/test_automation_job_process.py::test_killed_automation_retains_committed_fill_and_progress_together"
+    },
+    "AUTO-07": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "連跑兩次結構升級，退役名稱仍在，啟用及政策相容均為否。版本只增加 1，沒有代換為其他策略。 tests/trading/test_automation_editing.py::test_retired_rule_never_heads_into_another_automated_trade"
+    },
+    "AUTO-08": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "切換策略後預覽續抱，原部位依進場的 sma200_trend 產生賣訊並平倉。重送只重播，總計一買一賣。 tests/portfolio/test_holding_strategy_origin.py::test_exit_uses_opening_strategy_after_switch_and_replays_before_and_after_close"
+    },
+    "AUTO-09": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "原策略無法辨識或規則已改動時阻擋操作，顯示未評估並提示人工處理。再次執行仍受阻，帳本只有原進場 1 筆。 tests/portfolio/test_holding_strategy_origin.py::test_unknown_or_changed_entry_rules_require_review_and_do_not_sell"
+    },
+    "OPS-01": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "乾淨副本開機，四個容器運作，資料庫健康，排程有 Scheduler started。/health 為 ok，首頁 200，自動進 /investments 顯示尚未匯入。未填付費服務設定，外部來源隔離。 Docker mmeqa231 · empty.png"
+    },
+    "OPS-02": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "測試快照及模擬買進、回測寫入後，確認沒有進行中的工作才重建三個服務。重啟前後回測 1、訂單 1 筆、成交 1 筆、現金 99,858，快照掛載 /app/data/private/portfolio.json 不變。8 組摘要一致。 Docker mmeqa231 · restart.json"
+    },
+    "OPS-03": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "RUN01 獨立啟動測試逐一拒絕 SQLite、HTTP、非 Secure Cookie 和除錯設定。合法 PostgreSQL 共用副本未登入回 401，登入後身分為非本機，讀私人資產回 403。 tests/accounts/test_shared_deployment_configuration.py · tests/accounts/test_shared_deployment_migration.py"
+    },
+    "OPS-04": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "關注 2317 與預設股票池去重後只處理 2317、2330 各一次。空庫明確指定 2330 只出現該檔，關注清單不變。 tests/operations/test_jobs.py::test_sync_targets_default_to_watchlist_plus_default_pool、test_sync_history_range_only_uses_manual_codes_when_provided"
+    },
+    "OPS-05": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "2330 與 2317 混合批次 HTTP 200，但只完成其中一檔。進度 partial 已處理 2、成功 1、失敗 2317，新連線查到 2330 有 3 日、2317 有 0 日。 tests/operations/test_durable_job_progress.py::test_sync_reports_partial_completion_and_retains_per_stock_failure · qa-mixed"
+    },
+    "OPS-06": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "RUN02 2330 只收到一天時標記 partial、pending，設定頁與回傳原因相同。另一工作補齊後只有 3 天各 1 筆，重開原工作仍保留當時缺口。 tests/operations/test_durable_job_progress.py::test_sync_retains_missing_data_reason_instead_of_reporting_complete · tests/browser/operations/test_operational_jobs_browser.py::test_incomplete_daily_sync_and_closed_day_remain_explainable"
+    },
+    "OPS-07": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "未指定 ID 取得成功回應，重用同一 ID 回 409，未知 ID 回 404。原進度、清單、股票主檔 ID 與代碼都未變。 tests/operations/test_durable_job_progress.py::test_sync_without_client_identifier_is_discoverable_and_cannot_overwrite_history"
+    },
+    "OPS-08": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "中止停在 2317 的測試 API 程序，再啟動時標為失敗且有完成時間。僅保留 2330 一個結果與日線，未替 2317 建資料。排程角色的任務仍在執行。 tests/operations/test_durable_job_progress.py::test_sync_process_interruption_preserves_completed_stocks_and_ends_on_restart"
+    },
+    "OPS-09": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "時鐘固定台北 2026-10-24 10:00，日誌由 RUNNING 轉 SKIPPED，結束且未成功。無日線同步，重整頁面仍說明非交易日。 tests/operations/test_job_logging.py::test_sync_workspace_job_writes_daily_log_when_skipped · tests/browser/operations/test_operational_jobs_browser.py::test_incomplete_daily_sync_and_closed_day_remain_explainable"
+    },
+    "OPS-10": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "模擬 database is locked，收到 503 和稍後重試提示，沒有日線殘留。以新識別碼重送後為 completed，3 月 24 至 26 日各 1 筆。 tests/operations/test_jobs.py::test_sync_history_range_returns_503_when_database_is_busy"
+    },
+    "OPS-11": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "本機、共用、共用停用回填依序為 10、7、5 項，無重複 ID。逐項核對台北時區、開始秒數、間隔及跨日觸發時間。 tests/operations/test_startup_contracts.py::test_workspace_schedule_registration"
+    },
+    "OPS-12": {
+      "status": "阻塞",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "ENV01 無全新測試 VM，未實際登錄或觸發 Windows 工作。隔離子程序 2 項通過。原生排程物件為台北 22:00、限一般權限及網路可用、同時執行忽略新實例、失敗隔 10 分鐘重試 2 次、時限 5 分鐘。記憶體模擬拒絕覆蓋。F-A 假連接器於模擬 UTC 14:00 失敗，快照與歷史不變，14:10 成功寫入。--status 分別回 1、0，台北為 22:00、22:10。 tests/portfolio/test_asset_sync_schedule.py::test_windows_schedule_definition_without_registration、test_sync_failure_and_next_attempt_status，windows-details.json"
+    },
+    "OPS-13": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "SQLite 與 PostgreSQL 以兩條執行緒並行呼叫 API 和排程共用的升級方法，連做兩輪。0034 前版本紀錄升至 0038，退役計畫停用且版號只加 1，未換策略。舊成交、現金、部位和回測比對相同。 tests/operations/test_startup_contracts.py::test_concurrent_upgrade_keeps_ledger_and_retires_only_once"
+    },
+    "OPS-14": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "PostgreSQL 匯出配對快照，再還原至另一空資料庫與獨立檔案路徑。本機身分可讀，現金、部位、成交、訂單、回測、同步任務和快照均相符。再複製一份加入 qa_future，啟動被拒絕。 pg_dump / pg_restore · restart.json"
+    },
+    "OPS-15": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "清除部分完成提示後可由歷史重開，重整仍見 2317 失敗原因。返回焦點在任務歷史，無進行中誤示。limit 0、101 及負 offset 回 422，limit 1 只得一筆。 tests/browser/operations/test_operational_jobs_browser.py::test_sync_partial_result_survives_navigation_and_can_be_found_after_clearing_banner · tests/operations/test_durable_job_progress.py"
+    },
+    "OPS-16": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "以 pg_dump、pg_restore 還原測試成員的舊資料並重啟。原帳本一致，有依據才重新歸屬回測，未確認的回測雙方均不可讀，另一成員也無法讀已歸屬報告。 tests/accounts/test_shared_deployment_migration.py::test_postgresql_restored_copy_preserves_ledger_and_quarantines_unverified_research"
+    },
+    "UI-01": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "隔離會員頁將資產請求暫停後顯示「讀取中…」，回 503 顯示「未知」，兩個階段均無 $0。重試讀到 200 且 available_cash=0 才顯示 $0，錯誤消失，成交清單為空。 tests/browser/operations/test_query_states_browser.py::test_asset_loading_and_failure_are_unknown_until_real_zero_is_loaded"
+    },
+    "UI-02": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "測試時鐘快進 61 秒後，100 萬仍顯示，過期提示附最後成功時間。再前進 10 秒並使刷新回 503，時間戳及金額不變。重試 200 後提示清除，下一次過期時可見成功時間已更新。 tests/browser/operations/test_query_states_browser.py::test_assets_expire_visibly_without_disappearing_or_resetting_success_time"
+    },
+    "UI-03": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "390 像素下從舊 candidates 半導體業書籤進入並重整，主導覽市場盤後、次導覽產業強弱。點入 2330 基本面看到測試月報，換 AAPL 上傳合成 CSV，日 K 與來源回應為 USD。瀏覽器返回再重整，網址、標題、月報來源與 2330 完整恢復。 tests/browser/operations/test_desk_layout_browser.py::test_research_navigation_search_and_refresh、tests/browser/operations/test_desk_layout_browser.py::test_old_industry_bookmark_to_tw_fundamentals_us_csv_and_back"
+    },
+    "UI-04": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "RUN03 攔截台股 2330 預檢、2330／2317 逐日驗證和 MSFT 美股回測的 POST，三份都保留 2024-03-01、both 及唐奇安策略。美股保留 CSV、截止日及 8 基點，503 後切規則能清除失敗提示，回台股未殘留 MSFT 或 CSV。 tests/browser/operations/test_desk_layout_browser.py::test_switching_rule_preserves_inputs_in_submitted_requests"
+    },
+    "UI-05": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "手填 25 股與 118 後，第一列延遲報價 95 沒有覆寫。第二列刪除後才讓報價 100 返回，縮至 320×800 仍只有一列、原值完整，頁面與主導覽未橫向溢出。 tests/browser/operations/test_desk_layout_browser.py::test_paper_quote_finishing_late_preserves_manual_changes"
+    },
+    "UI-06": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "QA03 Chromium 配合 F-A，1440×900、390×844、320×800。逐頁核對主導覽和頁面皆無水平溢出。關閉計畫後鍵盤焦點恢復至可見的 0050 持股明細，同步詳情返回後焦點在歷史清單。 tests/browser/portfolio/test_personal_desk_browser.py::test_escape_from_holding_plan_restores_original_keyboard_target · layout.json · plan-320.png"
+    },
+    "UI-07": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "QA05 展開再重整，仍標示 FUTURE_SIGNAL 與未知結果，無 HOLD 或可交易提示，資料庫批次、API 訊號及委託紀錄不變。另發現展開證據僅占卡片 25.67% 寬，修正後超過 85%，首欄至少 160 像素。 tests/browser/operations/test_query_states_browser.py::test_unknown_saved_signal_is_visible_as_unknown_and_never_hold"
+    },
+    "UI-08": {
+      "status": "通過",
+      "date": "2026-12-31T16:45:48+08:00",
+      "note": "QA04 320×800 開詳情並返回，焦點回同步歷史。範圍 503 顯示待核對，未宣稱零檔。恢復後按重讀取得真實測試庫範圍 200，可見剛加入的 2330。提示消失，頁面與主導覽未溢出。 tests/browser/operations/test_desk_layout_browser.py::test_sync_scope_outage_and_details_return_to_list"
+    }
+  }
+}
