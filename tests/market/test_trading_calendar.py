@@ -205,3 +205,38 @@ def test_holiday_schedule_uses_roc_year_when_fetching(monkeypatch):
     assert service.is_trading_day(date(2025, 1, 2)) is True
 
     assert captured_params["queryYear"] == "114"
+    assert captured_params["date"] == "20250101"
+
+
+def test_year_end_signal_uses_the_requested_calendar_on_both_sides_of_new_year(monkeypatch):
+    from backend.services.selection.scenario_timing import next_session
+
+    def get(url, *, params, timeout):
+        assert url == TradingCalendarService.HOLIDAY_API_URL
+        year = int(params.get('date', '20270101')[:4])
+
+        class Response:
+            def raise_for_status(self):
+                pass
+
+            def json(self):
+                return {'stat': 'ok', 'queryYear': year, 'data': [[f'{year}-01-01', '休市', 'closed']]}
+
+        return Response()
+
+    monkeypatch.setattr('backend.services.market.trading_calendar_service.requests.get', get)
+    assert next_session(date(2026, 12, 30)) == date(2026, 12, 31)
+    assert next_session(date(2026, 12, 31)) == date(2027, 1, 4)
+
+
+def test_annual_schedule_rejects_mismatched_dates_even_without_year_metadata(monkeypatch):
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {'stat': 'ok', 'data': [['2027-01-01', '休市', 'closed']]}
+
+    monkeypatch.setattr('backend.services.market.trading_calendar_service.requests.get', lambda *a, **k: Response())
+    with pytest.raises(TradingCalendarYearUnavailable):
+        TradingCalendarService()._fetch_holiday_dates(2026)

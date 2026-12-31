@@ -16,7 +16,8 @@ from backend.services.market.trading_calendar_service import TradingCalendarServ
 from backend.services.market.us_daily import NY
 from backend.services.portfolio.research_scope import positions, us_watch
 from backend.services.selection import selection_market as archive
-from backend.services.selection.opportunity_signals import LOOKBACK, TPEX, TWSE, prioritize, research_candidate
+from backend.services.selection.opportunity_signals import LOOKBACK, TPEX, TWSE, fingerprint, prioritize, research_candidate
+from backend.services.selection.scenario_timing import entry_window
 
 
 _MAJOR = re.compile(r'取得訂單|簽訂.*合約|重大契約|得標|營收|自結損益|合併案|併購|收購|重大投資|重大訊息說明記者會')
@@ -42,7 +43,7 @@ def _revenue_changes(editions, today):
     for code, row in current.items():
         if all(isinstance(row.get(k), (int, float)) and isfinite(row[k]) and row[k] > 0
                for k in ('yoy', 'mom')):
-            yield code, dict(kind='營收雙增', day=changed[code], source=row['source'],
+            yield code, dict(kind='營收雙增', day=changed[code], source=row['source'], fetched_at=row.get('fetched_at'),
                              text=f"{row['period']} 營收年增 {row['yoy']:.1%}、月增 {row['mom']:.1%}。")
 
 
@@ -58,16 +59,21 @@ def _events(now):
             if _MAJOR.search(item['subject']):
                 day = datetime.fromisoformat(item['announced_at']).astimezone(archive.TAIPEI).date()
                 rows[code].append(dict(kind='重大訊息', day=day.isoformat(), text=item['subject'][:300],
-                                       source=item['source']))
+                                       source=item['source'], announced_at=item['announced_at'],
+                                       fetched_at=item.get('fetched_at')))
     return rows, dict(revenue=revenue[0].published.isoformat() if revenue else None,
                       disclosures=disclosures[0].published.isoformat() if disclosures else None)
 
 
+def taiwan_stocks(db):
+    query = select(Stock).where(Stock.is_active.is_(True), Stock.market.in_(['TSEC', 'OTC']))
+    return {s.id: s for s in db.scalars(query) if not is_foreign_etf(s.code)
+              and getattr(twstock.codes.get(s.code), 'type', None) in ('股票', 'ETF')}
+
+
 def _taiwan(db, now):
     issue = None
-    query = select(Stock).where(Stock.is_active.is_(True), Stock.market.in_(['TSEC', 'OTC']))
-    stocks = {s.id: s for s in db.scalars(query) if not is_foreign_etf(s.code)
-              and getattr(twstock.codes.get(s.code), 'type', None) in ('股票', 'ETF')}
+    stocks = taiwan_stocks(db)
     try:
         days = daily_panel.sessions(db, stocks, LOOKBACK + 2, now)
     except (daily_panel.MarketUnavailable, TradingCalendarServiceError):
@@ -78,6 +84,7 @@ def _taiwan(db, now):
     elif len(days) <= LOOKBACK:
         issue = '台股連續日線不足 21 日。'
     events, releases = _events(now)
+    opening = None
     count = 0
     rows = []
     for stock in stocks.values():
@@ -89,6 +96,15 @@ def _taiwan(db, now):
                                  events.get(code, []) if stock.market == 'TSEC' else [],
                                  TWSE if stock.market == 'TSEC' else TPEX, now.date(), prices_ok=valid)
         if row:
+            if row['scenario']:
+                if opening is None:
+                    opening = entry_window(days[-1], now)
+                row['scenario'].update(opening)
+                if opening['entry_status'] == 'elapsed':
+                    row['next_check'] = '原訂開盤已過，查看後續追蹤或等待新訊號'
+                elif opening['entry_status'] == 'unknown':
+                    row['next_check'] = '等待確認下次開盤日期'
+                row['revision'] = fingerprint([row['revision'], opening])
             rows.append(row)
     return rows, dict(total=len(stocks), checked=count, expected=days[-1].isoformat() if days else None,
                       as_of=next((day.isoformat() for day in reversed(days) if panel[day]), None),

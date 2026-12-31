@@ -39,7 +39,9 @@ function DecisionActions({ idea, previous }: { idea: Idea; previous?: Decision }
     </div>
     {change.error && <p role="alert">{errorText(change.error)}</p>}
     {last && <p role="status">{scopeName(scope)} 已{last.action === 'track' ? '記下追蹤' : '略過這次線索'}，保留當時依據。 <Link to={'/research?view=watchlist&owner=' + scope + '#decisions'}>查看決策</Link></p>}
-    <small>追蹤會加入共用關注，略過只記錄這次決定。驗證僅帶入標的、帳戶和可對照的規則，量比、開盤區間和試算預算不會自動套用。</small>
+    <small>追蹤會加入共用關注，略過只記錄這次決定。{idea.market !== 'US' && idea.scenario
+      ? '同條件回測會檢查量比與隔日開盤區間，採預設 10% 預算。'
+      : '帶入策略驗證只測技術規則，未驗證事件、量比或開盤區間。'}</small>
   </section>
 }
 

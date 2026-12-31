@@ -5,7 +5,7 @@ export type Position = {
   id: number, buy: Fill, sell?: Fill, from: number, to: number, sessions: number,
   cost: number, value?: number, price?: number, pnl?: number, rate?: number
 }
-export type Event = { index: number, position: Position, buy: boolean }
+export type Event<T = Position> = { index: number, position: T, buy: boolean }
 
 export const price = (fill: Fill) => fill.fill_price ?? fill.price
 export const short = (date: string) => date.slice(5).replace('-', '/')
@@ -15,9 +15,7 @@ export function number(n?: number, precision = 2, signed = false) {
 }
 export const pct = (n?: number | null) => n == null ? '—' : (n > 0 ? '+' : '') + (n * 100).toFixed(2) + '%'
 
-export function timeline(sample: ValidationSample) {
-  const curve = sample.curve.filter(point => point.phase === 'close')
-  const firstCash = sample.curve[0].equity
+export function drawdown(curve: { equity: number }[], firstCash: number) {
   let peak = firstCash, peakIndex = 0, worst = 0, high = 0, low = 0
   const draw = curve.map(({ equity }, i) => {
     if (equity >= peak) { peak = equity; peakIndex = i }
@@ -25,6 +23,13 @@ export function timeline(sample: ValidationSample) {
     if (loss < worst) { worst = loss; high = peakIndex; low = i }
     return loss
   })
+  return { draw, worst, high, low }
+}
+
+export function timeline(sample: ValidationSample) {
+  const curve = sample.curve.filter(point => point.phase === 'close')
+  const firstCash = sample.curve[0].equity
+  const { draw, worst, high, low } = drawdown(curve, firstCash)
 
   // Positions in the daily engine are always bought once and sold in full.
   // Match each round-trip independently, even if a symbol returns several times.
@@ -88,8 +93,8 @@ export function rangeStart(data: Timeline, months: number) {
 
 // Merge nearby dates into one selectable group before drawing. The chooser lists
 // the exact date and side of each fill and keeps same-day sells before buys.
-export function groupFills(events: Event[], first: number, x: (i: number) => number, spacing: number) {
-  const groups: Event[][] = []
+export function groupFills<T>(events: Event<T>[], first: number, x: (i: number) => number, spacing: number) {
+  const groups: Event<T>[][] = []
   for (const event of events) {
     if (event.index < first) continue
     const group = groups.at(-1)

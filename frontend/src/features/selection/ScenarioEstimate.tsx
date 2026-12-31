@@ -75,11 +75,13 @@ function AccountEstimate({ idea }: { idea: ExecutableCase }) {
 export function ScenarioEstimate({ idea }: { idea: Idea }) {
   const { scenario } = idea
   return <section className="idea-section">
-    <div className="idea-row"><h3>條件試算</h3><small>未經驗證 · 不下單</small></div>
+    <div className="idea-row"><h3>條件試算</h3><small>僅模擬，不下單</small></div>
     {scenario ? <>
-      <p>只看下一交易日開盤，需高於 <b>{money(scenario.floor)}</b> 且不超過 <b>{money(scenario.ceiling)} {idea.currency}</b>。缺價或超出區間就放棄。</p>
+      <p>只看{scenario.entry_date ? ' ' + scenario.entry_date + ' ' : '下一交易日'}開盤，需高於 <b>{money(scenario.floor)}</b> 且不超過 <b>{money(scenario.ceiling)} {idea.currency}</b>。缺價或超出區間就放棄。</p>
       <p>{scenario.exit} 目前參考值 {money(scenario.exit_reference)}。</p>
-      <AccountEstimate idea={{ ...idea, scenario }} />
+      {scenario.entry_status === 'elapsed' ? <p className="close-warn">已過原訂開盤，只能查看歷史驗證。</p>
+        : scenario.entry_status === 'unknown' ? <p className="close-warn">交易日曆未確認，暫停試算。</p>
+        : <AccountEstimate idea={{ ...idea, scenario }} />}
     </> : <p>{idea.state === 'lapsed' ? '原進場條件已失效。' : '尚無量價共同確認。'}先核對下一次更新，暫不推估股數。</p>}
   </section>
 }

@@ -10,6 +10,7 @@ from backend.jobs.sync_stocks import run_sync_stocks_job
 from backend.jobs.sync_listed_history import run_listed_history_job, run_otc_history_job
 from backend.jobs.sync_workspace_data import run_close_sync_workspace_data_job
 from backend.services.evidence.research_archive import archive_reports
+from backend.services.selection.forward_tracking import run_forward_tracking
 from backend.services.selection.selection_engine import run_daily_selection
 
 
@@ -24,6 +25,12 @@ def build_scheduler() -> BackgroundScheduler:
         coalesce=True, misfire_grace_time=1800,
     )
     if settings.personal_access_enabled:
+        scheduler.add_job(
+            run_forward_tracking, 'interval', minutes=30,
+            next_run_time=datetime.now(scheduler.timezone) + timedelta(seconds=30),
+            id='track-taiwan-breakouts', replace_existing=True, max_instances=1,
+            coalesce=True, misfire_grace_time=300,
+        )
         scheduler.add_job(
             run_us_monitor, 'interval', minutes=15,
             next_run_time=datetime.now(scheduler.timezone) + timedelta(seconds=5),

@@ -1,6 +1,7 @@
 """Trading sessions and confirmed daily bars shared by coverage and stock selection."""
 from calendar import monthrange
 from datetime import date, timedelta
+from math import isfinite
 
 from sqlalchemy import select
 
@@ -85,7 +86,7 @@ def sessions(db, ids, count, now, *, local_only=False):
     return dates[::-1]
 
 
-def bars(db, stocks, dates, now, *, rejections=None):
+def bars(db, stocks, dates, now, *, rejections=None, price_only=False):
     result = {day: {} for day in dates}
     query = select(
         DailyPrice.stock_id, DailyPrice.trade_date, DailyPrice.open_price, DailyPrice.high_price,
@@ -100,8 +101,16 @@ def bars(db, stocks, dates, now, *, rejections=None):
         key = day, fetched
         if key not in confirmed:
             confirmed[key] = confirmed_daily_source(row, now)
-        bar = ValidationBar(day, opening, high, low, close, volume, turnover, status)
         code = stocks[stock_id].code
+        if price_only and confirmed[key]:
+            # The replay checks the open separately. An unusable close can invalidate
+            # this evening's signal but cannot retrospectively cancel an opening fill.
+            if status in (None, 'tradable') and volume and volume > 0 and isfinite(volume):
+                values = (v if v is not None and isfinite(v) else None
+                          for v in (opening, high, low, close, volume, turnover))
+                result[day][code] = ValidationBar(day, *values, status)
+            continue
+        bar = ValidationBar(day, opening, high, low, close, volume, turnover, status)
         reason = bar_issue(bar) if confirmed[key] else '缺少有效的收盤後來源確認'
         if not reason:
             result[day][code] = bar

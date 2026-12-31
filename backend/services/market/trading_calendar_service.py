@@ -141,7 +141,8 @@ class TradingCalendarService:
         try:
             response = requests.get(
                 self.HOLIDAY_API_URL,
-                params={"response": "json", "queryYear": str(roc_year)},
+                # Near year-end queryYear alone can default to next year's schedule.
+                params={"response": "json", "queryYear": str(roc_year), "date": f"{year}0101"},
                 timeout=self.REQUEST_TIMEOUT_SECONDS,
             )
             response.raise_for_status()
@@ -162,6 +163,8 @@ class TradingCalendarService:
                 target_date = date.fromisoformat(row[0])
             except ValueError as exc:
                 raise TradingCalendarServiceError('Invalid TWSE calendar date.') from exc
+            if target_date.year != year:
+                raise TradingCalendarYearUnavailable(f'TWSE returned a date outside {year}.')
             # The source contains both closure days and opening/last-session markers.
             if any(marker in row[1] for marker in ('開始交易', '最後交易')):
                 continue

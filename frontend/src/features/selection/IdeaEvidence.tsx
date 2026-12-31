@@ -4,6 +4,7 @@ import { tapeLink } from '../intraday/session'
 import { Link } from 'react-router-dom'
 import type { AssetScope } from '../portfolio/assetScope'
 import { ideaParams, label, money, states, type Idea } from './ideaFeed'
+import { BreakoutStudy } from './BreakoutStudy'
 
 export function IdeaChart({ idea }: { idea: Idea }) {
   const { closes, facts } = idea
@@ -56,6 +57,10 @@ export function IdeaEvidence({ idea, archived = false }: { idea: Idea; archived?
 }
 
 export function TestIdea({ idea, owner }: { idea: Idea; owner: AssetScope }) {
+  if (idea.market !== 'US' && idea.scenario) return <>
+    <BreakoutStudy stock={idea} owner={owner} key={owner + idea.revision} />
+    <Link to={'/research?' + ideaParams(idea, owner, true)}>帶入策略驗證（僅唐奇安）→</Link>
+  </>
   return <Link className="close-cta" to={'/research?' + ideaParams(idea, owner, true)}>帶入策略驗證 →</Link>
 }
 

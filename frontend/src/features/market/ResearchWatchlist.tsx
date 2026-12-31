@@ -8,6 +8,7 @@ import { useSession } from '../../shared/session/session'
 import { StockAutocompleteInput } from '../../shared/ui/StockAutocompleteInput'
 import { useDeskScope } from '../../workspace/scope'
 import { DecisionArchive } from '../selection/DecisionArchive'
+import { ForwardArchive } from '../selection/BreakoutStudy'
 import { WatchTable } from './WatchTable'
 import './ResearchWatchlist.css'
 
@@ -149,5 +150,6 @@ export function ResearchWatchlist() {
       </details>}
     </section>
     {localPersonalMode && <DecisionArchive />}
+    {localPersonalMode && market === 'TW' && <ForwardArchive key={scope} />}
   </>
 }

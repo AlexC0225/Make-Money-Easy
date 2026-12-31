@@ -7,6 +7,7 @@ from statistics import mean
 
 VOLUME_RATIO = 1.5
 LOOKBACK = 20
+EXIT_LOOKBACK = 10
 TWSE = 'https://www.twse.com.tw/zh/trading/historical/mi-index.html'
 TPEX = 'https://www.tpex.org.tw/zh-tw/mainboard/trading/info/pricing.html'
 
@@ -31,7 +32,7 @@ def price_facts(bars):
     volume = mean(b.volume for b in prior)
     ratio = last.volume / volume
     return dict(day=last.trade_date.isoformat(), price=last.close_price, high=high, high_today=last.high_price,
-                low10=min(b.low_price for b in series[-10:]), volume=last.volume, average_volume=volume,
+                low10=min(b.low_price for b in series[-EXIT_LOOKBACK:]), volume=last.volume, average_volume=volume,
                 ratio=ratio, breakout=last.close_price > high, surge=ratio >= VOLUME_RATIO,
                 change=last.close_price / prior[-1].close_price - 1)
 
@@ -40,11 +41,19 @@ def _joint(facts):
     return bool(facts and facts['breakout'] and facts['surge'])
 
 
+def breakout_terms(facts):
+    """One price band for research, historical simulation and forward observations."""
+    if not _joint(facts):
+        return None
+    return dict(floor=facts['high'], ceiling=round(facts['price'] * 1.01, 6), exit_reference=facts['low10'])
+
+
 def research_candidate(code, name, market, bars, events, source, today, *, prices_ok=True):
     """bars contains consecutive session slots including explicit None for missing prices."""
     current = price_facts(bars) if prices_ok else None
     previous = price_facts(bars[:-1]) if len(bars) > LOOKBACK + 1 else None
-    joint = _joint(current)
+    terms = breakout_terms(current)
+    joint = terms is not None
     single = current and (current['surge'] or current['breakout'])
     lost = bool(current and _joint(previous) and not joint)
     events = [e for e in events if today - timedelta(days=6) <= date.fromisoformat(e['day']) <= today]
@@ -88,10 +97,8 @@ def research_candidate(code, name, market, bars, events, source, today, *, price
         counter.append('需核對原文、比較基期和實際影響，單一事件無法證明獲利改善。')
     case = None
     if joint:
-        # Illustrative assumptions. A price filter not supported by the
-        # historical engine must never be described as a tested strategy.
-        case = dict(floor=current['high'], ceiling=round(current['price'] * 1.01, 6),
-                    exit_reference=current['low10'], rule='donchian_20_10',
+        # The classic channel is retained for comparison, not proof of this exact scenario.
+        case = dict(**terms, rule='donchian_20_10',
                     label='量價研究情境 · 未經驗證',
                     entry='僅在下一交易日開盤高於原突破線，且不超過訊號收盤價的 101% 時試算。缺價或超出區間即放棄。',
                     exit='模擬進場後，收盤跌破前 10 個交易日最低價，下一交易日開盤試算退出。門檻逐日更新。')

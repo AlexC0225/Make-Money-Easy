@@ -2,7 +2,7 @@
 
 2026-12-31 · 涵蓋今日機會、台股逐日選股、台股固定清單及美股個股。操作說明見[策略驗證](../../guides/strategy-validation.md)。
 
-**目前適合檢查一套明確技術規則在歷史上做了什麼。** 若要判斷今日機會能否照原條件執行，還缺少同一套條件的歷史重播和訊號發出後的逐筆追蹤。保留資產首頁、持有時間軸和買賣回放。第一優先是讓使用者能沿一筆機會核對到結果，先不增加策略數或要求填更多資料。
+**審查後已實作台股放量突破的同條件回測及後續追蹤。** 可從[使用說明](../../guides/selection.md)查看入口、成本、分段、行情重播與追蹤限制。下文記錄促成這次修改的原有問題。事件、美股與多檔排名尚未納入這套流程。
 
 ## 高於均線，為什麼仍會大賠？
 
@@ -22,7 +22,7 @@
 | 量為均量 2 倍，開 102 | 超過 101，放棄 | 仍可買入 |
 | 量為均量 2 倍，開 100 | 符合價格區間，可試算 | 也可買入，部位與成本仍需核對 |
 
-目前[今日機會](../../../backend/services/selection/opportunity_signals.py)帶入[個股回測](../../../frontend/src/features/selection/ideaFeed.ts)時沿用代碼、帳戶與相近技術規則。[畫面](../../../frontend/src/features/strategies/OpportunityContext.tsx)有揭露差異。事件線索沒有等價的技術買點。即使按下追蹤，也只保存當時依據與關注狀態。不能把另一套規則的盈虧算在這條線索上。
+原本[今日機會](../../../backend/services/selection/opportunity_signals.py)只提供[技術比較](../../../frontend/src/features/selection/ideaFeed.ts)。現在台股另有[相同條件的模擬](../../../backend/services/selection/breakout.py)及[事前記錄](../../../backend/services/selection/forward_tracking.py)。上表可用[測試案例](../../../tests/selection/test_breakout.py)核對。事件線索仍沒有等價的技術買點。
 
 ## 用兩篇文章查驗服務
 

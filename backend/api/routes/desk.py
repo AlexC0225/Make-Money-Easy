@@ -12,10 +12,12 @@ from backend.api.deps import get_db_session, require_local_personal
 from backend.db.models.stock import Stock
 from backend.db.models.user import User
 from backend.db.models.watchlist import OpportunityDecision, USWatchItem, WatchlistItem
+from backend.services.market.daily_panel import MarketUnavailable
 from backend.services.market.market_pulse import market_pulse
 from backend.services.portfolio.personal_assets import AssetError
 from backend.services.portfolio.simulation_cash import CashChanged, CashScope
 from backend.services.selection.daily_opportunities import build_opportunities
+from backend.services.selection import forward_tracking, scenario_history
 from backend.services.selection.scenario import size_scenario
 
 router = APIRouter(prefix='/desk', tags=['desk'], dependencies=[Depends(require_local_personal)])
@@ -30,6 +32,27 @@ def pulse(db: Session = Depends(get_db_session)):
 def opportunities(owner: CashScope = 'CCC', db: Session = Depends(get_db_session),
                   member=Depends(require_local_personal)):
     return build_opportunities(db, member.id, owner)
+
+
+@router.get('/breakout/history')
+def breakout_history(code: str = Query(pattern=r'^[0-9]{4,6}[A-Z]?$'), owner: CashScope = 'CCC',
+                     years: int = 3, data_version: str | None = Query(default=None, pattern=r'^[a-f0-9]{64}$'),
+                     db: Session = Depends(get_db_session)):
+    if years not in (1, 3, 5):
+        raise HTTPException(422, '可選擇近一年、三年或五年。')
+    try:
+        return scenario_history.history(db, code, owner, years, data_version)
+    except MarketUnavailable as exc:
+        raise HTTPException(409, '本機尚無這檔股票的收盤日線。') from exc
+    except (scenario_history.HistoryUnavailable, ValueError) as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.get('/breakout/forward')
+def breakout_observations(code: str | None = Query(default=None, pattern=r'^[0-9]{4,6}[A-Z]?$'),
+                          limit: int = Query(default=100, ge=1, le=500), offset: int = Query(default=0, ge=0),
+                          search: str | None = Query(default=None, max_length=80)):
+    return forward_tracking.forward_report(code=code, limit=limit, offset=offset, search=search)
 
 
 class Scenario(BaseModel):

@@ -27,6 +27,7 @@ export type Idea = {
   scenario: null | {
     rule: string; label: string; floor: number; ceiling: number; exit_reference: number
     entry: string; exit: string
+    entry_status?: 'upcoming' | 'elapsed' | 'unknown'; entry_date?: string | null
   }
 }
 type ScopeSummary = {

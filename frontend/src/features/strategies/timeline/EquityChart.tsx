@@ -1,17 +1,23 @@
 import { useId, useState } from 'react'
-import { groupFills, number, pct, short, type Event, type Position, type Timeline } from './timeline'
+import { groupFills, number, pct, short, type Event } from './timeline'
 
-type Props = {
-  data: Timeline, current?: Position, values?: number[], label: string, first: number,
-  width: number, onSelect: (item: Position, group?: Event[]) => void
+type MarkedPosition = {
+  id: number, from: number, to: number,
+  buy: { date: string, stock_name: string, quantity: number }, sell?: { date: string }
+}
+
+type Props<T> = {
+  data: { curve: { date: string, equity: number }[], draw: number[], events: Event<T>[] }
+  current?: T, values?: number[], label: string, first: number,
+  width: number, onSelect: (item: T, group?: Event<T>[]) => void
 }
 
 const tickLabel = (v: number) => v >= 1e7 ? number(v / 10000, 0) + '萬' : number(v, v < 1000 ? 2 : 0)
 const bound = (value: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, value))
 
-export function EquityChart({ data, current, values, label, first, width, onSelect }: Props) {
+export function EquityChart<T extends MarkedPosition>({ data, current, values, label, first, width, onSelect }: Props<T>) {
   const [hover, point] = useState<number>()
-  const [cluster, highlight] = useState<Event[]>()
+  const [cluster, highlight] = useState<Event<T>[]>()
   const gradient = useId()
   const { curve, events, draw } = data
   const last = curve.length - 1
@@ -43,7 +49,7 @@ export function EquityChart({ data, current, values, label, first, width, onSele
   const focus = active == null ? [] : cluster ?? events.filter(e => e.index === active)
   const start = current && x(Math.max(first, current.from))
   const end = current && x(current.to)
-  const pick = (list: Event[], buying?: boolean) => {
+  const pick = (list: Event<T>[], buying?: boolean) => {
     const event = list.find(e => e.buy === buying) ?? list[0]
     if (event) { point(undefined); highlight(undefined); onSelect(event.position, list) }
   }

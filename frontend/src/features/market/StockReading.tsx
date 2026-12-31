@@ -8,6 +8,7 @@ import { coverageRules, useCoverage, type CoverageStock } from './coverage'
 import { KLineChart } from './KLineChart'
 import { getTechnicals, price } from './technicals'
 import { stockLink } from '../strategies/researchStrategy'
+import { BreakoutStudy } from '../selection/BreakoutStudy'
 import { WatchButton } from './WatchButton'
 import './technical-review.css'
 
@@ -15,7 +16,7 @@ export function StockReading({ symbol }: { symbol: string }) {
   const [params, setParams] = useSearchParams()
   const [lookup, setLookup] = useState('')
   const nav = useNavigate()
-  const { user } = useSession()
+  const { user, localPersonalMode } = useSession()
   const { scope, held, watching } = useDeskPositions()
   const market = useCoverage()
   const stocks = market.data?.stocks ?? []
@@ -79,6 +80,7 @@ export function StockReading({ symbol }: { symbol: string }) {
               <Link to={stockLink('revenue', params, scope, symbol)}>月營收</Link>
               <Link to={stockLink('disclosures', params, scope, symbol)}>公司事件</Link>
               <Link to={'/research?view=industry&industry=' + encodeURIComponent(stock.industry)}>同業表現</Link>
+              {localPersonalMode && <BreakoutStudy key={scope + stock.code} stock={stock} owner={scope} label="放量突破回測" />}
             </div>
           </div>
           <aside>
