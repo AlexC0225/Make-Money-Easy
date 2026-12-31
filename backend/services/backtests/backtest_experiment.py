@@ -9,6 +9,7 @@ import platform
 from math import isfinite
 
 from backend.services.backtests.daily_backtest_engine import daily_execution_policy
+from backend.services.market import twse_splits
 from backend.services.market.instrument_currency import FOREIGN_ETF_REASON, is_foreign_etf
 from backend.db.models.market_data import DailyPrice
 from backend.db.models.stock import Stock
@@ -156,6 +157,13 @@ def replay_unavailable_reason(snapshot, strategies, settings) -> str | None:
                 or set(snapshot['request']['codes']) != set(snapshot['market'])
                 or any(not value['prices'] for value in snapshot['market'].values())):
             return '保存的行情或交易日曆不完整或內容不一致，無法原樣重跑。'
+        through = date.fromisoformat(dates[-1])
+        for code, value in snapshot['market'].items():
+            split_issue = twse_splits.unverified_split_reason(
+                code, date.fromisoformat(value['prices'][0]['trade_date']), through, value.get('adjustment', 'unknown'),
+            )
+            if split_issue:
+                return split_issue
         saved_settings = snapshot['settings']
         if (set(saved_settings) != {'default_fee_rate', 'default_tax_rate', 'default_lot_size'}
                 or type(saved_settings['default_lot_size']) is not int or saved_settings['default_lot_size'] <= 0

@@ -10,11 +10,9 @@ from sqlalchemy import select
 from backend.db.models.market_data import DailyPrice
 from backend.db.models.stock import Stock
 from backend.services.market.daily_data_readiness import DailyDataReadiness, confirmed_daily_source
+from backend.services.market.twse_splits import ETF_0050_FACTOR, ETF_0050_HALT, ETF_0050_RESUME
 from backend.services.research.research_qualification import bar_issue
 
-# TWSE 1140008401 and the fund's 2025-06-17 notice. Both sources quote unadjusted prices.
-_HALT = date(2025, 6, 11)
-_RESUME = date(2025, 6, 18)
 _NOTE = '採查詢時可取得的行情，以首日開盤換算相同本金，逐日按收盤價比較。不計配息、費稅或滑價。'
 _LOCAL = '本機 0050 日線'
 _SOURCES = {'0050': '臺灣證券交易所 · 0050 各日成交資訊', 'TAIEX': '臺灣證券交易所 · 發行量加權股價指數'}
@@ -65,13 +63,13 @@ def _curve(symbol, dates, prices, cash):
     opening = prices[first][0]
     values = []
     for day in dates:
-        if symbol == '0050' and _HALT <= day < _RESUME:
+        if symbol == '0050' and ETF_0050_HALT <= day < ETF_0050_RESUME:
             # A verified suspension is the only period in which the last mark can be carried.
-            close = prices[_HALT - timedelta(days=1)][1]
+            close = prices[ETF_0050_HALT - timedelta(days=1)][1]
         else:
             close = prices[day][1]
-        if symbol == '0050' and first < _HALT and day >= _RESUME:
-            close *= 4
+        if symbol == '0050' and first < ETF_0050_HALT and day >= ETF_0050_RESUME:
+            close *= ETF_0050_FACTOR
         value = cash * close / opening
         previous = values[-1] if values else cash
         if not isfinite(value) or not previous / 2 < value < previous * 2:
@@ -98,9 +96,9 @@ def build_references(db, dates, initial_cash, captured, *, symbol=None):
             or (dates[-1] - dates[0]).days > 1827 or not isfinite(initial_cash) or initial_cash <= 0):
         return result(error='無法確認完整的比較期間或起始本金。')
     if symbol == '0050':
-        if _HALT <= dates[0] < _RESUME:
+        if ETF_0050_HALT <= dates[0] < ETF_0050_RESUME:
             return result(error='首日為 0050 分割停牌期間，沒有開盤價。')
-        if dates[0] < _HALT <= dates[-1]:
+        if dates[0] < ETF_0050_HALT <= dates[-1]:
             note += '2025/6/11–17 停牌期間沿用 6/10 收盤，6/18 起按一拆四換算。'
         prices = _local_prices(db, dates, captured)
         try:

@@ -2,7 +2,7 @@
 from datetime import timedelta
 from math import isfinite
 
-from backend.services.market import daily_data_readiness
+from backend.services.market import daily_data_readiness, twse_splits
 from backend.services.market.daily_data_readiness import confirmed_daily_source
 from backend.services.market.trading_calendar_service import (
     TradingCalendarService, TradingCalendarServiceError, required_sessions,
@@ -106,6 +106,11 @@ def assess_backtest_data(spec, strategy, stocks, prices):
                            reasons=['暖機使有效起點延後；要求區間並非完整測試期間。'])
             series = series[first_input:]
             eligible_prices[code] = series
+            split_issue = twse_splits.unverified_split_reason(code, series[0].trade_date, completed_through)
+            if split_issue:
+                row['status'] = 'unavailable'
+                row['reason_codes'].append('unverified_split')
+                row['reasons'].append(split_issue)
             row['invalid_price_dates'] = [bar.trade_date.isoformat() for bar in series if not complete_prices(bar)]
             if row['invalid_price_dates']:
                 invalid_closes = any(bar.close_price is None or not isfinite(bar.close_price) or bar.close_price <= 0 for bar in series)

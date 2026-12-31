@@ -1,6 +1,9 @@
 """Replay a daily selection rule continuously or with an independent chronological holdout."""
+from bisect import bisect_left
 from collections import Counter
 from dataclasses import replace
+from datetime import date
+from operator import attrgetter
 
 from backend.config import get_settings
 from backend.schemas.strategy_validation import ValidationPlan
@@ -13,6 +16,7 @@ from backend.services.research.research_qualification import MINIMUM_TURNOVER, S
 from backend.services.research.validation_market import read_market
 from backend.services.research.validation_replay import build_replay
 from backend.services.research.validation_universe import ValidationError, resolve_universe, supported_strategies
+from backend.services.research.validation_version import validation_version
 from backend.strategies.base import StrategySignal
 
 
@@ -31,18 +35,16 @@ class DailySelection:
         self.observed += 1
         bar = window[-1]
         minimum = self.strategy.minimum_required_history
-        if bar.valid_days < minimum:
-            return None
-        self.coverage[code] += 1
-        self.ready += 1
-        liquid = bar.liquid_days >= TURNOVER_DAYS
-        self.liquid += int(liquid)
         # Rank the whole market independently of positions and personal exclusions.
-        if liquid:
-            signal = self.strategy.evaluate(window[-minimum:])
-            if signal.signal == 'BUY':
-                self.entries[code] = signal
-        if not position:
+        if bar.valid_days >= minimum:
+            self.coverage[code] += 1
+            self.ready += 1
+            if bar.liquid_days >= TURNOVER_DAYS:
+                self.liquid += 1
+                signal = self.strategy.evaluate(window[-minimum:])
+                if signal.signal == 'BUY':
+                    self.entries[code] = signal
+        if not position or bar.price_days < minimum:
             return None
         # Losing liquidity must not disable exits. All exits use rolling windows.
         return self.strategy.evaluate(window[-minimum:], position_context=position)
@@ -74,6 +76,19 @@ def _slippage(result):
     return round(sum(t.get('slippage', 0) for t in result['trades']), 2)
 
 
+def _audit_fills(result, prices):
+    """Check completed fills only. Never size opening trades using end-of-day volume."""
+    conflicts = 0
+    for trade in result['trades']:
+        bars = prices[trade['stock_code']]
+        day = date.fromisoformat(trade['date'])
+        bar = bars[bisect_left(bars, day, key=attrgetter('trade_date'))]
+        if trade['quantity'] > bar.volume:
+            trade['conflicting_day_volume'] = bar.volume
+            conflicts += 1
+    return conflicts
+
+
 def _sample(name, dates, strategy, plan, spec, stocks, prices, settings, exclusions, progress):
     selector = DailySelection(strategy, exclusions, lambda n: progress(f'{name}逐日驗證 {n} / {len(dates)}'))
     start_indices = dict.fromkeys(spec.codes, 0)
@@ -100,24 +115,33 @@ def _sample(name, dates, strategy, plan, spec, stocks, prices, settings, exclusi
     coverage = [{'code': code, 'days': selector.coverage[code]} for code in stocks
                 if selector.coverage[code] < len(dates)]
     benchmark_return = baseline['metrics']['total_return']['value'] if benchmark['trades'] else None
+    resting_cash = benchmark['equity_curve'][1]['cash']
+    unaffordable = sum(o['reason_code'] == 'insufficient_cash' for o in benchmark['skipped_orders'])
     return dict(
         label=name, start=dates[0].isoformat(), end=dates[-1].isoformat(), days=selector.days,
         first_ready=available[0]['date'] if available else None, ready_days=len(available),
         signal_days=signal_days, coverage_gaps=coverage, missing_codes=len(stocks) - len(selector.coverage),
         performance=performance if signal_days else None,
         benchmark=dict(total_return=benchmark_return, invested_count=len(benchmark['trades']),
+                       remaining_cash=resting_cash, unaffordable_count=unaffordable,
+                       volume_conflicts=_audit_fills(benchmark, prices),
                        max_drawdown=baseline['metrics']['max_drawdown']['value'] if benchmark['trades'] else None,
                        fees_and_tax=baseline['costs']['total'], slippage=_slippage(benchmark)),
         slippage=_slippage(result), exit_reasons=exits,
         average_pnl=round(sum(t['pnl'] for t in closed) / len(closed), 2) if closed else None,
         curve=[dict(date=s['date'], phase=s['phase'], equity=s['equity'], benchmark=b['equity'])
                for s, b in zip(result['equity_curve'], benchmark['equity_curve'], strict=True)],
+        volume_conflicts=_audit_fills(result, prices),
         trades=result['trades'], skipped_orders=result['skipped_orders'],
         replay=build_replay(strategy.name, strategy.minimum_required_history, result['trades'], dates, prices),
     ), result['execution_policy']
 
 
 def run_validation(db, owner_id, request, progress):
+    settings = get_settings()
+    version = validation_version(settings)
+    if request.get('validation_version') != version:
+        raise ValidationError('驗證引擎或費稅設定與提交時不符，請重新提交驗證。')
     plan = ValidationPlan.model_validate({k: request[k] for k in ValidationPlan.model_fields})
     strategy = supported_strategies(db).get(plan.strategy_name)
     if not strategy or strategy.version != request['strategy_version']:
@@ -126,7 +150,6 @@ def run_validation(db, owner_id, request, progress):
     if any(manifest[k] != request[k] for k in ('implementation_version', 'parameters')):
         raise ValidationError('送出後策略實作或參數已改變，請重新確認並提交。')
     stocks = resolve_universe(db, request['universe'])
-    settings = get_settings()
     minimum = strategy.minimum_required_history
     prices, segments, captured = read_market(db, stocks, plan, minimum)
     # Release the market reader before the CPU-intensive replay and progress updates.
@@ -148,7 +171,7 @@ def run_validation(db, owner_id, request, progress):
     if not any(sample['signal_days'] for sample in samples):
         raise ValidationError(f'沒有可銜接次日開盤的訊號日。請確認至少 {minimum} 筆連續完整日線及後續行情。')
     return dict(
-        captured_at=captured.isoformat(), samples=samples, execution_policy=policy,
+        captured_at=captured.isoformat(), samples=samples, execution_policy=policy, validation_version=version,
         strategy={key: manifest[key] for key in ('name', 'version', 'title', 'parameters', 'implementation_version')},
         ranking=rank_candidates(strategy.name, [])[0], minimum_history=minimum, shortlist_limit=SHORTLIST_LIMIT,
         turnover_days=TURNOVER_DAYS, minimum_turnover=MINIMUM_TURNOVER,

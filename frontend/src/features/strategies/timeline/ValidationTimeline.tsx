@@ -107,7 +107,9 @@ export function ValidationTimeline({ job, index, sample }: Props) {
         <Holdings positions={visible} current={current} data={data} first={first} width={size.width}
           onSelect={choose} onPage={item => select({ item })}/>
         {choice !== 'none' && <small className="tl-source">{market ? reference.data && reference.data.source + ' · ' + reference.data.note
-          : '原回測基準 · 首日預算平均分給 ' + job.request.universe.length + ' 檔，買到 ' + sample.benchmark.invested_count + ' 檔，剩餘現金保留至期末。'}</small>}
+          : <>原回測基準 · 首日預算平均分給 {job.request.universe.length} 檔，買到 {sample.benchmark.invested_count} 檔，
+            {sample.benchmark.remaining_cash != null ? '本金的 ' + (100 * sample.benchmark.remaining_cash / firstCash).toFixed(2) + '% 留作現金。'
+              : '剩餘現金保留至期末。'}</>}</small>}
       </div>
       {size.compact ? <dialog ref={dialog} aria-label="交易詳情" onClick={e => {
         if (e.target === e.currentTarget) dialog.current?.close()

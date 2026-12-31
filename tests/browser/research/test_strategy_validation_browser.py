@@ -29,6 +29,8 @@ def test_daily_study_from_plan_to_holdout_ranking_trades_and_reopened_evidence(c
     page.get_by_text('逐日選股紀錄', exact=True).click()
     expect(page.get_by_role('table', name='當日入選名次').get_by_role('row').nth(1)).to_contain_text('2330')
     page.get_by_text('略過的機會', exact=False).click()
+    expect(page.get_by_text('沒有其他未成交。', exact=False)).to_be_visible()
+    expect(page.get_by_text('首次因達上限略過時', exact=False)).to_be_visible()
     rejected = page.get_by_role('table', name='驗證未成交委託')
     expect(rejected.get_by_text('已達最多持倉數量。', exact=True)).to_be_visible()
     assert 'validation_id=' in page.url
@@ -58,6 +60,7 @@ def test_local_daily_validation_uses_selected_cash_and_preserves_history(local_w
     page.goto(f'{url}/research?view=validation&candidate_strategy=sma200_trend&owner=both')
     panel = page.locator('.strategy-validation')
     expect(panel.get_by_label('驗證策略', exact=True)).to_have_count(0)
+    expect(panel).to_contain_text('超出均線百分比最大的優先買入')
     expect(panel.locator('.budget-number')).to_contain_text('100,142 TWD')
     expect(panel.get_by_label('開始日', exact=True)).to_be_hidden()
     configure(panel, request)
@@ -122,6 +125,9 @@ def test_continuous_study_replay_comparisons_and_mobile_sheet(local_workspace, b
     choice = panel.get_by_label('比較基準', exact=True)
     choice.select_option('equal')
     expect(panel.locator('.tl-legend')).to_contain_text('等額持有')
+    expect(panel.locator('.tl-source')).to_contain_text('% 留作現金')
+    panel.get_by_text('成本、基準與持倉損益', exact=True).click()
+    expect(panel.get_by_text('買入後保留現金', exact=False)).to_be_visible()
     page.route('**/reference?*', lambda route: route.fulfill(status=503, body='unavailable'))
     choice.select_option('TAIEX')
     expect(panel.locator('.tl-legend')).to_contain_text('無法載入同期資料')
@@ -135,3 +141,26 @@ def test_continuous_study_replay_comparisons_and_mobile_sheet(local_workspace, b
         expect(replay).to_contain_text('2330')
         panel.get_by_role('button', name='關閉交易回放').click()
         assert panel.evaluate('el => el.scrollWidth <= el.clientWidth + 1')
+
+
+def test_impossible_fills_are_visible_across_periods_and_in_trade_details(local_workspace, browser_page):
+    from playwright.sync_api import expect
+    from sqlalchemy import update
+
+    from backend.db.models.market_data import DailyPrice
+    from backend.db.session import get_session_factory
+
+    request, days = seed_validation()
+    with get_session_factory()() as db:
+        db.execute(update(DailyPrice).where(DailyPrice.trade_date == days[200]).values(volume=1))
+        db.commit()
+    snapshot()
+    page, url = browser_page
+    page.goto(f'{url}/research?view=validation&candidate_strategy=sma200_trend')
+    panel = page.locator('.strategy-validation')
+    configure(panel, request)
+    panel.get_by_role('button', name='開始驗證').click()
+    expect(panel.get_by_text('整份報告不列入', exact=False)).to_be_visible(timeout=25000)
+    panel.get_by_role('button', name='前段測試', exact=True).click()
+    panel.get_by_text('成交與退出原因', exact=True).click()
+    expect(panel.get_by_role('table', name='策略驗證成交')).to_contain_text('全日成交量 1 股')

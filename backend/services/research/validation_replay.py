@@ -27,7 +27,7 @@ def _visible_sessions(trades, dates):
 
 def _lines(strategy, minimum, series, i):
     if (not strategy or strategy.minimum_required_history != minimum
-            or series[i].valid_days < minimum or i + 1 < minimum):
+            or series[i].price_days < minimum or i + 1 < minimum):
         return []
     # Use the rule's exact, backward-looking inputs, including its own day offsets.
     snapshot = strategy.evaluate(series[i + 1 - minimum:i + 1]).snapshot
@@ -49,6 +49,6 @@ def build_replay(strategy_name: str, minimum_history: int, trades: list[dict], d
         replay[code] = [
             dict(date=bar.trade_date.isoformat(), open=bar.open_price, high=bar.high_price,
                  low=bar.low_price, close=bar.close_price, lines=_lines(strategy, minimum_history, series, i))
-            for i, bar in enumerate(series) if bar.trade_date in visible and bar.valid_days
+            for i, bar in enumerate(series) if bar.trade_date in visible and bar.price_days
         ]
     return replay

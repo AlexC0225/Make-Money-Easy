@@ -7,7 +7,7 @@ import { useSession } from '../../shared/session/session'
 type Evidence = {
   job_id: string; version: string; universe_size: number; split: string; end: string
   closed_trades: number; gaps: number; total_return: number | null; max_drawdown: number | null
-  period: 'full' | 'holdout'; slippage_bps: number
+  period: 'full' | 'holdout'; slippage_bps: number; unchecked_days: number
 }
 
 function percent(value: number | null) {
@@ -32,7 +32,8 @@ export function StrategyEvidence({ strategy }: { strategy: string }) {
     {found ? <>
       <p>{found.split} ～ {found.end} · {found.universe_size} 檔 · 單邊滑價 {found.slippage_bps} 基點</p>
       <p>策略 {percent(found.total_return)} · 最大回撤 {percent(found.max_drawdown)} · 已平倉 {found.closed_trades} 筆</p>
-      {found.gaps > 0 && <p>其中 {found.gaps} 檔部分或全部期間無法評估。</p>}
+      {found.unchecked_days > 0 && <p>有 {found.unchecked_days} 天無法檢查部分持股的賣出條件，回測可能低估風險。</p>}
+      {found.gaps > 0 && <p>其中 {found.gaps} 檔部分或全部期間無法檢查進場。</p>}
       <small>同版本策略的歷史試驗，股票池與本次精選可能不同。{found.closed_trades === 0 && '沒有完整交易可評估。'}</small>
     </> : <p>研究中的條件分數不代表獲利機率。先用未參與設定的期間檢查規則。</p>}
   </section>

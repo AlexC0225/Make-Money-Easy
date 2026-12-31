@@ -269,6 +269,50 @@ def test_classic_holdout_matches_live_research_entry_evidence(client, strategy, 
     assert candles[0]['lines'] == lines
 
 
+def test_missing_turnover_excludes_entries_but_keeps_price_exits_and_candles(client):
+    payload, days = seed_validation()
+    with get_session_factory()() as db:
+        db.execute(update(DailyPrice).where(DailyPrice.trade_date == days[200]).values(turnover=None))
+        db.commit()
+    study, later = validate(client, payload)['result']['samples']
+    assert study['days'][1]['ready'] == 0 and study['days'][1]['selected'] == []
+    assert study['days'][1]['exits'] == ['2330']
+    assert study['days'][1]['unchecked_holdings'] == []
+    assert [t['date'] for t in study['trades']] == [days[i].isoformat() for i in (200, 201)]
+    assert study['replay']['2330'][1]['date'] == days[200].isoformat()
+    assert study['replay']['2330'][1]['lines']
+    assert later['ready_days'] == 0
+
+
+def test_daily_volume_is_a_retrospective_warning_and_never_resizes_at_open(client):
+    payload, days = seed_validation()
+    baseline = validate(client, payload)['result']['samples'][0]
+    assert baseline['volume_conflicts'] == baseline['benchmark']['volume_conflicts'] == 0
+    with get_session_factory()() as db:
+        db.execute(update(DailyPrice).where(DailyPrice.trade_date.in_(days[199:202])).values(volume=1))
+        db.commit()
+    study = validate(client, payload)['result']['samples'][0]
+    assert study['volume_conflicts'] == 2
+    assert study['benchmark']['volume_conflicts'] == 3
+    assert study['curve'] == baseline['curve']
+    assert study['trades'] == [dict(t, conflicting_day_volume=1) for t in baseline['trades']]
+    assert client.get(PATH + '/evidence/sma200_trend').json() == {'evidence': None}
+
+
+def test_equal_budget_retains_remainder_and_skipped_allocations(client):
+    payload, days = seed_validation()
+    with get_session_factory()() as db:
+        stock = db.query(Stock).filter_by(code='2317').one()
+        db.execute(update(DailyPrice).where(DailyPrice.trade_date == days[199], DailyPrice.stock_id == stock.id)
+                   .values(open_price=500, high_price=500))
+        db.commit()
+    # Each of three stocks gets 200. One cannot be bought, two cost 101.1 with minimum fee.
+    study = validate(client, dict(payload, initial_cash=600, slippage_bps=0))['result']['samples'][0]
+    assert study['benchmark']['invested_count'] == 2
+    assert study['benchmark']['unaffordable_count'] == 1
+    assert study['benchmark']['remaining_cash'] == 397.8
+
+
 def test_gap_blocks_exit_only_until_rolling_history_is_complete_again(client):
     from tests.research.test_technical_workspace import seed_pattern
 
@@ -288,6 +332,9 @@ def test_gap_blocks_exit_only_until_rolling_history_is_complete_again(client):
     assert study['days'][90 - 65]['date'] not in candles
     assert candles[study['days'][110 - 65]['date']] == []
     assert len(candles[study['days'][111 - 65]['date']]) == 2
+    full, = validate(client, dict(payload, split_date=None))['result']['samples']
+    evidence = client.get(PATH + '/evidence/donchian_20_10').json()['evidence']
+    assert evidence['unchecked_days'] == sum(bool(day['unchecked_holdings']) for day in full['days']) > 0
 
 
 def test_repeated_submission_is_private_and_does_not_duplicate_pending_work(client):

@@ -8,7 +8,7 @@ from sqlalchemy import select
 from backend.db.models.market_data import DailyPrice
 from backend.services.market import daily_data_readiness
 from backend.services.market.daily_data_readiness import DailyDataReadiness, confirmed_daily_source
-from backend.services.research.research_qualification import bar_issue, is_liquid_day
+from backend.services.research.research_qualification import is_liquid_day, price_bar_issue, valid_turnover
 from backend.services.market.trading_calendar_service import TradingCalendarService, required_sessions
 from backend.services.research.validation_universe import ValidationError
 
@@ -25,6 +25,7 @@ class ValidationBar:
     trading_status: str | None
     valid_days: int = 0
     liquid_days: int = 0
+    price_days: int = 0
 
 
 def read_market(db, stocks, plan, minimum):
@@ -67,10 +68,12 @@ def read_market(db, stocks, plan, minimum):
         previous = None
         for bar in bars:
             consecutive = previous and ordinals[bar.trade_date] == ordinals[previous.trade_date] + 1
-            if not bar_issue(bar):
-                bar.valid_days = 1 + (previous.valid_days if consecutive else 0)
-                if is_liquid_day(bar):
-                    bar.liquid_days = 1 + (previous.liquid_days if consecutive else 0)
+            if not price_bar_issue(bar):
+                bar.price_days = 1 + (previous.price_days if consecutive else 0)
+                if valid_turnover(bar):
+                    bar.valid_days = 1 + (previous.valid_days if consecutive else 0)
+                    if is_liquid_day(bar):
+                        bar.liquid_days = 1 + (previous.liquid_days if consecutive else 0)
             previous = bar
 
     return prices, segments, now

@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.api.deps import get_db_session, require_member, simulation_cash
+from backend.config import get_settings
 from backend.db.models.strategy_validation import StrategyValidationJob
 from backend.db.models.stock import Stock
 from backend.db.models.user import User
@@ -21,6 +22,7 @@ from backend.services.research.validation_market import read_market
 from backend.services.research.validation_reference import build_references
 from backend.services.research.validation_replay import build_replay
 from backend.services.research.validation_universe import ValidationError, resolve_universe, supported_strategies
+from backend.services.research.validation_version import validation_version
 from backend.services.research.watchlist_service import WatchlistService
 
 router = APIRouter(prefix='/strategy-validation', tags=['strategy-validation'])
@@ -43,6 +45,20 @@ def summary(row):
                 created_at=created if created.tzinfo else created.replace(tzinfo=timezone.utc))
 
 
+def _current(row, manifest, version):
+    request = row.request
+    if (request.get('validation_version') != version
+            or request.get('strategy_version') != manifest['version']
+            or any(request.get(key) != manifest[key] for key in ('implementation_version', 'parameters'))):
+        return False
+    if row.status != 'succeeded':
+        return True
+    # An older worker could have accepted a new request without enforcing its contract.
+    result = row.result or {}
+    return (result.get('validation_version') == version
+            and result.get('execution_policy', {}).get('slippage_bps') == request.get('slippage_bps'))
+
+
 @router.get('/options')
 def options(db: Session = Depends(get_db_session)):
     return [{'name': name, 'title': s.title, 'description': s.description,
@@ -57,17 +73,22 @@ def latest_evidence(strategy_name: str, db: Session = Depends(get_db_session), m
     if not strategy:
         return {'evidence': None}
     manifest = strategy_manifest(strategy)
+    version = validation_version(get_settings())
     job = StrategyValidationJob
     matches = _studies(db, member.id).where(
         job.status == 'succeeded', job.request['strategy_name'].as_string() == strategy_name,
+        job.request['validation_version'].as_string() == version,
         job.request['implementation_version'].as_string() == manifest['implementation_version'])
     for row in db.scalars(_newest_first(matches)):
-        if row.request['parameters'] != manifest['parameters'] or row.request['strategy_version'] != strategy.version:
+        if not _current(row, manifest, version):
             continue
-        samples = (row.result or {}).get('samples', [])
+        samples = row.result.get('samples', [])
         split = row.request.get('split_date') is not None
         if len(samples) != (2 if split else 1):
             continue
+        if any(s.get('volume_conflicts', 0) > 0 or s['benchmark'].get('volume_conflicts', 0) > 0 for s in samples):
+            # Do not silently substitute a previous run for an invalid latest study.
+            return {'evidence': None}
         sample = samples[-1]
         performance = sample['performance'] or {}
         metrics = performance.get('metrics', {})
@@ -78,6 +99,7 @@ def latest_evidence(strategy_name: str, db: Session = Depends(get_db_session), m
             total_return=metrics.get('total_return', {}).get('value'),
             max_drawdown=metrics.get('max_drawdown', {}).get('value'),
             benchmark=sample['benchmark']['total_return'], gaps=len(sample['coverage_gaps']),
+            unchecked_days=sum(bool(day['unchecked_holdings']) for day in sample['days']),
             slippage_bps=row.request['slippage_bps'],
         )}
     return {'evidence': None}
@@ -103,6 +125,7 @@ def submit(plan: ValidationSubmission, db: Session = Depends(get_db_session), me
     request = {**plan.model_dump(mode='json', exclude={'cash_scope', 'expected_cash'}),
                'initial_cash': amount, 'universe': list(stocks),
                'exclusions': [code for code in exclusions if code in stocks],
+               'validation_version': validation_version(get_settings()),
                'implementation_version': manifest['implementation_version'], 'parameters': manifest['parameters'],
                'strategy_title': strategy.title, 'strategy_version': strategy.version}
     if source:
@@ -147,7 +170,9 @@ def detail(row: StrategyValidationJob = Depends(_study), db: Session = Depends(g
     names = {}
     if row.result:
         names = dict(db.execute(select(Stock.code, Stock.name).where(Stock.code.in_(row.request['universe']))).all())
-    return {**summary(row), 'result': row.result, 'stock_names': names}
+    strategy = supported_strategies(db).get(row.request['strategy_name'])
+    current = strategy is not None and _current(row, strategy_manifest(strategy), validation_version(get_settings()))
+    return {**summary(row), 'result': row.result, 'stock_names': names, 'validation_current': current}
 
 
 def _period(sample: int, row: StrategyValidationJob = Depends(_study)):

@@ -11,8 +11,8 @@ TURNOVER_DAYS = 20
 MINIMUM_TURNOVER = 100_000_000
 
 
-def bar_issue(bar):
-    """Shared quality gate for each session in a screening window."""
+def price_bar_issue(bar):
+    """Price-based exits and charts need tradable OHLCV, not a cash turnover figure."""
     if (not all(value is not None and isfinite(value) and value > 0
                 for value in (bar.open_price, bar.high_price, bar.low_price, bar.close_price))
             or bar.low_price > min(bar.open_price, bar.close_price)
@@ -21,9 +21,16 @@ def bar_issue(bar):
         return '開高低收或成交量缺漏、數值異常'
     if bar.volume == 0 or bar.trading_status not in (None, 'tradable'):
         return '無成交量或不可交易'
-    if bar.turnover is None or not isfinite(bar.turnover) or bar.turnover < 0:
-        return '缺少有效成交額'
     return None
+
+
+def bar_issue(bar):
+    """Shared quality gate for each session in a screening window."""
+    return price_bar_issue(bar) or (None if valid_turnover(bar) else '缺少有效成交額')
+
+
+def valid_turnover(bar):
+    return bar.turnover is not None and isfinite(bar.turnover) and bar.turnover >= 0
 
 
 def is_liquid_day(bar):

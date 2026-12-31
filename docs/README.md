@@ -7,6 +7,7 @@
 | 試算表已更新，畫面仍有舊股數 | [資產匯入與股數紀錄](guides/personal-assets.md)，比對帳戶、來源時間、最後成功匯入時間 |
 | 收盤日不符、標的缺少回測資料 | [上市日線維護](operations/listed-history.md)、[收盤日線判定](reference/market-data/daily-data-readiness.md) |
 | 想知道為何入選、是否有足夠驗證 | [今日機會](guides/selection.md)、[排行門檻與公式](guides/selection-rules.md) |
+| 回測和今天看到的機會是同一套條件嗎 | [回測可信度與日常決策審查](design/specs/backtest-review.md) |
 | 無法啟動、原本的帳戶資料不見 | [Docker 服務與磁碟區](operations/docker.md)、[本機模式](operations/local-mode.md)、[資料庫升級](operations/database-migrations.md) |
 
 要找程式碼、舊檔案位置或對應測試，可從[專案結構與維護入口](design/project-layout.md)開始。

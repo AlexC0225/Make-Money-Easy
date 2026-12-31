@@ -68,7 +68,11 @@ export type ValidationSample = {
     open_positions: Array<{ stock_code: string, stock_name: string, quantity: number, unrealized_pnl: number,
       entry_cost: number, market_price: number, market_value: number }>
   } | null
-  benchmark: { total_return: number | null, max_drawdown: number | null, invested_count: number, fees_and_tax: number, slippage: number }
+  benchmark: {
+    total_return: number | null, max_drawdown: number | null, invested_count: number, fees_and_tax: number, slippage: number
+    remaining_cash?: number, unaffordable_count?: number, volume_conflicts?: number
+  }
+  volume_conflicts?: number
   slippage: number
   exit_reasons: Record<string, { count: number, pnl: number }>
   average_pnl: number | null
@@ -76,8 +80,12 @@ export type ValidationSample = {
   trades: Array<{
     stock_code: string, stock_name: string, side: 'BUY' | 'SELL', date: string, signal_date: string, quantity: number,
     price: number, fill_price?: number, fee: number, tax: number, slippage?: number, reason: string, pnl?: number
+    conflicting_day_volume?: number
   }>
-  skipped_orders: Array<{ date: string, stock_code: string, stock_name: string, side: 'BUY' | 'SELL', reason: string, reason_code: string }>
+  skipped_orders: Array<{
+    date: string, stock_code: string, stock_name: string, side: 'BUY' | 'SELL', reason: string, reason_code: string
+    available_cash?: number
+  }>
   replay?: ReplayBars
 }
 
@@ -95,6 +103,7 @@ export type ValidationReport = {
 
 export type ValidationJob = {
   id: string
+  validation_current?: boolean
   stock_names?: Record<string, string>
   created_at: string
   status: 'queued' | 'running' | 'failed' | 'succeeded'

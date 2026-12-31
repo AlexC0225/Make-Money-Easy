@@ -105,7 +105,9 @@ export function StrategyValidation() {
                 {strategies.data?.map(option => <option key={option.name} value={option.name}>{option.title}</option>)}
               </select>
             </label>}
-            {strategy && <p>{!localPersonalMode && strategy.description} 每檔需有 {strategy.minimum_history} 筆完整日線。最多持有 {inputs.max_open_positions} 檔，每次用剩餘現金的 {inputs.cash_allocation_pct}%。</p>}
+            {strategy && <p>{strategy.name === 'sma200_trend'
+              ? '收盤高於 200 日均線的股票中，超出均線百分比最大的優先買入。收盤回到均線或以下才賣出。'
+              : strategy.description} 每檔需有 {strategy.minimum_history} 筆完整日線。最多持有 {inputs.max_open_positions} 檔，每次用剩餘現金的 {inputs.cash_allocation_pct}%。</p>}
             <p>{inputs.start_date} 至 {inputs.end_date} · {custom ? '指定 ' + codes.length + ' 檔' : '全部上市普通股'}</p>
           </div>
           <CapitalInput budget={budget} disabled={mutation.isPending} />
