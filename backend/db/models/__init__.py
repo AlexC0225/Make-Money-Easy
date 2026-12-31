@@ -15,7 +15,7 @@ from backend.db.models.strategy import BacktestResult, StrategyRun
 from backend.db.models.strategy_validation import StrategyValidationJob
 from backend.db.models.trade_decision import TradeDecision
 from backend.db.models.candidate_prices import CandidatePriceSlice
-from backend.db.models.watchlist import ResearchExclusion, WatchlistItem
+from backend.db.models.watchlist import OpportunityDecision, ResearchExclusion, USWatchItem, WatchlistItem
 from backend.db.models.user import Account, User
 
 __all__ = [
@@ -46,5 +46,7 @@ __all__ = [
     "Trade",
     "User",
     "WatchlistItem",
+    "USWatchItem",
+    "OpportunityDecision",
     "ResearchExclusion",
 ]

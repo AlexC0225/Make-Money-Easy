@@ -1,6 +1,6 @@
 """Stateless USD studies. Only the price/volume rule is shared with other markets."""
 from dataclasses import asdict
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from statistics import fmean
 from typing import Literal
@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.services.market.us_daily import NY, daily_bars, normalize_symbol
+from backend.services.market.us_sessions import session_close, supports_year
 from backend.services.portfolio.simulation_cash import CashScope
 from backend.strategies.classic import STRATEGIES, assessment
 
@@ -25,6 +26,7 @@ class Study(QuoteRequest):
     start_date: date | None = None
     capital: float = Field(default=10000, ge=0.01, le=1e9)
     cash_scope: CashScope | None = None
+    expected_cash: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     fee_bps: float = Field(default=0, ge=0, le=1000)
     slippage_bps: float = Field(default=5, ge=0, le=1000)
 
@@ -39,6 +41,30 @@ def _bars_with_averages(bars):
             'volume_ma20': fmean(volumes[-20:]) if len(volumes) >= 20 else None,
             **{f'ma{n}': fmean(closes[-n:]) if len(closes) >= n else None for n in (5, 10, 20, 60, 120, 200)},
         }
+
+
+def _study_calendar(bars, end_date):
+    """Check only the bars needed to evaluate this study, including the initial decision."""
+    partial = False
+    observed = {bar.trade_date for bar in bars}
+    day = bars[0].trade_date
+    through = bars[-1].trade_date
+    if end_date:
+        through = min(end_date, datetime.now(NY).date() - timedelta(days=1))
+    while day <= through:
+        if supports_year(day.year):
+            if session_close(day):
+                if day not in observed:
+                    raise ValueError(f'缺少 {day} 美股日線，請補齊資料後再驗證。原訊號不延後成交。')
+            elif day in observed:
+                raise ValueError(f'{day} 美股休市，請核對日線日期後再驗證。')
+        elif day.weekday() < 5:
+            # Outside published calendars, an absent weekday cannot be assumed closed.
+            partial = True
+            if day not in observed:
+                raise ValueError(f'無法確認 {day} 美股是否休市，請縮短回測期間，避免將訊號延後成交。')
+        day += timedelta(days=1)
+    return 'weekday_fallback' if partial else 'NYSE'
 
 
 def _simulate(spec, strategy, bars, first):
@@ -141,10 +167,25 @@ def analyze(spec: Study):
             raise ValueError('選定區間內沒有日線，請核對回測日期。')
         if first < warmup:
             raise ValueError(f'起始日前需有 {warmup} 筆暖身日線，此來源最早可從 {bars[warmup].trade_date} 回測。')
+    calendar = _study_calendar(bars[first - warmup:], spec.end_date)
+    chart['readiness'].update(
+        policy_version='us-study-2',
+        reason=('已核對回測和暖身期間的美股交易日。' if calendar == 'NYSE' else
+                '部分年份缺少美股日曆，該段僅確認平日連續，無法核對休市日。'),
+    )
     performance, holding = _simulate(spec, STRATEGIES[spec.strategy], bars, first)
+    costs = {'fee_rate': spec.fee_bps / 10000, 'tax_rate': 0, 'minimum_fee': 0}
     return {
         **chart, 'holding': holding, 'holding_strategy': None,
-        'costs': {'fee_rate': spec.fee_bps / 10000, 'tax_rate': 0, 'minimum_fee': 0},
+        'costs': costs,
+        'execution_policy': {
+            'id': 'us_next_open_v2', 'version': 2, 'currency': 'USD',
+            'signal_cutoff': 'daily_close', 'execution_timing': 'next_market_open',
+            'calendar': calendar, 'slippage_bps': spec.slippage_bps, **costs,
+            'missing_session': 'require_continuous_history',
+            'label': '收盤判斷，次一美股交易日開盤模擬成交',
+            'comparison_note': '美股回測採美元及獨立費率。日線缺日或無法判定休市時，中止本次驗證。',
+        },
         'capital': spec.capital, 'fee_bps': spec.fee_bps, 'slippage_bps': spec.slippage_bps,
         'performance': performance,
     }

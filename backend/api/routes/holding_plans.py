@@ -27,7 +27,7 @@ def insights(db: Session = Depends(get_db_session)):
         code = holding_plans.key(owner, p)
         if p['currency'] == 'USD':
             reading = dict(level='unknown', status='按需分析',
-                           explanation='選擇美股研究後，可用 CSV 或公開行情檢查個股。系統不會自動傳送持股代碼。')
+                           explanation='單人模式會以美股代碼查詢公開行情與新聞，不傳送帳戶或股數。個股研究也可匯入 CSV。')
         else:
             reading = readings.get(p['symbol']) or dict(level='unknown', status='資料待確認',
                                                          explanation='本機尚無可核對的收盤資料。')

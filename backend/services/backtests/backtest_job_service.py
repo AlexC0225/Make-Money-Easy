@@ -45,17 +45,19 @@ class BacktestJobService:
             raise BacktestSubmissionConflict('此提交識別已用於不同條件，請以新識別建立另一個實驗。')
         return row
 
-    def submit(self, spec, submission_key=None):
+    def submit(self, spec, submission_key=None, *, cash_confirmed=False):
         submission_key = submission_key or str(uuid4())
         request = {key: json_value(value) for key, value in asdict(spec).items()}
         # Keep pre-candidate submission identities valid after this additive change.
         if request.get('source_candidate_batch_id') is None:
             request.pop('source_candidate_batch_id', None)
-        # A retransmission identifies the original account selection even after a new import.
+        # Older clients identify only the account. A confirmed amount is part of
+        # the submission, so reusing its key cannot retrieve a different budget.
         source = request.pop('cash_source', None)
         if source:
             request['cash_scope'] = source['scope']
-            request.pop('initial_cash')
+            if not cash_confirmed:
+                request.pop('initial_cash')
         fingerprint = content_version(request)
         existing = self._existing_submission(spec.user_id, submission_key, fingerprint)
         if existing is not None:

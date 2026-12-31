@@ -189,10 +189,10 @@ export const api = {
     request<MarketOverview>('/market/overview', { params: { limit } }),
   getWatchlist: (userId: number) =>
     request<WatchlistItem[]>('/watchlist', { params: { user_id: userId } }),
-  addWatchlist: (userId: number, code: string, note?: string) =>
+  addWatchlist: (userId: number, code: string, note?: string, market: 'TW' | 'US' = 'TW') =>
     request<WatchlistItem>('/watchlist', {
       method: 'POST',
-      body: JSON.stringify({ user_id: userId, code, note }),
+      body: JSON.stringify({ user_id: userId, code, note, market }),
     }),
   removeWatchlist: (userId: number, code: string) =>
     request<void>(`/watchlist/${code}`, {

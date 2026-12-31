@@ -18,3 +18,30 @@ export function withResearchStrategy(params: URLSearchParams, name: string) {
   next.set('candidate_strategy', name)
   return next
 }
+
+/** Carry the instrument being studied without borrowing a symbol from another market. */
+export function validationContext(pathname: string, params: URLSearchParams, owner: string) {
+  const selected = pathname === '/research' || pathname.startsWith('/backtests')
+  const view = selected ? params.get('view') : null
+  const symbol = selected ? (params.get('candidate_code') ?? params.get('symbol'))?.trim().toUpperCase() : null
+  const us = view === 'us' || view === 'us-backtest' || (view === 'candidates' && params.get('market') === 'US')
+  const mode = us ? 'us-backtest' : view === 'validation' ? 'validation'
+    : symbol || view === 'backtest' || pathname.startsWith('/backtests') ? 'backtest' : 'validation'
+  const next = new URLSearchParams({ view: mode, owner })
+  if (!selected) return next
+  if (symbol && (us ? /^[A-Z]/ : /^\d/).test(symbol)) {
+    next.set('symbol', symbol)
+    const origin = params.get('origin')
+    if (origin === 'opportunity' || origin === 'event') next.set('origin', origin)
+  } else if (us && params.has('symbol')) {
+    next.set('symbol', '')
+  }
+  if (params.has('candidate_strategy') || params.has('candidate_batch')) {
+    next.set('candidate_strategy', researchStrategy(params))
+  }
+  if (us) {
+    if (params.get('source') === 'csv') next.set('source', 'csv')
+    if (params.get('end_date')) next.set('end_date', params.get('end_date')!)
+  }
+  return next
+}

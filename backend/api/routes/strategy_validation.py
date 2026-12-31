@@ -87,7 +87,7 @@ def latest_evidence(strategy_name: str, db: Session = Depends(get_db_session), m
 def submit(plan: ValidationSubmission, db: Session = Depends(get_db_session), member: User = Depends(require_member)):
     amount, source = simulation_cash(db, plan.cash_scope,
                                      plan.initial_cash if 'initial_cash' in plan.model_fields_set else None,
-                                     default=plan.initial_cash)
+                                     default=plan.initial_cash, expected_cash=plan.expected_cash)
     strategy = supported_strategies(db).get(plan.strategy_name)
     if strategy is None:
         raise HTTPException(400, '此策略不支援收盤選股排序。')
@@ -100,7 +100,8 @@ def submit(plan: ValidationSubmission, db: Session = Depends(get_db_session), me
     # Freeze universe membership before queueing. The worker reads bars at execution.
     manifest = strategy_manifest(strategy)
     exclusions = WatchlistService(db, TwStockClient()).exclusions(member.id) if plan.use_exclusions else []
-    request = {**plan.model_dump(mode='json', exclude={'cash_scope'}), 'initial_cash': amount, 'universe': list(stocks),
+    request = {**plan.model_dump(mode='json', exclude={'cash_scope', 'expected_cash'}),
+               'initial_cash': amount, 'universe': list(stocks),
                'exclusions': [code for code in exclusions if code in stocks],
                'implementation_version': manifest['implementation_version'], 'parameters': manifest['parameters'],
                'strategy_title': strategy.title, 'strategy_version': strategy.version}

@@ -39,6 +39,48 @@ def scoped(payload, scope):
     return {**{key: value for key, value in payload.items() if key != 'initial_cash'}, 'cash_scope': scope}
 
 
+def test_changed_native_cash_requires_confirmation_before_study_or_enqueue(workspace):
+    payload, _ = seed_validation()
+    snapshot(twd=0, usd=999.24)
+    with connect() as client:
+        budget = dict(cash_scope='CCC', expected_cash=100_000)
+        for path, request in (
+            (JOBS, job_request()), (RESULTS + '/preflight', job_request()),
+            (RESULTS + '/run', job_request()), (VALIDATE, payload),
+        ):
+            response = client.post(path, json={**scoped(request, 'CCC'), **budget})
+            assert response.status_code == 409, response.text
+            assert '重新確認' in response.json()['detail']
+        assert client.post('/api/v1/selection/validate?owner=CCC', json=budget).status_code == 409
+        assert analyze(client, cash_scope='both', expected_cash=1000).status_code == 409
+        assert client.get(JOBS).json() == client.get(VALIDATE).json() == []
+        assert client.get(RESULTS).json() == []
+        assert analyze(client, capital=1000, expected_cash=1000).status_code == 422
+
+
+def test_expected_cash_compares_only_the_selected_balance_and_is_not_an_experiment_input(workspace):
+    seed_trend_entry_history()
+    snapshot(stale=True)
+    with connect() as client:
+        request = dict(**scoped(job_request(), 'both'), expected_cash=100_142)
+        assert client.post(RESULTS + '/preflight', json=request).status_code == 200
+        snapshot(usd=50)
+        result = client.post(RESULTS + '/run', json=request)
+        assert result.status_code == 201, result.text
+        assert 'expected_cash' not in result.json()['experiment']['request']
+        assert analyze(client, cash_scope='CCC', expected_cash=50).status_code == 200
+        headers = {'Idempotency-Key': 'confirmed-cash-study'}
+        job = client.post(JOBS, json=request, headers=headers)
+        assert job.status_code == 202, job.text
+        snapshot(usd=60)
+        assert client.post(JOBS, json=request, headers=headers).json() == job.json()
+        snapshot(twd=100_000.01)
+        assert client.post(JOBS, json=request).status_code == 409
+        revised = {**request, 'expected_cash': 100_142.01}
+        assert client.post(JOBS, json=revised, headers=headers).status_code == 409
+        assert client.post(JOBS, json=revised).json()['request']['initial_cash'] == 100_142.01
+
+
 def test_cash_preview_and_fills_use_settled_twd_only_without_touching_the_ledger(workspace):
     seed_trend_entry_history()
     saved = snapshot(stale=True)
@@ -128,11 +170,12 @@ def test_daily_validation_uses_same_frozen_cash_for_both_samples_and_benchmarks(
     snapshot()
     with connect() as client:
         assert client.post(VALIDATE, json={**payload, 'cash_scope': 'both'}).status_code == 422
-        submitted = client.post(VALIDATE, json=scoped(payload, 'both'))
+        submitted = client.post(VALIDATE, json={**scoped(payload, 'both'), 'expected_cash': 100_142})
         assert submitted.status_code == 202, submitted.text
         job = submitted.json()
         assert job['request']['cash_source']['scope'] == 'both'
         assert job['request']['initial_cash'] == 100_142
+        assert 'expected_cash' not in job['request']
         snapshot(20)
         assert run_once()
         finished = client.get(f"{VALIDATE}/{job['id']}").json()

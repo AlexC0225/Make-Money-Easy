@@ -8,7 +8,7 @@ from backend.db.session import get_db
 from backend.services.market.twstock_client import TwStockClient
 from backend.services.accounts.auth_service import AuthService, SESSION_COOKIE
 from backend.services.portfolio.personal_assets import AssetError
-from backend.services.portfolio.simulation_cash import CashScope, personal_cash
+from backend.services.portfolio.simulation_cash import CashChanged, CashScope, personal_cash
 from backend.config import get_settings
 
 
@@ -38,20 +38,23 @@ def require_local_personal(request: Request, member=Depends(require_member)):
     return member
 
 
-def simulation_cash(db: Session, scope: CashScope | None, amount: float | None, *, currency='TWD', default=None):
+def simulation_cash(db: Session, scope: CashScope | None, amount: float | None, *,
+                    currency='TWD', default=None, expected_cash: float | None = None):
     local = db.info.get('local_personal_mode')
-    if scope and amount is not None:
+    if (scope or expected_cash is not None) and amount is not None:
         raise HTTPException(422, '請選擇帳戶現金或手動輸入本金，不能同時指定。')
     if amount is not None:
         return amount, None
     if not local:
-        if scope:
+        if scope or expected_cash is not None:
             raise HTTPException(403, '帳戶現金僅限本機單人工作區。')
         if default is None:
             raise HTTPException(422, '請輸入本次模擬的本金。')
         return default, None
     try:
-        return personal_cash(scope or 'CCC', currency)
+        return personal_cash(scope or 'CCC', currency, expected_cash=expected_cash)
+    except CashChanged as exc:
+        raise HTTPException(409, str(exc)) from exc
     except AssetError as exc:
         raise HTTPException(422, str(exc)) from exc
     except OSError as exc:

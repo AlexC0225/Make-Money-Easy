@@ -10,6 +10,9 @@ pytestmark = pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], i
 # Explicit inventory: a new endpoint must declare its access boundary and add
 # ownership assertions with its own feature tests before this matrix can pass.
 MEMBER_ENDPOINTS = [
+    ('GET', '/desk/pulse'), ('GET', '/desk/opportunities'), ('POST', '/desk/scenario'),
+    ('GET', '/desk/decisions'), ('POST', '/desk/decisions'),
+    ('GET', '/personal-assets/checks'), ('POST', '/personal-assets/plans/history'),
     ('GET', '/selection'), ('POST', '/selection/refresh'),
     ('POST', '/selection/validate'), ('POST', '/selection/research'),
     ('GET', '/market/revenue'), ('GET', '/market/disclosures'), ('GET', '/market/coverage'), ('GET', '/market/events'),

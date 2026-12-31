@@ -30,6 +30,7 @@ class Review(BaseModel):
 class ValidationCash(BaseModel):
     model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
     cash_scope: CashScope | None = None
+    expected_cash: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     initial_cash: float | None = Field(default=None, gt=0, le=1e12)
 
 
@@ -67,7 +68,7 @@ def validate(owner: Owner, cash: ValidationCash | None = None, db: Session = Dep
              member=Depends(require_local_personal)):
     cash = cash or ValidationCash()
     scope = cash.cash_scope if cash.initial_cash is not None else cash.cash_scope or owner
-    amount, source = simulation_cash(db, scope, cash.initial_cash)
+    amount, source = simulation_cash(db, scope, cash.initial_cash, expected_cash=cash.expected_cash)
     response = _view(db, member.id, owner, study_capital=amount)
     if source:
         response['validation']['cash_source'] = source

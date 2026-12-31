@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.api.deps import get_db_session, get_twstock_client, require_member, owned_user_id
@@ -53,9 +54,18 @@ def add_watchlist_item(
 ) -> WatchlistItemRead:
     service = WatchlistService(db, client)
     try:
-        item = service.add_item(user_id=owned_user_id(member, payload.user_id), code=payload.code, note=payload.note)
+        user_id = owned_user_id(member, payload.user_id)
+        if payload.market == 'US':
+            if not db.info.get('local_personal_mode'):
+                raise HTTPException(403, '美股關注限本機帳戶使用。')
+            item = service.add_us_item(user_id, payload.code, payload.note)
+        else:
+            item = service.add_item(user_id=user_id, code=payload.code, note=payload.note)
         db.commit()
         return item
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, '關注清單已變更，請重新整理。') from exc
     except WatchlistServiceError as exc:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc

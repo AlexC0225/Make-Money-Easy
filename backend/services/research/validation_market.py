@@ -8,9 +8,8 @@ from sqlalchemy import select
 from backend.db.models.market_data import DailyPrice
 from backend.services.market import daily_data_readiness
 from backend.services.market.daily_data_readiness import DailyDataReadiness, confirmed_daily_source
-from backend.services.research.research_history import required_sessions
 from backend.services.research.research_qualification import bar_issue, is_liquid_day
-from backend.services.market.trading_calendar_service import TradingCalendarService
+from backend.services.market.trading_calendar_service import TradingCalendarService, required_sessions
 from backend.services.research.validation_universe import ValidationError
 
 

@@ -31,7 +31,7 @@ def content_version(value) -> str:
 def engine_manifest() -> dict:
     sources = {name: sha256(inspect.getsource(import_module(name)).encode('utf-8')).hexdigest()
                for name in ENGINE_MODULES}
-    return {'name': 'daily_backtest', 'version': '1', 'python': platform.python_version(), 'sources': sources}
+    return {'name': 'daily_backtest', 'version': '2', 'python': platform.python_version(), 'sources': sources}
 
 
 def strategy_manifest(strategy) -> dict:
@@ -67,23 +67,30 @@ def capture_price(bar) -> dict:
     return values
 
 
-def capture_experiment(spec, strategy, settings, stocks, prices, start_indices) -> dict:
+def _data_version(market, sessions, start_indices):
+    return 'daily-data-' + content_version(dict(market=market, sessions=sessions, start_indices=start_indices))
+
+
+def capture_experiment(spec, strategy, settings, stocks, prices, start_indices, sessions, report) -> dict:
     request = {key: json_value(value) for key, value in asdict(spec).items() if key != 'user_id'}
     if request.get('source_candidate_batch_id') is None:
         request.pop('source_candidate_batch_id', None)
     if request.get('cash_source') is None:
         request.pop('cash_source', None)
+    gaps = {row['code']: row['missing_dates'] for row in report['stocks']}
     market = {code: {
         'stock': {name: getattr(stocks[code], name) for name in STOCK_FIELDS},
         'source': 'stored_daily_prices', 'adjustment': 'unknown',
+        'missing_dates': gaps[code],
         'prices': [capture_price(bar) for bar in prices[code]],
     } for code in spec.codes}
     engine = engine_manifest()
+    dates = [day.isoformat() for day in sessions]
     return {
-        'schema_version': 1, 'request': request, 'strategy': strategy_manifest(strategy),
-        'engine': engine, 'engine_version': 'daily-v1-' + content_version(engine),
-        'data_version': 'daily-data-' + content_version(market), 'market': market,
-        'start_indices': start_indices,
+        'schema_version': 2, 'request': request, 'strategy': strategy_manifest(strategy),
+        'engine': engine, 'engine_version': 'daily-v2-' + content_version(engine),
+        'data_version': _data_version(market, dates, start_indices), 'market': market,
+        'start_indices': start_indices, 'sessions': dates, 'data_preflight': report,
         'execution_policy': daily_execution_policy(settings),
         'settings': {name: getattr(settings, name) for name in ('default_fee_rate', 'default_tax_rate', 'default_lot_size')},
         'universe_policy': 'fixed_resolved_stock_list',
@@ -94,7 +101,7 @@ def capture_experiment(spec, strategy, settings, stocks, prices, start_indices) 
 def experiment_summary(snapshot: dict | None) -> dict | None:
     if snapshot is None:
         return None
-    return {**{key: value for key, value in snapshot.items() if key != 'market'},
+    return {**{key: value for key, value in snapshot.items() if key not in ('market', 'sessions')},
             'market_summary': {code: {
                 'stock': value['stock'], 'source': value['source'], 'adjustment': value['adjustment'],
                 'row_count': len(value.get('prices', [])),
@@ -107,10 +114,12 @@ def replay_unavailable_reason(snapshot, strategies, settings) -> str | None:
     if snapshot is None:
         return '舊回測未保存完整實驗快照，無法原樣重跑。'
     try:
-        if snapshot['schema_version'] != 1:
+        if snapshot['schema_version'] == 1:
+            return '舊回測未保存交易日曆，無法依原成交規則重跑。原結果已保留，請另開新回測。'
+        if snapshot['schema_version'] != 2:
             return '此實驗快照版本目前不可用，無法原樣重跑。'
         if (snapshot['engine'] != engine_manifest()
-                or snapshot['engine_version'] != 'daily-v1-' + content_version(snapshot['engine'])):
+                or snapshot['engine_version'] != 'daily-v2-' + content_version(snapshot['engine'])):
             return '原回測引擎版本目前不可用；不會以目前版本替代重跑。'
         request = snapshot['request']
         required = {'portfolio_mode', 'codes', 'strategy_name', 'start_date', 'end_date', 'initial_cash',
@@ -139,10 +148,14 @@ def replay_unavailable_reason(snapshot, strategies, settings) -> str | None:
         current = strategy_manifest(strategy)
         if any(snapshot['strategy'][key] != current[key] for key in ('version', 'implementation_version', 'parameters')):
             return '原策略版本或參數目前不可用；不會以目前版本替代重跑。'
-        if (snapshot['data_version'] != 'daily-data-' + content_version(snapshot['market'])
+        dates = snapshot['sessions']
+        if (not dates or dates != sorted(set(dates))
+                or dates[0] < request['start_date'] or dates[-1] > request['end_date']):
+            return '保存的交易日曆不完整，無法原樣重跑。'
+        if (snapshot['data_version'] != _data_version(snapshot['market'], dates, snapshot['start_indices'])
                 or set(snapshot['request']['codes']) != set(snapshot['market'])
                 or any(not value['prices'] for value in snapshot['market'].values())):
-            return '保存的行情快照不完整或內容不一致，無法原樣重跑。'
+            return '保存的行情或交易日曆不完整或內容不一致，無法原樣重跑。'
         saved_settings = snapshot['settings']
         if (set(saved_settings) != {'default_fee_rate', 'default_tax_rate', 'default_lot_size'}
                 or type(saved_settings['default_lot_size']) is not int or saved_settings['default_lot_size'] <= 0

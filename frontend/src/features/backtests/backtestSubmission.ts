@@ -10,6 +10,7 @@ export function backtestSubmissionIntent(request: BacktestRunPayload): string {
     end_date: request.end_date,
     initial_cash: request.initial_cash,
     cash_scope: request.cash_scope,
+    expected_cash: request.expected_cash,
     position_sizing_mode: request.position_sizing_mode,
     lot_size: request.lot_size,
     cash_allocation_pct: request.cash_allocation_pct,

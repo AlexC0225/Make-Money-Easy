@@ -14,7 +14,8 @@ from backend.strategies.base import StrategySignal
 def _seed_backtest_stocks(codes: list[str]) -> None:
     session = get_session_factory()()
     try:
-        start_date = date(2025, 1, 1)
+        # In the fixture calendar the 253rd trading day must be 2025-09-10.
+        start_date = date(2024, 9, 20)
         default_industry = '半導體業'
 
         for stock_index, code in enumerate(codes):
@@ -28,8 +29,10 @@ def _seed_backtest_stocks(codes: list[str]) -> None:
             session.add(stock)
             session.flush()
 
+            trade_date = start_date
             for offset in range(260):
-                trade_date = start_date + timedelta(days=offset)
+                while trade_date.weekday() >= 5 or (trade_date.month, trade_date.day) == (1, 1):
+                    trade_date += timedelta(days=1)
                 close_price = 800.0 + (offset * (1.2 + (stock_index * 0.1)))
                 volume = 150_000 + (offset * 100)
                 session.add(
@@ -45,6 +48,7 @@ def _seed_backtest_stocks(codes: list[str]) -> None:
                         transaction_count=1_000 + offset,
                     )
                 )
+                trade_date += timedelta(days=1)
 
         session.commit()
     finally:
@@ -104,7 +108,8 @@ def test_run_backtest_uses_warmup_history_before_selected_start_date(client):
     assert response.status_code == 201
     payload = response.json()
     assert payload["stock_code"] == "2330"
-    assert payload["result"]["equity_curve"][0]["date"] == "2025-07-20"
+    # A Sunday start resolves to the next exchange session.
+    assert payload["result"]["equity_curve"][0]["date"] == "2025-07-21"
 
 
 def test_run_backtest_creates_portfolio_result(client):

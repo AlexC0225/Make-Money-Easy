@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from threading import Lock
 from time import monotonic
 from zoneinfo import ZoneInfo
@@ -14,6 +14,27 @@ class TradingCalendarServiceError(Exception):
 
 class TradingCalendarYearUnavailable(TradingCalendarServiceError):
     pass
+
+
+def required_sessions(start, through, warmup, calendar, stored):
+    # Walk backwards over exchange sessions, including the first requested day as one observation.
+    cursor = through
+    sessions = []
+    remaining = warmup
+    while True:
+        block = []
+        while cursor >= start or remaining > 0:
+            if calendar.is_trading_day(cursor):
+                block.append(cursor)
+                if cursor < start:
+                    remaining -= 1
+            cursor -= timedelta(days=1)
+        missing = [day for day in block if day not in stored]
+        closed = calendar.confirmed_closures(missing) if missing else set()
+        sessions.extend(day for day in block if day not in closed)
+        remaining = sum(day < start for day in closed)
+        if not remaining:
+            return sorted(sessions)
 
 
 class TradingCalendarService:

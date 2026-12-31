@@ -38,7 +38,7 @@ def _normalize_codes(raw_value: str) -> list[str]:
 
 def _backtest_spec(payload: BacktestRunRequest, member: User, db: Session) -> BacktestSpec:
     owner_id = owned_user_id(member, payload.user_id)
-    amount, source = simulation_cash(db, payload.cash_scope, payload.initial_cash)
+    amount, source = simulation_cash(db, payload.cash_scope, payload.initial_cash, expected_cash=payload.expected_cash)
     return BacktestSpec(
         source_candidate_batch_id=payload.source_candidate_batch_id,
         portfolio_mode=payload.portfolio_mode,

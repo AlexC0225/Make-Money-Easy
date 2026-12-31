@@ -33,4 +33,9 @@ export type PersonalAssetsResponse = {
     summaries: Record<AssetOwner, AssetSummary>
   }
   stale: boolean
+  sync?: {
+    status: 'ok' | 'error' | 'unknown'
+    checked_at: string | null
+    failed: boolean
+  }
 }

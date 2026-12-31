@@ -71,6 +71,7 @@ def test_rerun_uses_retained_prices_and_costs_and_creates_a_linked_result(client
 
 @pytest.mark.parametrize('missing', [
     'strategy', 'engine', 'market_content', 'request', 'start_indices', 'lot_size_setting', 'mismatched_rule',
+    'legacy_session_policy', 'damaged_sessions',
 ])
 def test_rerun_refuses_unavailable_versions_or_incomplete_saved_prices(client, missing):
     from copy import deepcopy
@@ -85,6 +86,11 @@ def test_rerun_refuses_unavailable_versions_or_incomplete_saved_prices(client, m
         snapshot = deepcopy(row.experiment_json)
         if missing == 'market_content':
             snapshot['market']['2330']['prices'].pop()
+        elif missing == 'legacy_session_policy':
+            snapshot['schema_version'] = 1
+            del snapshot['sessions']
+        elif missing == 'damaged_sessions':
+            snapshot['sessions'].pop()
         elif missing == 'request':
             del snapshot['request']['initial_cash']
         elif missing == 'mismatched_rule':

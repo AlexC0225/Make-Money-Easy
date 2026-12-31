@@ -4,6 +4,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
 from backend.config import get_settings
+from backend.jobs.us_monitor import run_us_monitor
 from backend.jobs.run_automation import run_daily_workspace_automation_job
 from backend.jobs.sync_stocks import run_sync_stocks_job
 from backend.jobs.sync_listed_history import run_listed_history_job, run_otc_history_job
@@ -23,6 +24,12 @@ def build_scheduler() -> BackgroundScheduler:
         coalesce=True, misfire_grace_time=1800,
     )
     if settings.personal_access_enabled:
+        scheduler.add_job(
+            run_us_monitor, 'interval', minutes=15,
+            next_run_time=datetime.now(scheduler.timezone) + timedelta(seconds=5),
+            id='refresh-us-monitor', replace_existing=True, max_instances=1,
+            coalesce=True, misfire_grace_time=300,
+        )
         scheduler.add_job(
             run_daily_selection,
             CronTrigger(hour=21, minute=40, timezone='Asia/Taipei'),

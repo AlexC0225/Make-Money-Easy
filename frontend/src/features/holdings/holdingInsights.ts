@@ -3,7 +3,10 @@ import { useQuery } from '@tanstack/react-query'
 import { request } from '../../api/client'
 import type { AssetOwner, AssetPosition } from '../portfolio/assetTypes'
 
+export const rules = { low10: '前 10 日低點', low20: '前 20 日低點', sma200: '200 日均線' } as const
+export type ExitRule = keyof typeof rules
 export type HoldingPlan = {
+  exit_rule?: ExitRule | null
   reasons: string[]
   thesis: string
   review: string

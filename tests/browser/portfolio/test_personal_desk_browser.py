@@ -27,13 +27,13 @@ def test_browser_brand_follows_navigation_and_zero_shares_leave_only_the_selecte
     nav.get_by_role('link', name='股數紀錄').click()
     expect(page).to_have_title('股數紀錄｜Make Money Easy')
     page.route('**/api/v1/market/events', lambda route: route.fulfill(status=503))
-    nav.get_by_role('link', name='市場探索').click()
-    expect(page).to_have_title('今日盤後｜Make Money Easy')
-    expect(page.get_by_text('公告來源暫時無法使用。')).to_be_visible()
-    page.get_by_role('link', name='今日機會', exact=True).click()
+    nav.get_by_role('link', name='市場盤後').click()
+    expect(page).to_have_title('市場盤後｜Make Money Easy')
+    expect(page.get_by_text('事件來源暫時無法使用。')).to_be_visible()
+    nav.get_by_role('link', name='今日機會', exact=True).click()
     expect(page).to_have_title('今日機會｜Make Money Easy')
     page.go_back()
-    expect(page).to_have_title('今日盤後｜Make Money Easy')
+    expect(page).to_have_title('市場盤後｜Make Money Easy')
 
 
 def test_theme_holdings_plan_and_return_to_scope(local_workspace, browser_page, monkeypatch):
@@ -43,7 +43,7 @@ def test_theme_holdings_plan_and_return_to_scope(local_workspace, browser_page, 
     page, url = browser_page
     page.goto(url + '/')
     nav = page.get_by_role('navigation', name='主要功能')
-    expect(nav.get_by_role('link')).to_have_text(['資產總覽', '市場探索', '關注清單', '策略驗證', '股數紀錄'])
+    expect(nav.get_by_role('link')).to_have_text(['資產總覽', '市場盤後', '今日機會', '關注與決策', '策略驗證', '股數紀錄'])
     expect(page.locator('.desk')).to_have_attribute('data-theme', 'night')
     page.get_by_role('button', name='切換至日間模式').click()
     page.reload()

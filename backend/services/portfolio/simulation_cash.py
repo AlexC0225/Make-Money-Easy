@@ -1,5 +1,6 @@
 """Read native-currency settlement balances only when starting a new study."""
 from decimal import Decimal
+from math import isclose
 from typing import Literal
 
 from backend.services.portfolio import personal_assets
@@ -8,7 +9,11 @@ from backend.services.portfolio import personal_assets
 CashScope = Literal['CCC', 'YA', 'both']
 
 
-def personal_cash(scope: CashScope, currency: Literal['TWD', 'USD']) -> tuple[float, dict]:
+class CashChanged(Exception):
+    """The client preview no longer agrees with the selected settlement balance."""
+
+
+def personal_cash(scope: CashScope, currency: Literal['TWD', 'USD'], *, expected_cash: float | None = None) -> tuple[float, dict]:
     saved = personal_assets.read_assets()
     snapshot = saved['snapshot']
     if snapshot is None:
@@ -21,6 +26,11 @@ def personal_cash(scope: CashScope, currency: Literal['TWD', 'USD']) -> tuple[fl
         balance = sum(Decimal(str(value)) for value in balances)
     except (KeyError, TypeError, ValueError, ArithmeticError) as exc:
         raise personal_assets.AssetError(f'無法確認 {currency} 現金，請重新匯入或手動輸入本金。') from exc
+    # The browser may have summed two numeric balances using binary floating point.
+    if expected_cash is not None and balance.is_finite() and not isclose(
+        float(balance), expected_cash, rel_tol=1e-15, abs_tol=1e-9,
+    ):
+        raise CashChanged(f'{currency} 可用現金已變更，請重新讀取資產並重新確認模擬本金。')
     if not balance.is_finite() or not 0 < balance <= (1e9 if currency == 'USD' else 1e12):
         raise personal_assets.AssetError(f'{currency} 可用現金不足或超出範圍，請核對資產或手動輸入本金。')
     return float(balance), dict(scope=scope, currency=currency, imported_at=snapshot['imported_at'],

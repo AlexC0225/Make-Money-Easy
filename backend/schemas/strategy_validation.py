@@ -41,3 +41,4 @@ class ValidationPlan(BaseModel):
 class ValidationSubmission(ValidationPlan):
     """Only a new submission can select a snapshot. The worker always receives a fixed amount."""
     cash_scope: CashScope | None = None
+    expected_cash: float | None = Field(default=None, gt=0, allow_inf_nan=False)

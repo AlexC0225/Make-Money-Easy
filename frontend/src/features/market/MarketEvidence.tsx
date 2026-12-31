@@ -49,7 +49,7 @@ export function MarketEvidence({ view, symbol }: { view: 'revenue' | 'disclosure
     .some(s => s?.toLowerCase().includes(term)))
   const title = isRevenue ? '上市公司月營收' : '上市公司重大訊息'
   const detail = isApiError(query.error) && typeof query.error.detail === 'string' ? query.error.detail : query.error?.message
-  return <Panel title={title} subtitle="市場探索 · 台股" action={
+  return <Panel title={title} subtitle="台股公開資料" action={
     <button type="button" className="secondary-button" disabled={query.isFetching} onClick={() => void query.refetch()}>重新讀取</button>
   }>
     {query.isPending && <p role="status">正在向證交所核對資料…</p>}

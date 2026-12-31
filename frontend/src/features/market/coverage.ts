@@ -1,4 +1,4 @@
-import { usePrefetchQuery, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { request } from '../../api/client'
 
 export const coverageRules: Record<string, string> = {
@@ -117,12 +117,6 @@ const inventory = {
 
 export function useCoverage() {
   return useQuery(inventory)
-}
-
-// Load the public inventory once in parallel with the asset overview.
-// Opening the brief while it is in flight reuses the same request.
-export function usePrefetchCoverage() {
-  usePrefetchQuery(inventory)
 }
 
 export function useMarketEvents() {

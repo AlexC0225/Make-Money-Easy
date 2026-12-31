@@ -20,6 +20,7 @@ export type ValidationPlan = {
   end_date: string
   initial_cash?: number
   cash_scope?: CashSource['scope']
+  expected_cash?: number
   max_open_positions: number
   cash_allocation_pct: number
   slippage_bps: number
@@ -98,7 +99,7 @@ export type ValidationJob = {
   created_at: string
   status: 'queued' | 'running' | 'failed' | 'succeeded'
   progress: string
-  request: Omit<ValidationPlan, 'cash_scope'> & {
+  request: Omit<ValidationPlan, 'cash_scope' | 'expected_cash'> & {
     initial_cash: number
     cash_source?: CashSource
     strategy_title: string

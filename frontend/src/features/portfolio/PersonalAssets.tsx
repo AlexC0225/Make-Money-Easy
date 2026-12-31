@@ -2,7 +2,8 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, ChevronDown, ChevronRight, Clock3, Info, ListFilter, RefreshCw, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { isApiError } from '../../api/client'
-import { usePrefetchCoverage } from '../market/coverage'
+import { statusText, useHoldingChecks, type HoldingCheck } from '../holdings/holdingChecks'
+import { Attention } from './Attention'
 import { useAccountAssets } from '../holdings/holdingResearch'
 import { useAssetScope, type AssetScope } from './assetScope'
 import { formatPercent } from '../../shared/format'
@@ -93,12 +94,12 @@ function Balance({ summary, paired = false, folded, toggle }: {
   </section>
 }
 
-function Status({ insight }: { insight?: Insight }) {
+function Status({ insight }: { insight?: HoldingCheck }) {
   const warning = insight?.level === 'warning'
   const unknown = !insight?.level || insight.level === 'unknown'
   return <span className={warning ? 'pa-alert' : unknown ? 'pa-unknown' : ''}>
     {warning ? <AlertTriangle size={15} aria-hidden="true" /> : unknown && <Clock3 size={15} aria-hidden="true" />}
-    {insight?.status || '待確認'}
+    {statusText(insight)}
   </span>
 }
 
@@ -124,8 +125,9 @@ function PositionName({ position, name }: { position: AssetPosition; name?: stri
   </span>
 }
 
-function ComparedPositions({ snapshot, market, shared, insights, open }: {
+function ComparedPositions({ snapshot, market, shared, insights, checks, open }: {
   snapshot: Snapshot; market: Market; shared: boolean; insights: Record<string, Insight>
+  checks: Record<string, HoldingCheck>
   open: (owner: AssetOwner, position: AssetPosition) => void
 }) {
   const { summaries } = snapshot
@@ -155,6 +157,7 @@ function ComparedPositions({ snapshot, market, shared, insights, open }: {
               <span>{quantity.format(current.shares)} 股</span>
               <strong>{percent(summaries[owner].total_twd > 0 ? current.weight : null)}</strong>
               <small>NT$ {money(current.value_twd)} · {insights[holdingKey(owner, current)]?.reason || '未記錄'}</small>
+              <small>{statusText(checks[holdingKey(owner, current)])}</small>
             </button> : <span className="pa-note">未持有</span>}
           </td>
         })}
@@ -163,7 +166,7 @@ function ComparedPositions({ snapshot, market, shared, insights, open }: {
   </table>
 }
 function AssetOverview({ snapshot, scope }: { snapshot: Snapshot; scope: AssetScope }) {
-  usePrefetchCoverage()
+  const query = useHoldingChecks(snapshot.imported_at)
   const { insights } = useHoldingInsights(snapshot.imported_at)
   const [market, setMarket] = useViewSetting<Market>('market', ['all', 'TWD', 'USD'])
   const [attention, setAttention] = useViewSetting('attention', ['all', 'review'] as const)
@@ -190,15 +193,18 @@ function AssetOverview({ snapshot, scope }: { snapshot: Snapshot; scope: AssetSc
     setParams(next, { replace: true })
   }
   const open = (owner: AssetOwner, p: AssetPosition) => select(owner, p)
+  const attentionPanel = <Attention open={select} importedAt={snapshot.imported_at} summaries={snapshot.summaries}
+    {...{ scope, query, insights }} />
   const desc = direction === 'desc'
   const onSort = (field: Sort) => {
     setDirection(field === sort && desc ? 'asc' : 'desc')
     setSort(field)
   }
-  const rows = summary?.positions.filter(p =>
-    (market === 'all' || p.currency === market) &&
-    (attention === 'all' || insights[holdingKey(summary.owner, p)]?.level !== 'normal')
-  ).sort((a, b) => desc ? b[sort] - a[sort] : a[sort] - b[sort]) ?? []
+  const rows = summary?.positions.filter(p => {
+    const check = query.checks[holdingKey(summary.owner, p)]
+    return (market === 'all' || p.currency === market) &&
+      (attention === 'all' || check?.level !== 'normal' || check.items.length > 0)
+  }).sort((a, b) => desc ? b[sort] - a[sort] : a[sort] - b[sort]) ?? []
   const current = detail ? rows.indexOf(detail) : -1
   const scopeTools = <div className="pa-tools">
     {!summary && <label>
@@ -232,6 +238,7 @@ function AssetOverview({ snapshot, scope }: { snapshot: Snapshot; scope: AssetSc
         <div className="pa-line"><span>美元現金</span><b>US$ {money(summary.cash.USD)}</b></div>
         <p className="pa-note">匯率 {price.format(snapshot.usd_twd)}，美元折合台幣 {money(summary.cash.USD * snapshot.usd_twd)} 元。</p>
       </dialog>
+      {attentionPanel}
       <section className="pa-holdings">
         <div className="pa-line pa-tablehead">
           <h2>持股明細 <span>{rows.length} 檔</span></h2>{scopeTools}
@@ -245,7 +252,7 @@ function AssetOverview({ snapshot, scope }: { snapshot: Snapshot; scope: AssetSc
               <th scope="col" className="pa-desktop pa-r">原幣股價</th>
               <SortHeading field="value_twd" label="市值 · TWD" {...{ sort, desc, onSort }} />
               <th scope="col" className="pa-desktop pa-r">占總資產</th>
-              <th scope="col" className="pa-desktop">買入理由</th><th scope="col" className="pa-status">技術狀態</th>
+              <th scope="col" className="pa-desktop">買入理由</th><th scope="col" className="pa-status">持股檢查</th>
               <th scope="col" className="pa-desktop pa-chevron" aria-label="詳情" />
             </tr></thead>
             <tbody>{rows.map(p => {
@@ -265,7 +272,7 @@ function AssetOverview({ snapshot, scope }: { snapshot: Snapshot; scope: AssetSc
                 <td className="pa-r pa-amount">{money(p.value_twd)}<small className="pa-mobile">{weight}</small></td>
                 <td className="pa-desktop pa-r">{weight}</td>
                 <td className="pa-desktop pa-reason">{insight?.reason || '未記錄'}</td>
-                <td className="pa-status"><Status insight={insight} /></td>
+                <td className="pa-status"><Status insight={query.checks[key]} /></td>
                 <td className="pa-desktop pa-chevron"><ChevronRight size={15} aria-hidden="true" /></td>
               </tr>
             })}</tbody>
@@ -276,11 +283,12 @@ function AssetOverview({ snapshot, scope }: { snapshot: Snapshot; scope: AssetSc
       <div className="pa-comparison">
         {owners.map(owner => <Balance key={owner} summary={snapshot.summaries[owner]} paired />)}
       </div>
+      {attentionPanel}
       <section className="pa-holdings pa-scroll">
-        <ComparedPositions snapshot={snapshot} market={market} shared={shared === 'common'} insights={insights} open={open} />
+        <ComparedPositions snapshot={snapshot} market={market} shared={shared === 'common'} insights={insights} checks={query.checks} open={open} />
       </section>
     </>}
-    <p className="pa-note pa-footnote">美元換算匯率 {price.format(snapshot.usd_twd)} · 占比以各帳戶總資產計算，含現金。試算表未提供成交成本。</p>
+    <p className="pa-note pa-footnote">美元換算匯率 {Number(snapshot.usd_twd.toFixed(6))} · 占比以各帳戶含現金總資產計算，尚無歷史占比可比較。試算表未提供成交成本。</p>
     {owner && detail && <HoldingDetails owner={owner} position={detail} importedAt={snapshot.imported_at}
       onClose={() => select()} editing={params.get('edit') === 'plan'} onEdit={editing => select(owner, detail, editing)}
       previous={current > 0 ? () => open(owner, rows[current - 1]) : undefined}
@@ -295,20 +303,21 @@ export function PersonalAssets() {
   const query = useAccountAssets()
   const denied = isApiError(query.error) && [401, 403].includes(query.error.status)
   const snapshot = user && !denied ? query.data?.snapshot : null
+  const sync = user && !denied ? query.data?.sync : null
   return <div className="personal-assets">
     <header className="pa-line pa-header">
       <div className="pa-account">
-        <h1>資產配置</h1>
+        <h1>資產總覽</h1>
         <div className="pa-scope" role="group" aria-label="資產範圍">
           {scopes.map(key => <button type="button" key={key} aria-pressed={scope === key} onClick={() => setScope(key)}>
             {key === 'both' ? '一起' : key}
           </button>)}
         </div>
-        <Link className="pa-brief" to={'/research?view=market&owner=' + scope}>查看今日盤後 →</Link>
+        <Link className="pa-brief" to="/research?view=market">市場盤後 →</Link>
       </div>
       {snapshot && <button type="button" className="pa-asof" aria-expanded={showSource}
         onClick={() => setShowSource(!showSource)}>
-        {timestamp(snapshot.imported_at)} 更新 · 資料來源 <Info size={15} aria-hidden="true" />
+        原表 {timestamp(snapshot.sheet_modified_at)} · 最後匯入 {timestamp(snapshot.imported_at)} <Info size={15} aria-label="資料來源" />
       </button>}
     </header>
     {(!snapshot || showSource) && <section className="pa-source">
@@ -319,9 +328,14 @@ export function PersonalAssets() {
         </button>
       </div>
       {snapshot && <p>匯入時間 {timestamp(snapshot.imported_at)} · 原表修改 {timestamp(snapshot.sheet_modified_at)}（台北時間）</p>}
+      {sync && <p>上次同步嘗試 {timestamp(sync.checked_at)} · {sync.status === 'ok' ? '成功' : sync.status === 'error' ? '失敗' : '狀態待核對'}</p>}
       <p>台灣時間每日 22:00 由本機 Codex 同步。原試算表唯讀，與模擬帳戶分開，不會送出委託。</p>
     </section>}
     {query.isPending && <p role="status">正在讀取本機快照…</p>}
+    {sync && (sync.failed || sync.status === 'unknown') && <p className="pa-warning" role="alert">
+      {sync.failed ? <>試算表同步失敗 · {timestamp(sync.checked_at)}</> : '上次同步狀態無法確認'}。
+      {snapshot ? '目前顯示上次成功匯入的持股，暫停個人退出判讀。' : '目前沒有可用的持股快照。'}
+    </p>}
     {query.isError && <p role="alert" className="pa-warning">
       無法讀取本機快照。{query.error.message}{snapshot && '下方保留上一次成功讀取的資料。'}
     </p>}

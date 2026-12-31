@@ -6,6 +6,7 @@ import { validationApi, type ValidationJob } from '../../api/strategyValidation'
 import { lookbackStartDate, taipeiDateInput } from '../backtests/backtestPlanning'
 import { CapitalInput } from '../backtests/CapitalInput'
 import { useCapital } from '../backtests/capital'
+import { OpportunityContext } from './OpportunityContext'
 import { useSession } from '../../shared/session/session'
 import { researchStrategy, withResearchStrategy } from './researchStrategy'
 import { ValidationResults } from './ValidationResults'
@@ -59,6 +60,7 @@ export function StrategyValidation() {
   })
   const mutation = useMutation({
     mutationFn: validationApi.submit,
+    onError: error => budget.refreshOnConflict(error),
     onSuccess: job => {
       selectJob(job.id, job.request.strategy_name)
       void queryClient.invalidateQueries({ queryKey: [...key, 'recent'] })
@@ -78,6 +80,7 @@ export function StrategyValidation() {
   const running = recent.data?.find(busy)
   const blocked = !strategy || !!error || !budget.ready || !!running || mutation.isPending || busy(job)
   return <div className="strategy-validation">
+    <OpportunityContext ranked />
     <details className="sv-plan" key={job?.result ? 'review' : 'edit'} open={!localPersonalMode || !job?.result}>
       <summary>{job?.result ? '調整條件，重新驗證' : '設定模擬'}</summary>
       <form className="panel sv-panel" onSubmit={event => {

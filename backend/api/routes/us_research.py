@@ -32,7 +32,7 @@ def daily_reference(symbol: Literal['SPY', 'QQQ'], member=Depends(require_member
 def daily_analysis(study: Study, db=Depends(get_db_session), member=Depends(require_member)):
     capital, source = simulation_cash(db, study.cash_scope,
                                       study.capital if 'capital' in study.model_fields_set else None,
-                                      currency='USD', default=study.capital)
+                                      currency='USD', default=study.capital, expected_cash=study.expected_cash)
     report = _read_daily(analyze, study.model_copy(update={'capital': capital}))
     if source:
         report['cash_source'] = source

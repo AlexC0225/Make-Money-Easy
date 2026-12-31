@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 import pytest
 import requests
 
+from backend.services.market.us_sessions import session_close, supports_year
 from tests.accounts.test_local_mode import connect, workspace
 
 pytestmark = pytest.mark.parametrize('database_url', ['sqlite', 'postgresql'], indirect=True)
@@ -13,13 +14,13 @@ QUOTE = '/api/v1/us-research/quote'
 REFERENCE = '/api/v1/us-research/reference'
 
 
-def us_csv(days=204):
+def us_csv(days=204, start=date(2024, 1, 2)):
     # The tiny volume and low turnover deliberately fail a Taiwan liquidity screen.
     lines = ['Date,Open,High,Low,Close,Volume,Symbol,Currency']
-    d = date(2024, 1, 2)
+    d = start
     for i in range(days):
-        if d.weekday() == 5:
-            d += timedelta(days=2)
+        while d.weekday() >= 5 or (supports_year(d.year) and not session_close(d)):
+            d += timedelta(days=1)
         price = 100 + max(i - 135, 0) if i < 201 else 100
         lines.append(f'{d},{price},{price+1},{price-1},{price},2,AAPL,USD')
         d += timedelta(days=1)
@@ -36,6 +37,10 @@ def test_us_daily_trade_at_next_open_usd_costs_and_drawdown(client):
     assert response.status_code == 200, response.text
     report = response.json()
     assert report['code'] == 'AAPL' and report['currency'] == 'USD'
+    policy = report['execution_policy']
+    assert policy['currency'] == 'USD' and policy['execution_timing'] == 'next_market_open'
+    assert policy['fee_rate'] == 0.001 and policy['slippage_bps'] == 20
+    assert policy['calendar'] == 'NYSE' and policy['tax_rate'] == 0
     assert report['bars'][199]['ma60'] == pytest.approx(134.5)
     assert report['bars'][64]['ma120'] is None
     assert 'USD' in {item['unit'] for item in report['entry']['conditions']}
@@ -61,6 +66,42 @@ def test_us_daily_trade_at_next_open_usd_costs_and_drawdown(client):
     assert perf['benchmark_return'] == pytest.approx((6 * (100 - 165 * 1.002 * 1.001)) / 1000)
     assert perf['max_drawdown'] == pytest.approx(1 - expected / 1000)
     assert report['holding'] is None
+
+
+@pytest.mark.parametrize('index', [80, 200, 202])
+def test_us_missing_day_stops_before_using_a_later_open_or_crossing_a_warmup_gap(client, index):
+    lines = us_csv().splitlines()
+    missing = lines.pop(index + 1).split(',')[0]
+    response = analyze(client, csv_text='\n'.join(lines))
+    assert response.status_code == 400
+    assert missing in response.json()['detail'] and '缺少' in response.json()['detail']
+
+
+def test_us_closed_days_and_unconfirmed_history_are_distinct(client):
+    data = us_csv(25, start=date(2024, 6, 4))
+    result = analyze(client, csv_text=data, strategy='donchian_20_10')
+    assert result.status_code == 200, result.text
+    assert result.json()['execution_policy']['calendar'] == 'NYSE'
+    closed = analyze(client, csv_text=data.replace('2024-07-05', '2024-07-04'), strategy='donchian_20_10')
+    assert closed.status_code == 400 and '休市' in closed.json()['detail']
+    lines = us_csv(start=date(2022, 1, 3)).splitlines()
+    dated = analyze(client, csv_text='\n'.join(lines)).json()
+    assert dated['execution_policy']['calendar'] == 'weekday_fallback'
+    missing = lines.pop(201).split(',')[0]
+    response = analyze(client, csv_text='\n'.join(lines))
+    assert response.status_code == 400
+    assert missing in response.json()['detail'] and '無法確認' in response.json()['detail']
+
+
+def test_us_study_checks_only_its_warmup_through_its_requested_end(client):
+    lines = us_csv(210).splitlines()
+    start, end = [lines[i].split(',')[0] for i in (204, 205)]
+    missing_at_end = lines.pop(206).split(',')[0]
+    lines.pop(2)
+    source = '\n'.join(lines)
+    assert analyze(client, csv_text=source, start_date=start, end_date=end).status_code == 200
+    response = analyze(client, csv_text=source, start_date=start, end_date=missing_at_end)
+    assert response.status_code == 400 and missing_at_end in response.json()['detail']
 
 
 @pytest.mark.parametrize('strategy,days', [('sma200_trend', 201), ('donchian_20_10', 22),

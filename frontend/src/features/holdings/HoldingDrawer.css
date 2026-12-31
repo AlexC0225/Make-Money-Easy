@@ -1,3 +1,12 @@
+.hd-drawer .hd-part select {
+  width: 100%; margin-block: 6px; padding: 9px; font: inherit;
+  background: var(--bg); color: var(--ink); border: 1px solid var(--line2); border-radius: 4px;
+}
+.hd-drawer .hd-part small + h3 { margin-top: 14px; }
+.hd-versions { padding-block: 14px; border-top: 1px solid var(--line); color: var(--dim); font-size: 13px; }
+.hd-versions summary { color: var(--accent); cursor: pointer; }
+.hd-versions section { padding-top: 14px; overflow-wrap: anywhere; }
+.hd-versions p { line-height: 1.5; white-space: pre-wrap; }
 .hd-drawer {
   max-width: 100%; width: min(100%, clamp(510px,42vw,650px)); height: 100dvh; max-height: 100dvh;
   margin: 0 0 0 auto; padding: 0 24px 18px; background: var(--panel); color: var(--ink);

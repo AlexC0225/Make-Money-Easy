@@ -17,13 +17,17 @@ class Plan(BaseModel):
     review: str = Field(max_length=300)
     invalidation: str = Field(max_length=300)
     response: Literal['exit', 'trim', 'hold']
+    exit_rule: Literal['low10', 'low20', 'sma200'] | None = None
 
 
-class Update(BaseModel):
+class Holding(BaseModel):
     model_config = ConfigDict(extra='forbid')
     owner: Literal['CCC', 'YA']
     currency: Literal['TWD', 'USD']
     symbol: str = Field(min_length=1, max_length=16)
+
+
+class Update(Holding):
     imported_at: str = Field(max_length=64)
     version: str | None = Field(max_length=64)
     plan: Plan
@@ -47,9 +51,11 @@ def _read():
         if not isinstance(rows, dict):
             raise ValueError
         for entry in rows.values():
-            Plan.model_validate(entry['plan'])
-            if not isinstance(entry['version'], str):
+            if not isinstance(entry, dict) or not isinstance(entry.get('history', []), list):
                 raise ValueError
+            for revision in [entry, *entry.get('history', [])]:
+                Plan.model_validate(revision['plan'])
+                assets._timestamp(revision['version'])
         return rows
     except FileNotFoundError:
         return {}
@@ -57,8 +63,21 @@ def _read():
         raise assets.AssetError('持有計畫檔案無法讀取，保留原檔。') from exc
 
 
+def _latest(entry):
+    return dict(version=entry['version'], plan=entry['plan'])
+
+
+def history(holding: Holding):
+    with assets._writer():
+        entry = _read().get(key(holding.owner, holding.model_dump()))
+    if not entry:
+        return []
+    return [_latest(entry), *map(_latest, reversed(entry.get('history', [])))]
+
+
 def _active_plans(snapshot, rows):
     # A new position following an observed zero should never inherit an old decision.
+    rows = {code: _latest(entry) for code, entry in rows.items()}
     remaining = set(rows)
     for point in reversed(snapshot.get('_share_history', [])):
         if not remaining:
@@ -76,12 +95,17 @@ def _active_plans(snapshot, rows):
     return rows
 
 
-def current():
+def current(*, allow_unavailable=False):
     with assets._writer():
         snapshot = assets._read_snapshot()
         if not snapshot:
             return None, {}
-        return snapshot, _active_plans(snapshot, _read())
+        try:
+            return snapshot, _active_plans(snapshot, _read())
+        except (OSError, assets.AssetError):
+            if allow_unavailable:
+                return snapshot, None
+            raise
 
 
 def save(update: Update):
@@ -94,9 +118,18 @@ def save(update: Update):
         if not any(key(update.owner, p) == code for p in held):
             raise Changed
         rows = _read()
-        active = _active_plans(snapshot, rows.copy())
+        active = _active_plans(snapshot, rows)
         if active.get(code, {}).get('version') != update.version:
             raise Changed
-        rows[code] = {'plan': update.plan.model_dump(), 'version': datetime.now(timezone.utc).isoformat()}
+        plan = update.plan.model_dump(exclude_none=True)
+        # Old editors don't know this field. Only an explicit null cancels a confirmed rule.
+        if 'exit_rule' not in update.plan.model_fields_set and code in active:
+            rule = active[code]['plan'].get('exit_rule')
+            if rule:
+                plan['exit_rule'] = rule
+        revisions = []
+        if code in rows:
+            revisions = [*rows[code].get('history', []), _latest(rows[code])]
+        rows[code] = dict(plan=plan, version=datetime.now(timezone.utc).isoformat(), history=revisions)
         write_private_json(_path(), rows)
-        return rows[code]
+        return _latest(rows[code])

@@ -1,6 +1,8 @@
 import { ArrowUpRight, LockKeyhole, Minus, Plus, RefreshCw } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { holdingKey, useHoldingInsights, type HoldingReading } from './holdingInsights'
+import { holdingKey, rules, useHoldingInsights, type HoldingReading } from './holdingInsights'
+import { checkPriority, statusText, useHoldingChecks, type HoldingCheck } from './holdingChecks'
+import { responses } from './holdingPlan'
 import { useHoldingResearch, type ResearchDocument, type Finding, type usePublicResearch } from './holdingResearch'
 import type { AssetOwner, AssetPosition } from '../portfolio/assetTypes'
 import './ResearchReport.css'
@@ -22,7 +24,6 @@ const sources = {
   etf: { label: 'ETF 行情', date: '收盤', heading: '行情摘要', link: 'Yahoo Finance' },
   market: { label: '美股行情', date: '收盤', heading: '行情摘要', link: 'Yahoo Finance' },
 }
-const responses = { trim: '部分減碼，保留核心部位', hold: '繼續持有', exit: '全數退出' }
 const price = new Intl.NumberFormat('zh-TW', { minimumFractionDigits: 2, maximumFractionDigits: 8 })
 
 function Source({ doc, expanded, findings }: { doc: ResearchDocument; expanded: boolean; findings: Finding[] }) {
@@ -111,36 +112,52 @@ export function PublicResearch({ research, wide, us }: { research: Research; wid
   </section>
 }
 
-function Technical({ reading }: { reading: HoldingReading }) {
-  const bars = reading.prices ?? []
-  const low = Math.min(...bars, reading.support ?? Infinity)
-  const span = Math.max(...bars, reading.support ?? -Infinity) - low || 1
+function Technical({ reading, check }: { reading?: HoldingReading; check?: HoldingCheck }) {
+  if (!check) return <section className="rr-technical"><h3>技術觀察</h3><p>持股檢查待核對，暫停退出判讀。</p></section>
+  const bars = check.as_of && reading?.as_of === check.as_of && reading.close === check.close ? reading.prices ?? [] : []
+  const low = Math.min(...bars, check.support20 ?? Infinity)
+  const span = Math.max(...bars, check.support20 ?? -Infinity) - low || 1
   const y = (n: number) => 88 - (n - low) / span * 78
   return <section className="rr-technical">
-    <div className="rr-between"><h3>技術觀察</h3>{reading.as_of && <small>{reading.as_of} 收盤 · 本機計算</small>}</div>
+    <div className="rr-between"><h3>技術觀察</h3>{check.as_of && <small>{check.as_of} 收盤 · {check.currency}</small>}</div>
     <div className="rr-between">
-      {reading.close != null && <strong className="rr-price">{price.format(reading.close)}</strong>}
-      <strong className={reading.level === 'warning' ? 'rr-warning' : ''}>{reading.status}</strong>
+      {check.close != null && <strong className="rr-price">{price.format(check.close)}</strong>}
+      <strong className={check.level !== 'normal' ? 'rr-warning' : ''}>{statusText(check)}</strong>
     </div>
-    {bars.length > 1 && reading.level !== 'unknown' && <figure>
+    {bars.length > 1 && <figure>
       <svg viewBox="0 0 440 98" preserveAspectRatio="none" role="img" aria-label={`近 ${bars.length} 日收盤與支撐線`}>
         {[12, 49, 86].map(h => <line key={h} y1={h} y2={h} x2="440" stroke="var(--line)" />)}
-        {reading.support != null && <line x2="440" y1={y(reading.support)} y2={y(reading.support)} stroke="var(--alert)" strokeDasharray="5 5" />}
+        {check.support20 != null && <line x2="440" y1={y(check.support20)} y2={y(check.support20)} stroke="var(--alert)" strokeDasharray="5 5" />}
         <polyline points={bars.map((value, i) => [i * 440 / (bars.length - 1), y(value)].join(',')).join(' ')}
           stroke="var(--accent)" fill="none" strokeWidth="2" vectorEffect="non-scaling-stroke" />
       </svg>
       <figcaption className="rr-between"><span>近 {bars.length} 日收盤</span>
-        {reading.support != null && <span>前 20 日低點 {price.format(reading.support)}</span>}</figcaption>
+        {check.support20 != null && <span>前 20 日低點 {price.format(check.support20)}</span>}</figcaption>
     </figure>}
-    {reading.explanation && <p>{reading.explanation}</p>}
+    {check.support10 != null && <p>前 10 日低點 {price.format(check.support10)}
+      {!bars.length && check.support20 != null && <> · 前 20 日低點 {price.format(check.support20)}</>}</p>}
+    {check.impact_estimate != null && <p>按快照股數估算單日影響 {check.currency} {price.format(check.impact_estimate)}，未計入買賣與匯差。</p>}
+    {check.source.startsWith('https://') ? <a className="rr-text" href={check.source} target="_blank" rel="noreferrer">核對收盤來源 ↗</a> : <small>{check.source}</small>}
+    <div className="rr-observations">
+      {[...check.items].sort((a, b) => checkPriority(a) - checkPriority(b)).map(item => <div key={item.id}>
+        <small>{item.as_of?.slice(0, 10)} {item.state === 'ongoing' && ' · 持續留意'}</small>
+        {item.kind !== 'gap' && <p><strong>{item.title}</strong></p>}
+        {item.kind !== 'event' && <p className={item.kind === 'gap' ? 'rr-warning' : ''}>{item.detail}</p>}
+        {item.kind !== 'gap' && <small>{item.next_check}</small>}
+        {item.kind === 'event' && item.source.startsWith('https://') &&
+          <a className="rr-text" href={item.source} target="_blank" rel="noreferrer">查看原文 ↗</a>}
+      </div>)}
+    </div>
+    <small>{check.event_scope}</small>
   </section>
 }
 
 function CompanyReview({ owner, position, mode, onEdit, importedAt, reading }: Props & { reading?: HoldingReading }) {
   const wide = mode === 'page'
   const research = useHoldingResearch(owner, position, importedAt, reading?.version)
+  const check = useHoldingChecks(importedAt).checks[holdingKey(owner, position)]
   const review = research.data?.review
-  const plan = review ? review.plan : reading?.plan
+  const plan = reading?.plan ?? review?.plan
   const technical = review?.technical ?? reading
   const us = position.currency === 'USD'
   const edit = new URLSearchParams({ owner, detail: position.currency + ':' + position.symbol, edit: 'plan' })
@@ -153,12 +170,15 @@ function CompanyReview({ owner, position, mode, onEdit, importedAt, reading }: P
     </div>}
     {plan?.review && <p>下次檢查&ensp;{plan.review}</p>}
     {plan?.invalidation && <p>失效條件&ensp;{plan.invalidation}</p>}
+    <p>退出條件&ensp;{check?.exit_status === 'unknown' ? '資料不足，暫停判讀' : check?.exit_rule
+      ? '收盤低於' + rules[check.exit_rule] + (check.exit_status === 'triggered' ? ' · 已觸發' : ' · 未觸發')
+      : check ? '只提醒，未設定個人規則' : '待核對'}</p>
     {wide ? <Link to={'/investments?' + edit} className="rr-text">編輯計畫 <ArrowUpRight size={14} /></Link> :
       <button type="button" className="rr-text" onClick={onEdit}>編輯計畫</button>}
   </section>
   const evidence = <PublicResearch research={research} wide={wide} us={us} />
   const context = <>
-    {technical && <Technical reading={technical} />}
+    <Technical reading={technical} check={check} />
     {plan && <p className="rr-response">觸發時的原定計畫&ensp;<strong>{responses[plan.response]}</strong></p>}
     <div className="rr-links">
       <Link to={`/research?view=${us ? 'us' : 'chart'}&symbol=${encodeURIComponent(position.symbol)}`}>

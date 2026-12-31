@@ -17,7 +17,7 @@ def submit_backtest_job(payload: BacktestRunRequest, db: Session = Depends(get_d
                         submission_key: str | None = Header(default=None, alias='Idempotency-Key', min_length=8, max_length=128)):
     spec = _backtest_spec(payload, member, db)
     try:
-        job = BacktestJobService(db).submit(spec, submission_key)
+        job = BacktestJobService(db).submit(spec, submission_key, cash_confirmed=payload.expected_cash is not None)
         db.commit()
         return job
     except BacktestSubmissionConflict as exc:

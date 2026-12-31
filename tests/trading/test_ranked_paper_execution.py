@@ -190,7 +190,7 @@ def test_identical_fill_prices_and_costs_replay_the_same_buy_sell_ledger(client,
     assert client.get('/api/v1/portfolio/positions?include_closed=true').json()[0]['realized_pnl'] == 9372
     # Matching this controlled tape does not equate current-quote execution with
     # a historical daily-open policy in ordinary operation.
-    assert historical['execution_policy']['id'] == 'daily_next_open_v1'
+    assert historical['execution_policy']['id'] == 'daily_next_open_v2'
     assert executed['snapshot']['execution_policy']['id'] == 'paper_current_quote_v3'
 
 

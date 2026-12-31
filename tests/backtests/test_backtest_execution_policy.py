@@ -29,6 +29,10 @@ def test_single_stock_and_single_member_portfolio_use_identical_execution(client
     assert portfolio["is_portfolio"] is True
     assert portfolio["portfolio_codes"] == ["2330"]
     assert single["is_portfolio"] is False
+    policy = single["result"]["execution_policy"]
+    assert policy["currency"] == "TWD" and policy["calendar"] == "TWSE"
+    assert policy["execution_timing"] == "next_market_open" and policy["slippage_bps"] == 0
+    assert policy == single["experiment"]["execution_policy"]
     for key in ("trades", "skipped_orders", "equity_curve", "final_cash", "final_equity", "execution_policy"):
         assert portfolio["result"][key] == single["result"][key]
     assert single["result"]["trades"], "Compare real fills, not two empty reports"
@@ -137,6 +141,70 @@ def test_portfolio_rejects_missing_bar_instead_of_delaying_old_signal(client):
     assert all(trade["stock_code"] != "2330" for trade in result["trades"])
     assert result["skipped_orders"][0]["reason_code"] == "missing_session"
     assert result["skipped_orders"][0]["date"] == missing_date.isoformat()
+
+
+@pytest.mark.parametrize("codes", [("2330",), ("2330", "2317")])
+def test_missing_exchange_session_for_entire_universe_never_delays_orders(client, codes, monkeypatch):
+    from backend.services.market.trading_calendar_service import TradingCalendarService
+
+    start, missing = seed_trend_entry_history(codes)
+    end = missing + timedelta(days=1)
+    with get_session_factory()() as db:
+        for bar in db.query(DailyPrice).filter_by(trade_date=missing):
+            bar.trade_date = end
+        db.commit()
+    original = run_policy_backtest(client, start, end, codes=",".join(codes))
+    result = original["result"]
+    assert result["trades"] == []
+    assert [(order["date"], order["reason_code"]) for order in result["skipped_orders"]] == [
+        (missing.isoformat(), "missing_session") for _ in codes
+    ]
+    path = f"/api/v1/backtests/{original['id']}"
+    sessions = [day.isoformat() for day in (start, missing, end)]
+    assert client.get(path + "/snapshot").json()["sessions"] == sessions
+    assert {entry["date"] for entry in result["signals"]} == {start.isoformat()}
+    for study in (result, result["benchmark"]):
+        assert [point["date"] for point in study["equity_curve"][1:]] == sessions
+    # A change to the live calendar must not affect the captured experiment.
+    monkeypatch.setattr(TradingCalendarService, "confirmed_closures", lambda self, days: set(days))
+    assert client.post(path + "/rerun").json()["result"] == result
+    changed = run_policy_backtest(client, start, end, codes=",".join(codes))
+    assert changed["result"]["trades"]
+    assert changed["data_version"] != original["data_version"]
+
+
+def test_last_session_missing_still_rejects_the_pending_order(client):
+    start, missing = seed_trend_entry_history()
+    with get_session_factory()() as db:
+        db.query(DailyPrice).filter_by(trade_date=missing).delete()
+        db.commit()
+    result = run_policy_backtest(client, start, missing)["result"]
+    assert result["trades"] == []
+    assert result["skipped_orders"][0]["date"] == missing.isoformat()
+    assert result["skipped_orders"][0]["reason_code"] == "missing_session"
+
+
+def test_sma_restarts_after_missing_day_and_uses_only_prices_known_at_that_close(client):
+    closes = [90] * 199 + [100, 100] + [90] * 199 + [105, 105, 105]
+    seed_trend_entry_history(closes=closes)
+    with get_session_factory()() as db:
+        rows = db.query(DailyPrice).order_by(DailyPrice.trade_date).all()
+        dates = [bar.trade_date for bar in rows]
+        db.delete(rows[200])
+        db.commit()
+    original = run_policy_backtest(client, dates[199], dates[401])["result"]
+    assert [signal["date"] for signal in original["signals"]] == [
+        dates[i].isoformat() for i in (199, 400, 401)
+    ]
+    assert [trade["date"] for trade in original["trades"]] == [dates[401].isoformat()]
+    assert original["trades"][0]["signal_date"] == dates[400].isoformat()
+    with get_session_factory()() as db:
+        last = db.query(DailyPrice).filter_by(trade_date=dates[402]).one()
+        last.close_price = last.low_price = 40
+        db.commit()
+    extended = run_policy_backtest(client, dates[199], dates[402])["result"]
+    assert extended["signals"][:-1] == original["signals"]
+    assert extended["equity_curve"][:-1] == original["equity_curve"]
 
 
 def test_strategy_catalog_distinguishes_daily_backtest_from_live_paper_fills(client):

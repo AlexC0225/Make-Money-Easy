@@ -3,11 +3,12 @@ import { useQuery } from '@tanstack/react-query'
 import { Moon, Search, Settings, Sun, X } from 'lucide-react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
-import { researchStrategy } from '../features/strategies/researchStrategy'
+import { validationContext } from '../features/strategies/researchStrategy'
+import { useDeskScope } from './scope'
 
 export type Theme = 'night' | 'day'
 
-function SymbolSearch() {
+function SymbolSearch({ owner }: { owner: string }) {
   const ref = useRef<HTMLDialogElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const [term, setTerm] = useState('')
@@ -41,7 +42,7 @@ function SymbolSearch() {
   }, [])
   function open(row: typeof results[number]) {
     ref.current?.close()
-    navigate('/research?view=' + row.view + '&symbol=' + encodeURIComponent(row.symbol))
+    navigate('/research?' + new URLSearchParams({ view: row.view, symbol: row.symbol, owner }))
   }
   return <>
     <button className="desk-search" type="button" aria-label="搜尋台美股" onClick={show}><Search size={16} /><span>搜尋台美股</span><kbd>/</kbd></button>
@@ -67,20 +68,17 @@ export function DeskHeader({ theme, onTheme }: { theme: Theme; onTheme: (theme: 
   const active = pathname === '/investments' ? (view === 'history' ? 'history' : !view || view === 'holding' ? 'home' : '')
     : pathname.startsWith('/backtests') ? 'strategy'
     : pathname !== '/research' ? '' : view === 'watchlist' ? 'watchlist'
+    : view === 'candidates' && !params.has('candidate_industry') ? 'picks'
     : view === 'validation' || view === 'backtest' || view === 'us-backtest' ? 'strategy' : 'explore'
   const nextTheme = theme === 'night' ? 'day' : 'night'
   const switchText = nextTheme === 'day' ? '切換至日間模式' : '切換至夜間模式'
-  const symbol = params.get('symbol')
-  const context = new URLSearchParams({ view: view === 'us' || view === 'us-backtest' ? 'us-backtest'
-    : view === 'validation' ? 'validation' : symbol || view === 'backtest' ? 'backtest' : 'validation' })
-  if (symbol && pathname === '/research') context.set('symbol', symbol)
-  if (pathname === '/research' && (params.has('candidate_strategy') || params.has('candidate_batch'))) {
-    context.set('candidate_strategy', researchStrategy(params))
-  }
+  const { scope } = useDeskScope()
+  const context = validationContext(pathname, params, scope)
   const tabs = [
     ['home', '/investments', '資產總覽'],
-    ['explore', '/research?view=market', '市場探索'],
-    ['watchlist', '/research?view=watchlist', '關注清單'],
+    ['explore', '/research?view=market', '市場盤後'],
+    ['picks', '/research?view=candidates', '今日機會'],
+    ['watchlist', '/research?view=watchlist', '關注與決策'],
     ['strategy', '/research?' + context, '策略驗證'],
     ['history', '/investments?view=history', '股數紀錄'],
   ]
@@ -90,7 +88,7 @@ export function DeskHeader({ theme, onTheme }: { theme: Theme; onTheme: (theme: 
     <nav aria-label="主要功能">{tabs.map(([key, to, label]) =>
       <Link key={key} to={to} aria-current={active === key ? 'page' : undefined}>{label}</Link>)}</nav>
     <div className="desk-utils">
-      <SymbolSearch />
+      <SymbolSearch owner={scope} />
       <button className="desk-icon" type="button" aria-label={switchText} title={switchText} onClick={() => onTheme(nextTheme)}>
         {theme === 'night' ? <Sun size={18} /> : <Moon size={18} />}</button>
       <Link className="desk-icon" to="/settings" title="設定" aria-label="設定"><Settings size={18} /></Link>

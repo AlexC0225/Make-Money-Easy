@@ -9,6 +9,7 @@ import { useSession } from '../../shared/session/session'
 import { CapitalInput } from '../backtests/CapitalInput'
 import { useCapital } from '../backtests/capital'
 import { researchStrategy } from '../strategies/researchStrategy'
+import { OpportunityContext } from '../strategies/OpportunityContext'
 import { price, type TechnicalReview } from './technicals'
 import { KLineChart } from './KLineChart'
 import { USEquityChart } from './USEquityChart'
@@ -21,6 +22,7 @@ type Quote = Pick<TechnicalReview, 'code' | 'title' | 'strategy' | 'bars'> & {
   minimum_history: number
 }
 export type Study = Quote & {
+  execution_policy: { calendar: 'NYSE' | 'weekday_fallback' }
   holding: TechnicalReview['holding']
   capital: number
   cash_source?: CashSource
@@ -60,7 +62,7 @@ function Simulation({ study }: { study: Study }) {
     {result.unfilled > 0 && <p>有 {result.unfilled} 次資金不足以買入一股，未成交。</p>}
     <details>
       <summary>交易明細與成本 · {result.trades.length} 筆成交</summary>
-      <p>單邊手續費 {study.fee_bps} 基點。按下一筆開盤價計入滑價，期末持股不強制賣出。回撤按每日收盤權益計算。</p>
+      <p>單邊手續費 {study.fee_bps} 基點。按次一交易日開盤價計入滑價，期末持股不強制賣出。回撤按每日收盤權益計算。</p>
       <p>同期直接持有 {study.code}，按相同本金、整股與交易成本試算，報酬為 {formatPercent(result.benchmark_return)}。</p>
       {source && <p>現金快照匯入於 {new Date(source.imported_at).toLocaleString('zh-TW')}{source.stale && '，驗證時已超過 48 小時'}。</p>}
       {result.trades.length > 0 && <div className="us-study__scroll">
@@ -103,17 +105,34 @@ function ResearchResult({ data }: { data: Quote | Study }) {
         {holding && <p>{holding.entry_date} 模擬買入 {holding.quantity} 股，每股 USD {price(holding.entry_price)}。</p>}
       </div>
     </div>
-    <small>採紐約今日之前的日線，未調整拆股、補齊缺日或核對休市日。條件以原始精度判斷。</small>
+    <small>採紐約今日之前的日線，未調整拆股。條件以原始精度判斷。
+      {'performance' in data ? data.execution_policy.calendar === 'NYSE'
+        ? '已核對暖機與回測期間的美股交易日。' : '部分年份沒有休市日曆，僅核對平日連續。'
+        : '判讀使用來源日線，未核對休市日。'}</small>
   </>
 }
 
 function StudyForm({ initialSymbol, budget }: { initialSymbol: string, budget?: ReturnType<typeof useCapital> }) {
   const { localPersonalMode } = useSession()
-  const [params] = useSearchParams()
-  const [symbol, setSymbol] = useState(initialSymbol)
-  const [source, setSource] = useState(params.get('source') === 'csv' ? 'csv' : 'yahoo')
-  const [name, setName] = useState(researchStrategy(params))
-  const [endDate, setEndDate] = useState(params.get('end_date') ?? '')
+  const [params, setParams] = useSearchParams()
+  const [draft, setDraft] = useState(params)
+  const [editingSymbol, setEditingSymbol] = useState<string | null>(null)
+  const fields = localPersonalMode ? params : draft
+  // Keep fast keystrokes synchronous while the router updates the header's target.
+  const symbol = editingSymbol ?? fields.get('symbol') ?? initialSymbol
+  const source = fields.get('source') === 'csv' ? 'csv' : 'yahoo'
+  const name = researchStrategy(fields)
+  const endDate = fields.get('end_date') ?? ''
+  function change(field: 'symbol' | 'source' | 'candidate_strategy' | 'end_date', value: string) {
+    const updated = new URLSearchParams(fields)
+    updated.set(field, value)
+    if (field === 'symbol') {
+      setEditingSymbol(value)
+      updated.delete('origin')
+    }
+    if (localPersonalMode) setParams(updated, { replace: true })
+    else setDraft(updated)
+  }
   const [result, setResult] = useState<Quote | Study | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -122,6 +141,7 @@ function StudyForm({ initialSymbol, budget }: { initialSymbol: string, budget?: 
   const next = new URLSearchParams({ view: 'us-backtest', symbol: symbol.trim().toUpperCase(), candidate_strategy: name, source })
   if (endDate) next.set('end_date', endDate)
   if (params.has('owner')) next.set('owner', params.get('owner')!)
+  if (params.has('origin')) next.set('origin', params.get('origin')!)
   function reset() {
     setError('')
     setResult(null)
@@ -153,6 +173,7 @@ function StudyForm({ initialSymbol, budget }: { initialSymbol: string, budget?: 
       })
       setResult(data)
     } catch (err) {
+      await budget?.refreshOnConflict(err)
       setError(isApiError(err) ? (typeof err.detail === 'string' ? err.detail : err.message)
         : '無法完成分析，請確認檔案與連線。')
     } finally {
@@ -161,22 +182,24 @@ function StudyForm({ initialSymbol, budget }: { initialSymbol: string, budget?: 
   }
 
   const end = <label>{budget ? '回測截止日' : '判讀截止日'}<input name="end" type="date" value={endDate}
-    onChange={event => setEndDate(event.target.value)} /></label>
+    onChange={event => change('end_date', event.target.value)} /></label>
   return <section className="technical-review us-study" aria-label={budget ? '美股個股回測' : '美股個股研究'}>
     <header className="us-study__title">
       <h3>{budget ? '美股個股回測' : '美股研究'}</h3>
       <small>美元 USD · 紐約日期</small>
     </header>
+    {budget && <OpportunityContext symbol={symbol} />}
     <form onSubmit={run} onChange={reset}>
       <fieldset disabled={busy} className={budget ? 'us-study__plan' : undefined}>
         <div className="us-study__inputs">
           <div className="us-study__fields">
-            <label>美股代碼<input name="symbol" maxLength={16} value={symbol} onChange={event => setSymbol(event.target.value)}
+            <label>美股代碼<input name="symbol" maxLength={16} value={symbol} onBlur={() => setEditingSymbol(null)}
+              onChange={event => change('symbol', event.target.value.toUpperCase())}
               placeholder="例如 AAPL" required /></label>
-            <label>行情來源<select value={source} onChange={event => setSource(event.target.value)}>
+            <label>行情來源<select value={source} onChange={event => change('source', event.target.value)}>
               <option value="yahoo">Yahoo Finance · 近兩年</option><option value="csv">匯入 CSV</option>
             </select></label>
-            {(!budget || !localPersonalMode) && <label>研究策略<select name="strategy" value={name} onChange={event => setName(event.target.value)}>
+            {(!budget || !localPersonalMode) && <label>研究策略<select name="strategy" value={name} onChange={event => change('candidate_strategy', event.target.value)}>
               {!strategy && <option disabled value={name}>{options.isPending ? '讀取中…' : '請選擇策略'}</option>}
               {options.data?.map(item => <option key={item.name} value={item.name}>{item.title}</option>)}
             </select></label>}
@@ -211,7 +234,8 @@ function StudyForm({ initialSymbol, budget }: { initialSymbol: string, budget?: 
       </fieldset>
     </form>
     {error && <p className="technical-note" role="alert">{error}</p>}
-    {result && (!('performance' in result) || result.cash_source?.scope === budget?.payload.cash_scope) &&
+    {result && result.code === symbol.trim().toUpperCase().replace('.', '-') && result.strategy === name && result.source === source &&
+      (!('performance' in result) || result.cash_source?.scope === budget?.payload.cash_scope) &&
       <ResearchResult data={result} />}
   </section>
 }
@@ -223,7 +247,6 @@ function USBacktest({ symbol }: { symbol: string }) {
 
 export function USResearch({ lab = false }: { lab?: boolean }) {
   const [params] = useSearchParams()
-  const symbol = params.get('symbol')?.trim().toUpperCase() || 'AAPL'
-  const key = [symbol, researchStrategy(params)].join('/')
-  return lab ? <USBacktest key={key} symbol={symbol} /> : <StudyForm key={key} initialSymbol={symbol} />
+  const symbol = params.get('symbol')?.trim().toUpperCase() ?? 'AAPL'
+  return lab ? <USBacktest symbol={symbol} /> : <StudyForm initialSymbol={symbol} />
 }

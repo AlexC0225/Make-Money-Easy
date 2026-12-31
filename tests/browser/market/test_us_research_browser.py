@@ -65,6 +65,7 @@ def test_us_csv_symbol_to_daily_chart_and_backtest(local_workspace, browser_page
     expect(lab.get_by_text('最大回撤', exact=True)).to_be_visible()
     expect(lab.get_by_text('1 筆', exact=True)).to_be_visible()
     assert studies[-1]['cash_scope'] == 'both' and 'capital' not in studies[-1]
+    assert studies[-1]['expected_cash'] == 1000
     chart = lab.get_by_role('region', name='美股資產變化')
     market = chart.get_by_label('比較基準')
     expect(market).to_have_value('SPY')
@@ -99,6 +100,7 @@ def test_us_csv_symbol_to_daily_chart_and_backtest(local_workspace, browser_page
     expect(lab.get_by_text('這段期間沒有模擬成交', exact=False)).to_be_visible()
     expect(lab.get_by_text('次資金不足以買入一股', exact=False)).to_be_visible()
     assert studies[-1]['cash_scope'] == 'YA'
+    assert studies[-1]['expected_cash'] == 0.75
     lab.get_by_role('button', name='手動調整本金').click()
     lab.get_by_label('自訂本金').fill('1000')
     lab.get_by_text('調整期間與成本', exact=True).click()
@@ -106,6 +108,7 @@ def test_us_csv_symbol_to_daily_chart_and_backtest(local_workspace, browser_page
     lab.get_by_role('button', name='開始驗證').click()
     expect(lab.get_by_text('最後一日出現賣出訊號', exact=False)).to_be_visible()
     assert studies[-1]['capital'] == 1000 and 'cash_scope' not in studies[-1]
+    assert 'expected_cash' not in studies[-1]
     lab.get_by_label('美股代碼').fill('MSFT')
     expect(lab.get_by_role('img', name='日 K 線與成交量')).to_have_count(0)
     lab.get_by_role('button', name='開始驗證').click()

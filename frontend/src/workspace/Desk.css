@@ -54,9 +54,11 @@
 @media(max-width:800px){
  .desk .app-main,.desk-bar{width:calc(100% - 32px)}.desk .app-main{padding-top:16px}
  .desk-bar{height:auto;gap:3px;flex-wrap:wrap;padding-top:8px}.desk-brand{font-size:19px}
- .desk-header nav{order:3;flex:1 1 100%;justify-content:space-between;gap:2px;height:38px}
+ .desk-header nav{order:3;flex:1 1 100%;justify-content:space-between;gap:12px;height:42px;overflow-x:auto;scrollbar-width:thin}
  .desk-header nav a{font-size:13px}.desk-utils .desk-search{font-size:12px;gap:5px}.desk-search span{display:inline}
 }
+@media(max-width:460px){.desk-header nav{gap:6px}.desk-header nav a{font-size:12px}}
+@media(max-width:360px){.desk-header nav{display:grid;grid-template-columns:repeat(3,1fr);height:70px;gap:0 8px}.desk-header nav a{justify-content:center;}}
 @media(max-width:380px){.desk .app-main,.desk-bar{width:calc(100% - 24px)}.desk-header nav a{font-size:12px}}
 /* Personal workspace tokens for shared tools, without changing member mode. */
 .desk { --rise:#ff9079; --fall:#92b6ff; --axis:#49515c; --ma120:#ff85ac; --ma10:#a0ccff; --ma200:#ded1c4; }

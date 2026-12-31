@@ -1,5 +1,6 @@
 """One daily clock and cash account for both single stocks and portfolios."""
 
+from bisect import bisect_right
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
@@ -32,18 +33,19 @@ class BacktestPosition:
 
 def daily_execution_policy(settings: Settings) -> dict:
     return {
-        "id": "daily_next_open_v1", "version": 1,
-        "label": "收盤判斷，次一資料交易日開盤執行",
+        "id": "daily_next_open_v2", "version": 2,
+        "label": "收盤判斷，次一交易日開盤模擬成交",
         "signal_cutoff": "daily_close", "execution_timing": "next_market_open",
         "price_basis": "source_daily_open", "missing_open": "reject",
-        "missing_session": "reject_on_next_universe_session",
+        "missing_session": "reject_next_session", "calendar": "TWSE", "currency": "TWD",
         "zero_or_unknown_volume": "reject",
         "known_nontradable_session": "reject",
         "unknown_trading_status": "validate_open_and_volume_only",
         "order_priority": "sells_first_then_requested_stock_order",
         **execution_cost_policy(settings),
         "comparison_note": COMPARISON_NOTE,
-        "rules": ["先賣後買，再依輸入股票順序配置資金；缺價、零成交量或已知不可交易時跳過，不改用其他價格。"],
+        "rules": ["先賣後買，再依輸入股票順序配置資金。缺價、零成交量或已知不可交易時跳過，不改用其他價格。",
+                  "日線缺日後，累積足夠的連續交易日才能重新判斷進出場。"],
         "limitations": ["日線資料無法證明開盤時的成交容量，本政策未模擬排隊成交。缺少歷史交易狀態時，僅以開盤價及成交量檢查；缺少收盤價時沿用最後可得估值。"],
     }
 
@@ -56,12 +58,13 @@ def run_daily_backtest(
     settings: Settings,
     evaluate: Callable[[str, list[DailyPrice], dict | None], StrategySignal | None] | None,
     *,
+    sessions: list[date],
     initial_orders: dict[str, StrategySignal] | None = None,
     buy_budget_per_stock: float | None = None,
-    sessions: list[date] | None = None,
     select_at_close: Callable[[date, dict[str, StrategySignal], set[str]], dict[str, StrategySignal]] | None = None,
     slippage_bps: float = 0,
     entry_window: int | None = None,
+    missing_dates: dict[str, list[date]] | None = None,
 ) -> dict:
     cash = spec.initial_cash
     positions: dict[str, BacktestPosition] = {}
@@ -72,16 +75,13 @@ def run_daily_backtest(
     skipped_orders: list[dict] = []
     signals: list[dict] = []
     indices = {code: {bar.trade_date: index for index, bar in enumerate(series)} for code, series in prices.items()}
-    dates = sessions if sessions is not None else sorted({
-        bar.trade_date for code, series in prices.items() for bar in series[start_indices[code]:]
-    })
     equity_curve = [{
-        "date": dates[0].isoformat(), "phase": "initial", "equity": cash, "cash": cash,
+        "date": sessions[0].isoformat(), "phase": "initial", "equity": cash, "cash": cash,
         "holdings_value": 0.0, "open_positions": 0,
     }]
     code_priority = {code: index for index, code in enumerate(spec.codes)}
 
-    for current_date in dates:
+    for current_date in sessions:
         # Stable sorting preserves yesterday's ranking for a selection study.
         orders = sorted(pending.items(), key=lambda item: (
             item[1].signal != "SELL", 0 if select_at_close else code_priority[item[0]],
@@ -98,7 +98,7 @@ def run_daily_backtest(
                 price = 0.0
             rejection = None
             if bar is None:
-                rejection = PositionSizingServiceError("下一資料交易日缺少行情，原訊號不延後成交。", "missing_session")
+                rejection = PositionSizingServiceError("預定交易日缺少行情，原訊號不延後成交。", "missing_session")
             elif index < start_indices[code]:
                 rejection = PositionSizingServiceError("此股票尚未進入保存的有效區間，未執行期初配置。", "outside_effective_interval")
             elif bar.trading_status not in {None, "tradable"}:
@@ -173,7 +173,12 @@ def run_daily_backtest(
             if evaluate is None:
                 continue
             position = positions.get(code)
-            start = max(0, index + 1 - entry_window) if entry_window and not position else 0
+            start = max(0, index + 1 - entry_window) if entry_window else 0
+            if missing_dates and (gaps := missing_dates[code]):
+                # Count only gaps already known by this close, including in warmup.
+                past = bisect_right(gaps, current_date)
+                if past and gaps[past - 1] >= prices[code][start].trade_date:
+                    continue
             signal = evaluate(code, prices[code][start:index + 1], position.strategy_context() if position else None)
             if signal is None:
                 continue
@@ -196,8 +201,8 @@ def run_daily_backtest(
     policy = daily_execution_policy(settings)
     policy['slippage_bps'] = slippage_bps
     if select_at_close is not None:
-        policy.update(id='daily_rank_next_open_v1', order_priority='sells_first_then_close_rank',
-                      missing_session='reject_next_session', rules=[
+        policy.update(id='daily_rank_next_open_v1', version=1, order_priority='sells_first_then_close_rank',
+                      label='收盤排名，次一交易日開盤模擬成交', rules=[
                           '收盤以當日資料篩選並排序。次一交易日開盤先賣後按名次買入，缺資料時拒單。',
                           '買價加滑價、賣價減滑價，依調整後的價格計算股數與費稅。',
                       ])

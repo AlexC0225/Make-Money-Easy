@@ -59,6 +59,9 @@ def test_daily_ranking_costs_exit_after_liquidity_loss_and_private_history(clien
     assert job['status'] == 'succeeded', job
     report = job['result']
     assert report['universe']['count'] == 3
+    policy = report['execution_policy']
+    assert policy['currency'] == 'TWD' and policy['id'] == 'daily_rank_next_open_v1'
+    assert policy['execution_timing'] == 'next_market_open' and policy['slippage_bps'] == 10
     assert '存活者' in report['universe']['notice']
     study, holdout = report['samples']
     assert study['days'][0]['liquid'] == 2

@@ -24,7 +24,7 @@ def test_local_stock_study_checks_history_then_uses_selected_cash_once(local_wor
     payloads = []
     page.on('request', lambda req: payloads.append(req.post_data_json)
             if req.method == 'POST' and req.url.endswith(('/backtests/preflight', '/backtest-jobs')) else None)
-    page.goto(url + '/research?view=backtest&symbol=2330&candidate_strategy=sma200_trend&owner=YA')
+    page.goto(url + '/research?view=backtest&symbol=2330&candidate_strategy=sma200_trend&owner=YA&origin=event')
     expect(page.get_by_role('heading', name='策略驗證')).to_be_visible()
     expect(page.get_by_label('台股名稱或代碼')).to_have_value('2330')
     expect(page.locator('.budget-number')).to_contain_text('200,000')
@@ -38,10 +38,12 @@ def test_local_stock_study_checks_history_then_uses_selected_cash_once(local_wor
     summary = page.get_by_label('本次結果', exact=True)
     expect(summary).to_contain_text('一起 台幣現金', timeout=30000)
     expect(summary).to_contain_text('200,100')
+    expect(page.get_by_text('這項線索沒有可直接驗證的進場規則', exact=False)).to_be_visible()
     expect(summary).to_contain_text('尚無完整買賣')
     expect(page.get_by_text('回測詳情已過期', exact=False)).to_have_count(0)
     assert len(payloads) == 2
     assert all(req['cash_scope'] == 'both' and 'initial_cash' not in req for req in payloads)
+    assert all(req['expected_cash'] == 200_100 for req in payloads)
     assert all(req['code'] == '2330' and req['strategy_name'] == 'sma200_trend' for req in payloads)
     chart = page.get_by_role('region', name='資產走勢與市場比較')
     choice = chart.get_by_role('combobox', name='比較基準')

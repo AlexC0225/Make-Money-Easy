@@ -13,6 +13,7 @@ const Industry = lazy(() => loadMarket().then(m => ({ default: m.IndustryExplore
 const Coverage = lazy(() => loadMarket().then(m => ({ default: m.CoverageExplorer })))
 const Events = lazy(() => loadMarket().then(m => ({ default: m.EventInbox })))
 const Stock = lazy(() => import('../features/market/StockReading').then(m => ({ default: m.StockReading })))
+const DailyIdeas = lazy(() => import('../features/selection/DailyIdeas.tsx').then(m => ({ default: m.DailyIdeas })))
 const Picks = lazy(() => import('../features/selection/SelectionWorkspace').then(m => ({ default: m.SelectionWorkspace })))
 const TWTest = lazy(() => import('../features/backtests/BacktestsPage').then(m => ({ default: m.BacktestsPage })))
 const Compare = lazy(() => import('../features/backtests/BacktestComparisonPage').then(m => ({ default: m.BacktestComparisonPage })))
@@ -20,8 +21,8 @@ const Replay = lazy(() => import('../features/strategies/StrategyValidation').th
 const US = lazy(() => import('../features/market/USResearch').then(m => ({ default: m.USResearch })))
 
 const pages: Record<string, string> = {
-  market: '今日盤後', industry: '產業強弱', revenue: '基本面', disclosures: '事件',
-  candidates: '今日機會', chart: '個股判讀', coverage: '資料範圍', us: '美股研究',
+  industry: '產業強弱', revenue: '基本面', disclosures: '事件',
+  chart: '個股判讀', coverage: '資料範圍', us: '美股研究',
 }
 const tests: Record<string, string> = { backtest: '台股個股回測', validation: '台股逐日選股', 'us-backtest': '美股個股回測' }
 const descriptions: Record<string, string> = {
@@ -36,7 +37,14 @@ function StrategyLab({ view, symbol }: { view: string; symbol: string }) {
   const rule = researchStrategy(params, false)
   const target = (mode: string, key: string) => {
     const query = new URLSearchParams({ view: mode, candidate_strategy: key, owner: scope })
-    if (symbol && (mode === 'us-backtest') === (view === 'us-backtest')) query.set('symbol', symbol)
+    const sameMarket = (mode === 'us-backtest') === (view === 'us-backtest')
+    if (symbol && sameMarket && (mode === 'us-backtest' ? /^[a-z]/i : /^\d/).test(symbol)) {
+      query.set('symbol', symbol)
+      const origin = params.get('origin')
+      if (origin === 'opportunity' || origin === 'event') {
+        query.set('origin', origin === 'event' || !params.has('candidate_strategy') ? 'event' : 'opportunity')
+      }
+    }
     return '/research?' + query
   }
   if (view === 'compare') return <Compare />
@@ -70,7 +78,7 @@ export function CloseDesk({ requested, symbol }: { requested: string; symbol: st
     return '/research?' + next
   }
   return <div className="page-grid research-workspace close-desk">
-    {!lab && view !== 'watchlist' && <nav className="close-tabs" aria-label="市場探索">
+    {Object.hasOwn(pages, view) && <nav className="close-tabs" aria-label="市場研究工具">
       {Object.entries(pages).map(([key, label]) => <Link key={key} to={target(key)}
         aria-current={view === key ? 'page' : undefined}>{label}</Link>)}
     </nav>}
@@ -78,8 +86,9 @@ export function CloseDesk({ requested, symbol }: { requested: string; symbol: st
       {lab ? <StrategyLab view={view} symbol={symbol} />
         : view === 'industry' ? <Industry /> : view === 'coverage' ? <Coverage />
         : view === 'revenue' ? <MarketEvidence key={symbol} view="revenue" symbol={symbol} />
-        : view === 'disclosures' ? <Events /> : view === 'candidates' ? <Picks />
-        : view === 'chart' ? <Stock key={symbol} symbol={symbol} /> : view === 'us' ? <US key={symbol} />
+        : view === 'disclosures' ? <Events />
+        : view === 'candidates' ? params.get('list') === 'ranked' ? <Picks /> : <DailyIdeas key={scope} />
+        : view === 'chart' ? <Stock key={symbol} symbol={symbol} /> : view === 'us' ? <US />
         : view === 'watchlist' ? <ResearchWatchlist /> : <DailyBrief />}
     </Suspense>
   </div>

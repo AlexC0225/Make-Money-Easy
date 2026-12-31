@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { ArrowUpRight, ChevronLeft, ChevronRight, X } from 'lucide-react'
-import { isApiError, request } from '../../api/client'
 import type { AssetOwner, AssetPosition } from '../portfolio/assetTypes'
-import { holdingKey, insightKey, useHoldingInsights, type HoldingPlan, type HoldingReading } from './holdingInsights'
+import { holdingKey, rules, useHoldingInsights, type ExitRule, type HoldingPlan, type HoldingReading } from './holdingInsights'
+import { useSavePlan } from './holdingPlan'
+import { PlanVersions } from './PlanVersions'
 import { ResearchReport } from './ResearchReport'
 import './HoldingDrawer.css'
 
@@ -26,35 +26,22 @@ const responses = [
 const number = (value: number) => value.toLocaleString('zh-TW', { maximumFractionDigits: 10 })
 
 function PlanFields({ owner, position, reading, importedAt }: Subject & { reading: HoldingReading; importedAt: string }) {
-  const client = useQueryClient()
   // Keep the revision with the form to avoid overwriting changes from another tab.
   const [original, setOriginal] = useState(() => ({ importedAt, version: reading.version }))
   const [plan, setPlan] = useState<HoldingPlan>(() => reading.plan ?? {
     reasons: [], thesis: '', review: '', invalidation: '', response: 'trim',
   })
-  const save = useMutation({
-    mutationFn: () => request<{ version: string }>('/personal-assets/plan', {
-      method: 'PUT', body: JSON.stringify({
-        owner, currency: position.currency, symbol: position.symbol, plan,
-        imported_at: original.importedAt, version: original.version ?? null,
-      }),
-    }),
-    onSuccess: async result => {
-      setOriginal(previous => ({ ...previous, version: result.version }))
-      await client.invalidateQueries({ queryKey: insightKey })
-      client.removeQueries({ queryKey: ['personal-assets', 'research', position.currency, position.symbol, owner], type: 'inactive' })
-    },
-    onError: async error => {
-      if (isApiError(error) && error.status === 409) {
-        await client.invalidateQueries({ queryKey: ['personal-assets'] })
-      }
-    },
-  })
+  const save = useSavePlan(owner, position)
   function change(fields: Partial<HoldingPlan>) {
     save.reset()
     setPlan(current => ({ ...current, ...fields }))
   }
-  return <form onSubmit={event => { event.preventDefault(); if (!save.isPending) save.mutate() }}>
+  return <form onSubmit={event => {
+    event.preventDefault()
+    if (!save.isPending) save.mutate({ plan, ...original }, {
+      onSuccess: result => setOriginal(previous => ({ ...previous, version: result.version })),
+    })
+  }}>
     <fieldset disabled={save.isPending}>
       <section className="hd-part">
         <div className="hd-line"><h3>我的買入理由</h3><small>可複選</small></div>
@@ -68,17 +55,27 @@ function PlanFields({ owner, position, reading, importedAt }: Subject & { readin
         <label>失效條件<input maxLength={300} value={plan.invalidation} placeholder="什麼情況會讓你改變看法？" onChange={e => change({ invalidation: e.target.value })} /></label>
       </section>
       <section className="hd-part">
+        <label>個人退出條件
+          <select value={plan.exit_rule ?? ''} onChange={e => change({ exit_rule: (e.target.value || null) as ExitRule | null })}>
+            <option value="">只提醒，不判定退出</option>
+            {Object.entries(rules).map(([value, label]) => <option key={value} value={value}>收盤低於{label}</option>)}
+          </select>
+        </label>
+        <small>僅套用於 {owner} 的 {position.symbol}。前期低點不含當天，均線含當天。資料不足會暫停判讀。</small>
         <h3>技術條件觸發時的計畫</h3>
         {responses.map(([value, label, hint]) => <label key={value} className="hd-option">
           <input type="radio" name="response" checked={plan.response === value} onChange={() => change({ response: value })} />
           <span>{label}<small>{hint}</small></span></label>)}
       </section>
     </fieldset>
+    <PlanVersions owner={owner} position={position} current={reading.version} />
     <footer>
       {save.error && <p role="alert">{save.error.message} 請關閉後重新檢查資料。</p>}
       {save.isSuccess && <p role="status">已儲存至 {owner} 的持有計畫。</p>}
       <div className="hd-line"><small>只記錄計畫，不會下單。</small>
-      <button type="submit" className="hd-save" disabled={save.isPending}>{save.isPending ? '儲存中…' : '儲存計畫'}</button></div>
+      <button type="submit" className="hd-save" disabled={save.isPending}>
+        {save.isPending ? '儲存中…' : plan.exit_rule && plan.exit_rule !== reading.plan?.exit_rule ? '確認條件並儲存計畫' : '儲存計畫'}
+      </button></div>
     </footer>
   </form>
 }

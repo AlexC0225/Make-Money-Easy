@@ -6,8 +6,8 @@ from backend.services.backtests.backtest_performance import build_performance_re
 from backend.strategies.base import StrategySignal
 
 
-def build_buy_and_hold_benchmark(spec, stocks, prices, start_indices, settings, data_version):
-    first_date = min(prices[code][index].trade_date for code, index in start_indices.items())
+def build_buy_and_hold_benchmark(spec, stocks, prices, start_indices, settings, data_version, sessions):
+    first_date = sessions[0]
     allocation = spec.initial_cash / len(spec.codes)
     policy = {
         'id': 'initial_equal_weight_buy_and_hold_v1', 'version': 1,
@@ -29,13 +29,13 @@ def build_buy_and_hold_benchmark(spec, stocks, prices, start_indices, settings, 
     result = run_daily_backtest(
         benchmark_spec, stocks, prices, start_indices, settings,
         lambda code, window, position: StrategySignal(policy['id'], 'HOLD', '持有至期末', window[-1].trade_date),
-        initial_orders=orders, buy_budget_per_stock=allocation,
+        sessions=sessions, initial_orders=orders, buy_budget_per_stock=allocation,
     )
     result['execution_policy'] = {**result['execution_policy'],
                                   'signal_cutoff': 'precommitted_initial_allocation',
                                   'execution_timing': 'initial_session_open',
                                   'label': '期初預先決定等額配置，首日開盤嘗試買入',
-                                  'id': policy['id']}
+                                  'id': policy['id'], 'version': policy['version']}
     result.update(policy=policy, data_version=data_version, execution_timing='initial_session_open')
     result['performance'] = build_performance_report(result)
     return result

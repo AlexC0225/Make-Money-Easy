@@ -65,7 +65,7 @@ export function SelectionWorkspace() {
     setParams(next, { replace: true })
   }
   return <section className="close-opportunities">
-    <div className="close-line"><h1>今日機會</h1><ScopePicker /></div>
+    <div className="close-line"><h1>全部台股策略命中</h1><Link to="/research?view=candidates">返回今日機會</Link><ScopePicker /></div>
     {coverage.error && <p role="alert">無法核對最新日線。<button onClick={() => void coverage.refetch()}>重試</button></p>}
     {data && <>
       <p>{data.as_of} {data.selection_eligible} 檔可選，{data.matched} 檔符合至少一套條件。
@@ -84,7 +84,7 @@ export function SelectionWorkspace() {
     </>}
     {loading ? <p role="status">整理今日機會…</p> : data && <>
       <div className="pick-filters">
-        <input aria-label="搜尋今日機會" placeholder="名稱或代碼" value={term} onChange={e => { setTerm(e.target.value); setLimit(3) }} />
+        <input aria-label="搜尋台股策略命中" placeholder="名稱或代碼" value={term} onChange={e => { setTerm(e.target.value); setLimit(3) }} />
         <select aria-label="篩選規則" value={filter} onChange={e => { setFilter(e.target.value); setLimit(3) }}>
           <option value="">全部規則</option>
           {Object.entries(coverageRules).map(([key, name]) => <option key={key} value={key}>{name}</option>)}

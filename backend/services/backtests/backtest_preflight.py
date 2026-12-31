@@ -4,7 +4,9 @@ from math import isfinite
 
 from backend.services.market import daily_data_readiness
 from backend.services.market.daily_data_readiness import confirmed_daily_source
-from backend.services.market.trading_calendar_service import TradingCalendarService, TradingCalendarServiceError
+from backend.services.market.trading_calendar_service import (
+    TradingCalendarService, TradingCalendarServiceError, required_sessions,
+)
 
 
 UNIVERSE_NOTICE = '固定股票池；未提供歷史時點股票池，不能宣稱排除存活者與選樣偏差。'
@@ -15,6 +17,38 @@ def complete_prices(bar) -> bool:
                 for value in (bar.open_price, bar.high_price, bar.low_price, bar.close_price))
             and bar.low_price <= min(bar.open_price, bar.close_price)
             and bar.high_price >= max(bar.open_price, bar.close_price))
+
+
+def _execution_sessions(spec, rows, prices, calendar, through):
+    """Use one exchange calendar for preflight, orders and the benchmark, even on a gap for every code."""
+    if not rows:
+        return []
+    observed = {row['code']: {bar.trade_date for bar in prices[row['code']]} for row in rows}
+    first = min(spec.start_date, *(min(days) for days in observed.values()))
+    try:
+        days = required_sessions(first, through, 0, calendar, set().union(*observed.values()))
+    except TradingCalendarServiceError:
+        for row in rows:
+            row['status'] = 'unavailable'
+            row['reason_codes'].append('calendar_unavailable')
+            row['reasons'].append('無法確認交易日曆，請重試預檢。')
+        return []
+    scheduled = set(days)
+    for row in rows:
+        dates = observed[row['code']]
+        if dates - scheduled:
+            row['status'] = 'unavailable'
+            row['reason_codes'].append('off_calendar_prices')
+            row['reasons'].append('日線包含交易日曆以外的日期，請先核對資料。')
+        start = min(spec.start_date, min(dates))
+        row['missing_dates'] = [day.isoformat() for day in days if day >= start and day not in dates]
+        if row['missing_dates']:
+            if row['status'] != 'unavailable':
+                row['status'] = 'limited'
+            row['reason_codes'].append('missing_sessions')
+            row['reasons'].append('行情缺少交易日。當日委託會跳過，持有部位沿用最後估值。補足連續日線前無法檢查進出場。')
+    start = min(row['effective_start'] for row in rows)
+    return [day for day in days if day.isoformat() >= start]
 
 
 def assess_backtest_data(spec, strategy, stocks, prices):
@@ -72,26 +106,6 @@ def assess_backtest_data(spec, strategy, stocks, prices):
                            reasons=['暖機使有效起點延後；要求區間並非完整測試期間。'])
             series = series[first_input:]
             eligible_prices[code] = series
-            cursor = min(spec.start_date, series[0].trade_date)
-            dates = {bar.trade_date for bar in series}
-            try:
-                missing = []
-                while cursor <= completed_through:
-                    if calendar.is_trading_day(cursor) and cursor not in dates:
-                        missing.append(cursor)
-                    cursor += timedelta(days=1)
-                if missing:
-                    closed = calendar.confirmed_closures(missing)
-                    row['missing_dates'] = [day.isoformat() for day in missing if day not in closed]
-            except TradingCalendarServiceError:
-                row.update(status='unavailable')
-                row['reason_codes'].append('calendar_unavailable')
-                row['reasons'].append('無法確認交易日曆，請重試預檢。')
-            if row['missing_dates']:
-                if row['status'] != 'unavailable':
-                    row['status'] = 'limited'
-                row['reason_codes'].append('missing_sessions')
-                row['reasons'].append('行情缺少交易日；不補價，依保存的成交政策處理，不能視為完整期間。')
             row['invalid_price_dates'] = [bar.trade_date.isoformat() for bar in series if not complete_prices(bar)]
             if row['invalid_price_dates']:
                 invalid_closes = any(bar.close_price is None or not isfinite(bar.close_price) or bar.close_price <= 0 for bar in series)
@@ -132,11 +146,12 @@ def assess_backtest_data(spec, strategy, stocks, prices):
                 row['reasons'].append('包含零量或已知不可交易日期；保留資料並依成交政策拒單，不將它們當成缺值補齊。')
         rows.append(row)
     usable = [row for row in rows if row['effective_start']]
-    report = dict(can_run=bool(rows) and all(row['status'] != 'unavailable' for row in rows),
+    sessions = _execution_sessions(spec, usable, eligible_prices, calendar, completed_through)
+    report = dict(can_run=bool(sessions) and all(row['status'] != 'unavailable' for row in rows),
                   completed_through=completed_through.isoformat() if completed_through else None,
                   strategy_name=strategy.name, strategy_version=strategy.version,
                   requested_start=spec.start_date.isoformat(), requested_end=spec.end_date.isoformat(),
                   effective_start=min((row['effective_start'] for row in usable), default=None),
                   effective_end=max((row['effective_end'] for row in usable), default=None),
                   universe_notice=UNIVERSE_NOTICE, stocks=rows)
-    return report, start_indices, eligible_prices
+    return report, start_indices, eligible_prices, sessions

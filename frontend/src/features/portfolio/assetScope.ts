@@ -16,6 +16,9 @@ export function useAssetScope() {
       updated.delete('account')
       updated.delete('detail')
       updated.delete('edit')
+      if (updated.get('view') === 'candidates' && updated.has('origin')) {
+        for (const key of ['symbol', 'market', 'origin', 'candidate_strategy']) updated.delete(key)
+      }
       updated.set('owner', next)
       return updated
     }, { replace: true })

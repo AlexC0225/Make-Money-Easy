@@ -75,6 +75,7 @@ def test_preflight_names_missing_sessions_and_unusable_members_of_the_requested_
     created = client.post('/api/v1/backtests/run', json=payload)
     assert created.status_code == 201, created.text
     assert created.json()['experiment']['data_preflight']['stocks'][0]['missing_dates'] == ['2025-10-01']
+    assert created.json()['result']['signals'] == []
 
 
 def test_preflight_does_not_treat_unfinished_today_as_a_completed_backtest_day(client, market_clock):

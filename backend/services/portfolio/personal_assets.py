@@ -317,10 +317,31 @@ def read_assets():
     if snapshot is None:
         return dict(snapshot=None, stale=False)
     snapshot.pop('_share_history', None)
+    return dict(snapshot=snapshot, stale=snapshot_stale(snapshot))
+
+
+def snapshot_stale(snapshot):
     oldest = _timestamp(snapshot['imported_at'])
     if snapshot['sheet_modified_at']:
         oldest = min(oldest, _timestamp(snapshot['sheet_modified_at']))
-    return dict(snapshot=snapshot, stale=datetime.now(timezone.utc) - oldest > timedelta(hours=48))
+    return datetime.now(timezone.utc) - oldest > timedelta(hours=48)
+
+
+def sync_attempt(snapshot):
+    """Only expose attempt status and time, never the connector's diagnostic fields."""
+    path = SNAPSHOT_PATH.with_name('sheet-sync-status.json')
+    try:
+        result = json.loads(path.read_text(encoding='utf-8-sig'))
+        status = result['status']
+        checked = _timestamp(result['checked_at'])
+        if status not in ('ok', 'error') or checked > datetime.now(timezone.utc):
+            raise ValueError
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, KeyError, TypeError, AssetError):
+        return dict(status='unknown', checked_at=None, failed=False)
+    newer = not snapshot or checked >= _timestamp(snapshot['imported_at'])
+    return dict(status=status, checked_at=checked.isoformat(), failed=status == 'error' and newer)
 
 
 def _annotations_path():

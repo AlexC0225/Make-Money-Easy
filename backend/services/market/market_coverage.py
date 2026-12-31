@@ -142,7 +142,8 @@ def _summary(rows):
 
 def market_coverage(db: Session) -> MarketCoverageRead:
     now = daily_data_readiness.market_now()
-    stocks = {s.id: s for s in db.scalars(select(Stock).order_by(Stock.code))}
+    stocks = {s.id: s for s in db.scalars(select(Stock).order_by(Stock.code))
+              if s.market != 'UNKNOWN' or s.code[:1].isdigit()}
     history = _history(db, now.date())
     warning = None
     dates = []

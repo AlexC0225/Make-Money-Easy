@@ -1,5 +1,6 @@
 import { useSession } from '../../shared/session/session'
 import { useCapital } from './capital'
+import { OpportunityContext } from '../strategies/OpportunityContext'
 import { CapitalInput } from './CapitalInput'
 import { coverageRules } from '../market/coverage'
 import { StockAutocompleteInput } from '../../shared/ui/StockAutocompleteInput'
@@ -110,6 +111,13 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
     return { ...initial, code: candidateSource?.stock_code ?? initialCode, strategy_name: initialStrategy || initial.strategy_name }
   })
   const [useSaved, setUseSaved] = useState(!!candidateSource)
+  const [routeCode, setRouteCode] = useState(initialCode)
+  if (routeCode !== initialCode) {
+    setRouteCode(initialCode)
+    if (!candidateSource && initialCode !== form.code) {
+      setForm({ ...form, code: initialCode, portfolio_mode: false })
+    }
+  }
   const [progress, setProgress] = useState('')
   const [lookback, setLookback] = useState(candidateSource ? 'custom' : '12')
   const navigate = useNavigate()
@@ -164,8 +172,10 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
   if (local && !budget.custom) {
     delete preflightPayload.initial_cash
     preflightPayload.cash_scope = budget.scope
+    preflightPayload.expected_cash = budget.amount
   }
   const preflightMutation = useMutation({
+    onError: error => budget.refreshOnConflict(error),
     mutationFn: async ({ payload, fill }: { payload: BacktestRunPayload; fill: boolean }) => {
       const fills: HistoryFill[] = []
       if (fill) {
@@ -192,6 +202,7 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
     ? preflightMutation.error.detail : preflightMutation.error?.message
 
   const runBacktestMutation = useMutation({
+    onError: error => budget.refreshOnConflict(error),
     mutationFn: (payload: BacktestRunPayload) => {
       const request = { ...payload, user_id: activeUserId ?? undefined }
       return submitWithIdentity(activeUserId, backtestSubmissionIntent(request), (key) => api.submitBacktestJob(request, key))
@@ -284,11 +295,12 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
   const hasHistory = pageResults.length > 0 || Boolean(beforeId)
   async function verifyAndRun(fill: boolean) {
     if (!validPlan || busy) return
+    const originUrl = window.location.href
     const payload = fill ? { ...preflightPayload, source_candidate_batch_id: undefined } : preflightPayload
     if (fill) setUseSaved(false)
     try {
       const { report } = await preflightMutation.mutateAsync({ payload, fill })
-      if (report.can_run) runBacktestMutation.mutate(payload)
+      if (report.can_run && window.location.href === originUrl) runBacktestMutation.mutate(payload)
     } catch {
       // The preflight mutation exposes its error alongside the original inputs.
     }
@@ -298,6 +310,7 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
     if (resultOpen || candidateSource || searchParams.get('symbol') === code) return
     const next = new URLSearchParams(searchParams)
     next.set('symbol', code)
+    next.delete('origin')
     setSearchParams(next, { replace: true })
   }
   const localForm = local && <section className="lab-plan">
@@ -312,7 +325,10 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
                 setForm({ ...form, code: event.target.value })} /></label>
               : <label>台股名稱或代碼<StockAutocompleteInput value={form.code} placeholder="輸入名稱或代碼"
                   onChange={value => setForm(prev => ({ ...prev, code: value }))}
-                  onResolved={stock => chooseSymbol(stock.code)} /></label>}
+                  onResolved={stock => {
+                    const value = form.code.trim()
+                    if (value === stock.name || value.toUpperCase() === stock.code) chooseSymbol(stock.code)
+                  }} /></label>}
               <label>回溯期間
                 <select aria-label="回溯期間" value={lookback} onChange={(event) => {
                   const next = event.target.value
@@ -444,7 +460,9 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
               {fill.remaining > 0 && <p role="alert">仍有 {fill.remaining} 個交易日缺少可用行情。請核對下方有效區間。{fill.unavailable_months.length > 0 && ` 來源未提供完整資料的月份有 ${fill.unavailable_months.join('、')}。`}</p>}
             </div>)}
             {defaultTargetsQuery.error ? <p className="error-text">{defaultTargetsQuery.error.message}</p> : null}
-            {preflightMatchesForm && preflightError ? <p role="alert">{preflightError}</p> : null}
+            {preflightError && (preflightMatchesForm ||
+              (isApiError(preflightMutation.error) && preflightMutation.error.status === 409)) &&
+              <p role="alert">{preflightError}</p>}
 
     {preflightReport && !preflightReport.can_run && <BacktestDataPreflight report={preflightReport} />}
     {runBacktestMutation.error && <p role="alert">{isApiError(runBacktestMutation.error)
@@ -453,6 +471,7 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
 
   return (
     <div className={local ? 'page-grid tw-lab' : 'page-grid'}>
+      {local && <OpportunityContext symbol={form.code} />}
       {local ? (resultOpen ? <details key={selectedJobId ?? resultId} className="lab-fold">
         <summary>調整條件，建立新驗證</summary>{localForm}</details> : localForm) : <>
       <section className="hero-strip">

@@ -22,6 +22,6 @@ export function useDeskPositions() {
   const positions = account.owners.flatMap(owner =>
     (assets.data?.snapshot?.summaries[owner].positions ?? []).map(position => ({ owner, position })))
   const held = new Set(positions.flatMap(({ position }) => position.currency === 'TWD' ? [position.symbol] : []))
-  const watching = new Set(watch.data?.map(stock => stock.code) ?? [])
+  const watching = new Set(watch.data?.filter(stock => stock.market !== 'US').map(stock => stock.code) ?? [])
   return { ...account, assets, watch, positions, held, watching }
 }

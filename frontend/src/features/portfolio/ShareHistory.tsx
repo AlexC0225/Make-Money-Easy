@@ -1,49 +1,19 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { RefreshCw } from 'lucide-react'
 import { isApiError, request } from '../../api/client'
 import { useAssetScope, type AssetScope } from './assetScope'
-import { useSession } from '../../shared/session/session'
-import type { AssetOwner, Currency } from './assetTypes'
+import { labels, shares, useShareHistory, type Change, type History } from './shareHistoryData'
+import type { Currency } from './assetTypes'
 import './ShareHistory.css'
 
-const labels = ['待確認', '買進', '賣出', '移轉', '拆併股或配股', '資料更正'] as const
 const accounts = ['CCC', 'YA'] as const
 const timeFormat = new Intl.DateTimeFormat('zh-TW', {
   timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit',
   hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit',
 })
 
-type Holding = { currency: Currency; symbol: string; shares: string }
-type Change = {
-  id: string
-  owner: AssetOwner
-  currency: Currency
-  symbol: string
-  imported_at: string
-  previous_at: string
-  before: string | null
-  after: string | null
-  delta: string | null
-  annotation: typeof labels[number]
-}
-type History = {
-  count: number
-  baseline: { imported_at: string; positions: Record<AssetOwner, Holding[]> } | null
-  latest_at: string | null
-  sheet_modified_at: string | null
-  events: Change[]
-}
-
 function timestamp(stamp: string) {
   return timeFormat.format(new Date(stamp))
-}
-
-// Keep exact share counts, including fractional changes beyond JS number precision.
-function shares(value: string | null) {
-  if (value === null) return '未列出'
-  const [whole, decimals = ''] = value.split('.')
-  const fraction = decimals.replace(/0+$/, '')
-  return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (fraction ? '.' + fraction : '') + ' 股'
 }
 
 function difference(change: Change) {
@@ -75,15 +45,8 @@ function Baseline({ data, scope, expanded }: { data: NonNullable<History['baseli
 
 export function ShareHistory() {
   const [scope, setScope] = useAssetScope()
-  const { user, localPersonalMode } = useSession()
+  const { query, queryKey, user, localPersonalMode } = useShareHistory()
   const client = useQueryClient()
-  const queryKey = ['personal-assets', 'history', user?.id] as const
-  const query = useQuery({
-    queryKey,
-    queryFn: ({ signal }) => request<History>('/personal-assets/history', { signal, cache: 'no-store' }),
-    enabled: !!user && localPersonalMode,
-    retry: false, gcTime: 0, refetchOnWindowFocus: 'always', refetchInterval: 60_000,
-  })
   const note = useMutation({
     mutationFn: ({ event, value }: { event: Change; value: string }) =>
       request<Pick<Change, 'id' | 'annotation'>>('/personal-assets/history/annotation', {

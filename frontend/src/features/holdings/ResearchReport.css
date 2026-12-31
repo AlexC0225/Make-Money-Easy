@@ -65,3 +65,10 @@
   .rr .rr-source { padding:12px; }
   .rr .rr-button { padding:8px 10px; }
 }
+.rr-observations > div {
+  padding: 10px 0;
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.rr-observations a { margin-inline-start: 6px; }

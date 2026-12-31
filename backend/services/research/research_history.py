@@ -13,7 +13,7 @@ from backend.services.market.instrument_currency import FOREIGN_ETF_REASON, is_f
 from backend.services.backtests.backtest_preflight import complete_prices
 from backend.services.market.daily_data_readiness import DailyDataReadiness, confirmed_daily_source
 from backend.services.research.strategy_service import StrategyService
-from backend.services.market.trading_calendar_service import TradingCalendarService
+from backend.services.market.trading_calendar_service import TradingCalendarService, required_sessions
 from backend.services.market.twstock_client import TwStockClientError
 
 
@@ -39,27 +39,6 @@ def _valid_bar(bar):
 def _keep_existing(bar, now):
     return (bar.trading_status in ('suspended', 'not_tradable', 'delisted')
             or (_valid_bar(bar) and confirmed_daily_source(bar, now)))
-
-
-def required_sessions(start, through, warmup, calendar, stored):
-    # Walk backwards over exchange sessions, including the first requested day as one observation.
-    cursor = through
-    sessions = []
-    remaining = warmup
-    while True:
-        block = []
-        while cursor >= start or remaining > 0:
-            if calendar.is_trading_day(cursor):
-                block.append(cursor)
-                if cursor < start:
-                    remaining -= 1
-            cursor -= timedelta(days=1)
-        missing = [day for day in block if day not in stored]
-        closed = calendar.confirmed_closures(missing) if missing else set()
-        sessions.extend(day for day in block if day not in closed)
-        remaining = sum(day < start for day in closed)
-        if not remaining:
-            return sorted(sessions)
 
 
 def prepare_history(db, client, request: HistoryRequest):

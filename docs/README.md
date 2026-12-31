@@ -16,7 +16,7 @@
 - [日常使用與模擬交易](guides/workspace.md)說明選股、回測、記錄決策和原有技術策略的操作順序。
 - [試算表資產](guides/personal-assets.md)說明 CCC、YA 的分帳計算、匯入驗證和股數變動。
 - [持股研究](guides/investment-analysis.md)說明如何記錄持有理由、追蹤風險，以及[何時使用 ChatGPT](guides/chatgpt-research.md)。
-- [今日盤後與研究清單](guides/selection.md)說明如何檢查持股、事件與入選理由。[選股規則](guides/selection-rules.md)列出每套規則的門檻、風險與限制。
+- [市場盤後與今日機會](guides/selection.md)說明如何檢查持股、事件與入選理由。[選股規則](guides/selection-rules.md)列出每套規則的門檻、風險與限制。
 - [逐日策略驗證](guides/strategy-validation.md)重建資金和部位變化。[技術分析與退出條件](guides/technical-review.md)列出技術策略的進出場規則。
 - [美股個股研究](guides/us-research.md)說明資料來源、匯入與回測假設。常用詞可查[領域詞彙](reference/glossary.md)。
 

@@ -533,6 +533,7 @@ export type BacktestRunPayload = {
   end_date: string
   initial_cash?: number
   cash_scope?: CashSource['scope']
+  expected_cash?: number
   position_sizing_mode: 'fixed_shares' | 'cash_percent'
   lot_size: number
   cash_allocation_pct: number

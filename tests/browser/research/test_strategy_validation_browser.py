@@ -65,6 +65,7 @@ def test_local_daily_validation_uses_selected_cash_and_preserves_history(local_w
         panel.get_by_role('button', name='開始驗證').click()
     body = submitted.value.post_data_json
     assert body['cash_scope'] == 'both' and 'initial_cash' not in body
+    assert body['expected_cash'] == 100_142
     expect(panel.get_by_text('這段期間沒有模擬成交。', exact=True)).to_be_visible(timeout=25000)
     expect(panel.get_by_text('0 筆', exact=True)).to_be_visible()
     panel.get_by_role('button', name='前段測試', exact=True).click()

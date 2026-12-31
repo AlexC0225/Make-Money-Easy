@@ -165,6 +165,7 @@ class BacktestRunRequest(BaseModel):
     end_date: date
     initial_cash: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     cash_scope: CashScope | None = None
+    expected_cash: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     position_sizing_mode: Literal["fixed_shares", "cash_percent"] = POSITION_SIZING_FIXED_SHARES
     lot_size: int = Field(default=1000, gt=0)
     cash_allocation_pct: float = Field(default=10.0, gt=0, le=100)
