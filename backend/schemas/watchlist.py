@@ -20,3 +20,14 @@ class WatchlistItemRead(BaseModel):
     industry: str | None = None
     note: str | None = None
     created_at: datetime
+
+
+class WatchlistQuote(BaseModel):
+    market: Literal['TW', 'US']
+    code: str
+    as_of: str | None
+    close: float | None
+    change_pct: float | None
+    closes: list[float]
+    source: str
+    issue: str | None

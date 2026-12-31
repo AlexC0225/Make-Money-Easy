@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { ArrowUpRight, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -83,8 +83,9 @@ export function TradingTape() {
   const { name: marketName, city, fallback } = markets[market]
   const code = (market === 'TW' ? /^\d/ : /^[A-Z]/).test(raw) ? raw : ''
   const [last, setLast] = useState<Record<string, string>>({})
-  const [group, setGroup] = useState<typeof groups[number]>('持股')
-  const [page, setPage] = useState(0)
+  const group = params.get('group') === 'watch' ? '關注' : '持股'
+  const watchParam = group === '關注' ? '&group=watch' : ''
+  const rows = useRef<HTMLDivElement>(null)
   const holdings = positions.filter(({ position }) => position.currency === (market === 'TW' ? 'TWD' : 'USD'))
     .map(({ position, owner }) => instrumentOf(position.symbol, position.currency, info.insights[holdingKey(owner, position)]?.name))
   const watched = (watch.data ?? []).filter(row => (row.market === 'US') === (market === 'US'))
@@ -92,17 +93,27 @@ export function TradingTape() {
   const items = group === '持股' ? holdings : watched
   const list = [...new Map(items.map(item => [keyOf(item), item])).values()]
   const listQuery = group === '持股' ? assets : watch
-  const pages = Math.ceil(list.length / pageSize)
-  const index = Math.min(page, Math.max(0, pages - 1))
-  const visible = list.slice(index * pageSize, (index + 1) * pageSize)
   const selected = code ? instrumentOf(code, market)
     : items[0] ?? holdings[0] ?? watched[0] ?? instrumentOf(fallback, market)
   const selection = keyOf(selected)
+  const pages = Math.ceil(list.length / pageSize)
+  const activeIndex = list.findIndex(item => keyOf(item) === selection)
+  const page = Number(params.get('tape_page'))
+  const index = Number.isInteger(page) && page > 0 && page <= pages
+    ? page - 1 : Math.floor(Math.max(0, activeIndex) / pageSize)
+  const visible = list.slice(index * pageSize, (index + 1) * pageSize)
+  useEffect(() => {
+    const strip = rows.current
+    if (!strip || strip.scrollWidth <= strip.clientWidth) return
+    const active = strip.querySelector('[aria-current]')
+    strip.scrollLeft = active ? active.getBoundingClientRect().left - strip.getBoundingClientRect().left + strip.scrollLeft : 0
+  }, [index, selection, activeIndex, group])
+  const emptyWatch = !code && group === '關注' && !watched.length
   const mine = positions.filter(({ position }) => keyOf(instrumentOf(position.symbol, position.currency)) === selection)
   const named = [...holdings, ...watched].find(row => keyOf(row) === selection && row.name && row.name !== row.symbol)
   const lookup = useQuery({
     queryKey: ['stock-search', selected.symbol], queryFn: () => api.searchStocks(selected.symbol, 10),
-    enabled: !named && selected.market === 'TW', staleTime: 60_000, retry: false,
+    enabled: !emptyWatch && !named && selected.market === 'TW', staleTime: 60_000, retry: false,
   })
   const title = named?.name || lookup.data?.find(row => row.code === selected.symbol)?.name
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000))
@@ -112,18 +123,18 @@ export function TradingTape() {
     document.addEventListener('visibilitychange', tick)
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', tick) }
   }, [])
-  const waiting = !code && (assets.isPending || watch.isPending)
+  const waiting = !code && (group === '關注' ? watch.isPending : assets.isPending || watch.isPending)
   useEffect(() => {
-    if (waiting || (code === selected.symbol && params.get('market') === selected.market)) return
+    if (waiting || emptyWatch || (code === selected.symbol && params.get('market') === selected.market)) return
     const next = new URLSearchParams(params)
     if (!code) next.delete('candidate_strategy')
     next.set('symbol', selected.symbol)
     next.set('market', selected.market)
     setParams(next, { replace: true })
-  }, [waiting, code, params, selected.symbol, selected.market, setParams])
+  }, [waiting, emptyWatch, code, params, selected.symbol, selected.market, setParams])
   const symbols = [selected, ...visible.filter(item => keyOf(item) !== selection)]
   const queries = useQueries({ queries: symbols.map(item => ({
-    ...seriesQuery(item), enabled: !waiting,
+    ...seriesQuery(item), enabled: !waiting && !emptyWatch,
     refetchInterval: inWindow(item.market, now) ? 60_000 : false as const,
   })) })
   const current = queries[0]
@@ -132,8 +143,23 @@ export function TradingTape() {
   const next = new URLSearchParams({ view: selected.market === 'TW' ? 'chart' : 'us', owner: scope, symbol: selected.symbol })
   const rule = code ? params.get('candidate_strategy') : null
   function marketUrl(tab: TapeMarket) {
-    if (tab === market) return tapeLink(selected.symbol, market, scope, rule)
-    return last[scope + tab] ?? '/research?' + new URLSearchParams({ view: 'intraday', market: tab, owner: scope })
+    if (tab === market) return '/research?' + params
+    return last[scope + group + tab] ?? '/research?' + new URLSearchParams({ view: 'intraday', market: tab, owner: scope }) + watchParam
+  }
+  function switchGroup(value: typeof groups[number]) {
+    if (group === value) return
+    const target = new URLSearchParams({ view: 'intraday', market, owner: scope })
+    if (value === '關注') target.set('group', 'watch')
+    if ((value === '關注' ? watched : holdings).some(item => keyOf(item) === selection)) {
+      target.set('symbol', selected.symbol)
+      if (rule) target.set('candidate_strategy', rule)
+    }
+    setParams(target)
+  }
+  function setPage(pageIndex: number) {
+    const target = new URLSearchParams(params)
+    target.set('tape_page', String(pageIndex + 1))
+    setParams(target, { replace: true })
   }
   if (rule) next.set('candidate_strategy', rule)
   return <div className="tape">
@@ -143,20 +169,19 @@ export function TradingTape() {
           {(['TW', 'US'] as const).map(tab => <Link key={tab} to={marketUrl(tab)}
             aria-current={market === tab ? 'page' : undefined} onClick={() => {
               if (tab === market) return
-              setLast({ ...last, [scope + market]: tapeLink(selected.symbol, market, scope, rule) })
-              setPage(0)
+              setLast({ ...last, [scope + group + market]: marketUrl(market) })
             }}>{markets[tab].name}</Link>)}
         </nav>
         <ScopePicker />
       </div>
       <div role="group" className="tape-groups" aria-label="看盤清單">
         {groups.map(value => <button type="button" key={value} aria-pressed={group === value}
-          onClick={() => { setGroup(value); setPage(0) }}>{value}</button>)}
+          onClick={() => switchGroup(value)}>{value}</button>)}
       </div>
       {listQuery.isPending ? <p role="status">讀取清單中…</p> : listQuery.isError ?
         <button type="button" onClick={() => void listQuery.refetch()}>清單暫時無法載入，重試</button>
         : !list.length && <p>目前沒有{marketName}{group}。可用上方搜尋開啟走勢。</p>}
-      <div className="tape-rows">
+      <div className="tape-rows" ref={rows}>
         {visible.map(row => {
           const q = queries[symbols.findIndex(item => keyOf(row) === keyOf(item))]
           const d = q.data
@@ -164,7 +189,7 @@ export function TradingTape() {
           const active = keyOf(row) === selection
           const late = d && inWindow(market, now) && now - d.as_of >= 180
           const quoteTime = d && clockTime(d.as_of, d.timezone)
-          return <Link key={keyOf(row)} className="tape-row" to={tapeLink(row.symbol, row.market, scope, active ? rule : null)}
+          return <Link key={keyOf(row)} className="tape-row" to={tapeLink(row.symbol, row.market, scope, active ? rule : null) + watchParam}
             title={d && [d.source, d.session_date, quoteTime, city + '時間'].join(' ')}
             aria-current={active ? 'true' : undefined}>
             <span><b>{row.symbol}</b><small className={late ? 'tape-late' : undefined}>
@@ -182,6 +207,8 @@ export function TradingTape() {
       </div>}
       <small className="tape-hint">清單顯示{marketName}最近交易日的價格與漲跌，報價可能延遲。按 / 搜尋。</small>
     </aside>
+    {waiting ? <p role="status">讀取分時走勢中…</p> : emptyWatch ?
+      <Link to={'/research?view=watchlist&owner=' + scope + '&watch_market=' + market}>管理關注清單 →</Link> : <>
     <section className="tape-main" aria-label="分時行情">
       <header>
         <div className="tape-row">
@@ -241,5 +268,6 @@ export function TradingTape() {
       </section>
       {!data && <Link to={'/research?' + next}>查看日線與判讀 ↗</Link>}
     </aside>
+    </>}
   </div>
 }

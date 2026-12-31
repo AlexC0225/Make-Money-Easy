@@ -38,7 +38,7 @@ function DecisionActions({ idea, previous }: { idea: Idea; previous?: Decision }
       <TestIdea idea={idea} owner={scope} />
     </div>
     {change.error && <p role="alert">{errorText(change.error)}</p>}
-    {last && <p role="status">{scopeName(scope)} 已{last.action === 'track' ? '記下追蹤' : '略過這次線索'}，保留當時依據。 <Link to={'/research?view=watchlist&owner=' + scope}>查看決策</Link></p>}
+    {last && <p role="status">{scopeName(scope)} 已{last.action === 'track' ? '記下追蹤' : '略過這次線索'}，保留當時依據。 <Link to={'/research?view=watchlist&owner=' + scope + '#decisions'}>查看決策</Link></p>}
     <small>追蹤會加入共用關注，略過只記錄這次決定。驗證僅帶入標的、帳戶和可對照的規則，量比、開盤區間和試算預算不會自動套用。</small>
   </section>
 }
@@ -131,7 +131,7 @@ function IdeaList({ data }: { data: Screen }) {
       <DecisionActions idea={selected} previous={records.find(r => r.evidence.revision === selected.revision)} />
     </article> : explicit ? <article role="status"><h2>原本選取的標的已離開清單</h2>
       <p>資料、篩選或帳戶已改變。請重新選擇標的，或到關注與決策核對當時依據。</p>
-      <Link to="/research?view=watchlist">查看歷史決策 →</Link>
+      <Link to="/research?view=watchlist#decisions">查看歷史決策 →</Link>
     </article> : <article><h2>可以先結束今天的研究</h2>
       <p>不必湊足三檔。若想了解行情，可查看市場盤後或展開其他線索。</p>
       <Link to="/research?view=market">市場盤後 →</Link>

@@ -3,11 +3,21 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.api.deps import get_db_session, get_twstock_client, require_member, owned_user_id
-from backend.schemas.watchlist import WatchlistCreateRequest, WatchlistItemRead
+from backend.schemas.watchlist import WatchlistCreateRequest, WatchlistItemRead, WatchlistQuote
 from backend.services.market.twstock_client import TwStockClient
+from backend.services.research.watchlist_quotes import watchlist_quotes
 from backend.services.research.watchlist_service import WatchlistService, WatchlistServiceError
 
 router = APIRouter(prefix="/watchlist", tags=["watchlist"])
+
+
+@router.get('/quotes')
+def list_watchlist_quotes(
+    user_id: int | None = Query(default=None, ge=1),
+    db: Session = Depends(get_db_session),
+    member=Depends(require_member),
+) -> list[WatchlistQuote]:
+    return watchlist_quotes(db, owned_user_id(member, user_id))
 
 
 @router.get('/exclusions')

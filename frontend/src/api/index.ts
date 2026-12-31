@@ -44,6 +44,7 @@ import type {
   SyncTargetPreview,
   UserProfile,
   WatchlistItem,
+  WatchQuote,
 } from './contracts'
 
 export const api = {
@@ -187,6 +188,8 @@ export const api = {
     }),
   getMarketOverview: (limit = 10) =>
     request<MarketOverview>('/market/overview', { params: { limit } }),
+  getWatchQuotes: (userId: number, signal: AbortSignal) =>
+    request<WatchQuote[]>('/watchlist/quotes', { params: { user_id: userId }, signal, cache: 'no-store' }),
   getWatchlist: (userId: number) =>
     request<WatchlistItem[]>('/watchlist', { params: { user_id: userId } }),
   addWatchlist: (userId: number, code: string, note?: string, market: 'TW' | 'US' = 'TW') =>

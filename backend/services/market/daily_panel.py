@@ -23,7 +23,7 @@ def _reported_days(db, start, cutoff, now):
     return {row.trade_date for row in rows if confirmed_daily_source(row, now)}
 
 
-def sessions(db, ids, count, now):
+def sessions(db, ids, count, now, *, local_only=False):
     cutoff = now.date() - timedelta(days=now.time() < DailyDataReadiness.SOURCE_EXPECTED_TIME)
     start = cutoff - timedelta(days=3 * count)
     observed = set(db.scalars(select(DailyPrice.trade_date).distinct().where(
@@ -65,6 +65,11 @@ def sessions(db, ids, count, now):
             if receipt and day <= receipt[0]:
                 if day in receipt[1]:
                     dates.append(day)
+                continue
+            if local_only:
+                # Without a local closure receipt, leave missing weekdays as gaps.
+                # Never request a holiday calendar during a watchlist read.
+                dates.append(day)
                 continue
             if reported is None:
                 reported = _reported_days(db, earliest, cutoff, now)

@@ -49,17 +49,17 @@ def _suffix(bars):
     return result[::-1]
 
 
-def _tw_prices(db, stocks, evidence, now, lookback):
+def load_tw_prices(db, stocks, evidence, now, lookback, *, local_only=False):
     if not stocks:
         return
     try:
-        days = daily_panel.sessions(db, list(stocks), lookback, now)
+        days = daily_panel.sessions(db, list(stocks), lookback, now, local_only=local_only)
     except daily_panel.MarketUnavailable:
         return
     except TradingCalendarServiceError:
         # Older calendars may be unavailable. Still check the shorter support window if possible.
         if lookback > 21:
-            return _tw_prices(db, stocks, evidence, now, 21)
+            return load_tw_prices(db, stocks, evidence, now, 21, local_only=local_only)
         for stock in stocks.values():
             evidence[stock.code].issue = '台股交易日曆未確認。'
         return
@@ -134,7 +134,7 @@ def taiwan_evidence(db, symbols, now, lookback):
                 row.instrument_type = 'EQUITY'
             row.event_issue = '此標的不在已確認的上市公司重大訊息範圍。'
         row.event_scope = row.event_issue or ''
-    _tw_prices(db, active, rows, now, lookback)
+    load_tw_prices(db, active, rows, now, lookback)
     _tw_events(listed, rows, now)
     return rows
 

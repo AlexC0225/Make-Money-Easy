@@ -192,6 +192,72 @@ def test_intraday_market_switch_isolates_holdings_and_polling(local_workspace, b
     assert not opportunities
 
 
+def test_watch_link_follows_symbol_page_market_and_group(local_workspace, browser_page):
+    from playwright.sync_api import expect
+    from backend.services.portfolio import personal_assets
+    from tests.portfolio.test_personal_assets import example
+
+    personal_assets.import_google(example())
+    page, url = browser_page
+    now = datetime(2026, 12, 30, 18, tzinfo=ZoneInfo('Asia/Taipei'))
+    page.clock.set_fixed_time(now)
+    calls = []
+    watched = [dict(code=s, market='US', name=s) for s in ('ABC', 'DEF', 'GHI', 'JKL', 'MNO', 'BRK-B')]
+    watched.append(dict(code='2454', market='TSEC', name='測試 2454'))
+
+    def quote(route):
+        query = dict(parse_qsl(urlsplit(route.request.url).query))
+        instrument = query['market'], query['symbol']
+        calls.append(instrument)
+        route.fulfill(json=session(now, *instrument))
+
+    page.route('**/market/intraday?*', quote)
+    page.route('**/watchlist?*', lambda route: route.fulfill(json=watched))
+    page.route('**/stocks/search?*', lambda route: route.fulfill(json=[]))
+    page.set_viewport_size(dict(width=390, height=844))
+    page.goto(url + '/research?view=intraday&market=US&symbol=BRK-B&owner=YA&group=watch')
+    market = page.get_by_role('navigation', name='看盤市場')
+    groups = page.get_by_role('group', name='看盤清單')
+    active = page.locator('.tape-rows [aria-current=true]')
+    header = page.locator('.tape-main header')
+    expect(groups.get_by_role('button', name='關注')).to_have_attribute('aria-pressed', 'true')
+    expect(active).to_contain_text('BRK-B')
+    expect(header).to_contain_text('紐約時間')
+    expect(page.locator('.tape-pager')).to_contain_text('2 / 2')
+    expect(page.locator('.tape-rows').get_by_role('link', name='MNO')).to_contain_text('206.00')
+    assert set(calls) == {('US', 'BRK-B'), ('US', 'MNO')}
+    check_width(page)
+    page.get_by_role('button', name='上一頁標的').click()
+    page.locator('.tape-rows').get_by_role('link', name='GHI').click()
+    expect(active).to_contain_text('GHI')
+    assert all(x in page.url for x in ('symbol=GHI', 'owner=YA', 'group=watch'))
+    market.get_by_role('link', name='台股').click()
+    expect(active).to_contain_text('2454')
+    expect(header).to_contain_text('台北時間')
+    market.get_by_role('link', name='美股').click()
+    expect(active).to_contain_text('GHI')
+    expect(header).to_contain_text('紐約時間')
+    assert {s for m, s in calls if m == 'TW'} == {'2454'}
+    assert ('US', 'QQQ') not in calls
+    groups.get_by_role('button', name='持股').click()
+    expect(active).to_contain_text('QQQ')
+    assert 'group=watch' not in page.url
+    page.go_back()
+    expect(active).to_contain_text('GHI')
+    expect(groups.get_by_role('button', name='關注')).to_have_attribute('aria-pressed', 'true')
+
+    # A market without any watched symbols must not silently query holdings.
+    watched.clear()
+    calls.clear()
+    page.goto(url + '/research?view=intraday&market=TW&owner=YA&group=watch')
+    manage = page.get_by_role('link', name='管理關注清單')
+    expect(manage).to_be_visible()
+    expect(page.locator('.tape-main')).to_have_count(0)
+    market.get_by_role('link', name='美股').click()
+    expect(manage).to_have_attribute('href', '/research?view=watchlist&owner=YA&watch_market=US')
+    assert calls == []
+
+
 def test_intraday_both_keeps_account_for_each_holding_plan(local_workspace, browser_page):
     from playwright.sync_api import expect
     from backend.services.portfolio import personal_assets

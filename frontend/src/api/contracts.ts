@@ -665,6 +665,17 @@ export type MarketOverview = {
   top_volume: MarketLeaderItem[]
 }
 
+export type WatchQuote = {
+  market: 'TW' | 'US'
+  code: string
+  as_of: string | null
+  close: number | null
+  change_pct: number | null
+  closes: number[]
+  source: string
+  issue: string | null
+}
+
 export type WatchlistItem = {
   id: number
   user_id: number

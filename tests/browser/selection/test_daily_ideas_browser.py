@@ -61,7 +61,7 @@ def test_daily_ideas_decisions_and_sizing(local_workspace, browser_page, monkeyp
     page.get_by_role('group', name='帳戶範圍').get_by_role('button', name='CCC').click()
     page.locator('.idea-archive summary').filter(has_text='2330').click()
     expect(page.locator('.idea-archive')).to_contain_text('核對成交量')
-    page.get_by_label('市場', exact=True).select_option('US')
+    page.get_by_role('group', name='關注市場').get_by_role('button', name='美股').click()
     page.get_by_label('美股代碼', exact=True).fill('BRK.B')
     page.get_by_role('button', name='加入關注', exact=True).click()
     watch = page.get_by_role('link', name='BRK-B 美股研究')

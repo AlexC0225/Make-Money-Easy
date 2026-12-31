@@ -17,6 +17,7 @@ function SymbolSearch({ owner, tape }: { owner: string; tape: boolean }) {
   const [cursor, setCursor] = useState(0)
   const ready = query === term.trim()
   const navigate = useNavigate()
+  const [params] = useSearchParams()
   const stocks = useQuery({
     queryKey: ['stock-search', query],
     queryFn: () => api.searchStocks(query, 10),
@@ -48,7 +49,7 @@ function SymbolSearch({ owner, tape }: { owner: string; tape: boolean }) {
   }, [])
   function open(row: typeof results[number]) {
     ref.current?.close()
-    navigate(tape ? tapeLink(row.symbol, row.view === 'us' ? 'US' : 'TW', owner)
+    navigate(tape ? tapeLink(row.symbol, row.view === 'us' ? 'US' : 'TW', owner) + (params.get('group') === 'watch' ? '&group=watch' : '')
       : '/research?' + new URLSearchParams({ view: row.view, symbol: row.symbol, owner }))
   }
   return <>
@@ -106,11 +107,12 @@ export function DeskHeader({ theme, onTheme }: { theme: Theme; onTheme: (theme: 
   const context = validationContext(pathname, params, scope)
   const tabs = [
     ['home', '/investments', '資產總覽'],
-    ['intraday', context.get('symbol') ? tapeLink(context.get('symbol')!, context.get('view') === 'us-backtest' ? 'US' : 'TW',
+    ['intraday', active === 'intraday' ? '/research?' + params : context.get('symbol') ? tapeLink(context.get('symbol')!, context.get('view') === 'us-backtest' ? 'US' : 'TW',
       scope, context.get('candidate_strategy')) : '/research?view=intraday&owner=' + scope, '盤中看盤'],
     ['explore', '/research?view=market', '市場盤後'],
     ['picks', '/research?view=candidates', '今日機會'],
-    ['watchlist', '/research?view=watchlist', '關注與決策'],
+    ['watchlist', '/research?view=watchlist' + ((active === 'intraday' && params.get('market') === 'US') ||
+      (active === 'watchlist' && params.get('watch_market') === 'US') ? '&watch_market=US' : ''), '關注與決策'],
     ['strategy', '/research?' + context, '策略驗證'],
     ['history', '/investments?view=history', '股數紀錄'],
   ]

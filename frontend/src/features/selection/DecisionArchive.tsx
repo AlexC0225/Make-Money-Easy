@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { ScopePicker } from '../../workspace/ScopePicker'
 import { useDeskScope } from '../../workspace/scope'
 import { useDecisions, stamp, scopeName } from './ideaFeed'
@@ -36,9 +36,13 @@ function Records() {
 
 export function DecisionArchive() {
   const { scope } = useDeskScope()
-  return <section className="idea-archive">
-    <div className="close-line"><h1>關注與決策</h1><ScopePicker /></div>
-    <p>展開查看當時的價量、來源與失效條件。決策依帳戶範圍分開記錄，關注清單則由兩個帳戶共用。</p>
+  const { hash } = useLocation()
+  const section = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (hash === '#decisions') section.current?.focus()
+  }, [hash])
+  return <section className="idea-archive" id="decisions" ref={section} tabIndex={-1} aria-label="決策紀錄">
+    <div className="close-line"><h2>決策紀錄</h2><ScopePicker /></div>
     <Records key={scope} />
   </section>
 }

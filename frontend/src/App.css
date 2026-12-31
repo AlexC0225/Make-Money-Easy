@@ -1636,15 +1636,6 @@ fieldset.setup-form { margin:0; border:0; padding:0; min-width:0; }
   border-top: 1px solid #ffffff25;
 }
 
-.research-watch-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 1rem;
-  padding: 0.75rem 0;
-  border-bottom: 1px solid #d8dfd9;
-}
-
 .workspace-details > summary {
   cursor: pointer;
   padding: 1rem;

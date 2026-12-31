@@ -122,7 +122,7 @@ html:has(.desk dialog:modal) { overflow:hidden; }
 .desk .page-grid .technical-review__header span { color:var(--dim); }
 .desk .page-grid :is(label, small, .panel-kicker, .hero-kicker, p, .desk-asof span, .desk-metrics small, .sv-actions span, .setup-progress-meta, .setup-meta-row, .technical-review small, .daily-chart__quote, .global-sync-banner__caption) { color:var(--dim); }
 .desk .page-grid :is(a,summary) { color:var(--accent); text-underline-offset:3px; cursor:pointer; }
-.desk .page-grid :is(.panel,.hero-strip,.technical-review,.technical-review__thesis,.technical-risk,.technical-evidence,.setup-sync-card,.setup-side-card,.setup-hero,.setup-summary-card,.setup-highlight-card,.setup-sync-overview,.setup-chip-panel,.setup-progress-card,.stat-card,.empty-card,.chart-card,.quote-card,.result-card,.universe-column,.watch-card,.leader-card,.report-card,.sv-study,.workspace-details,.research-watch-row,.us-study fieldset,.signal-item,.inline-panel),
+.desk .page-grid :is(.panel,.hero-strip,.technical-review,.technical-review__thesis,.technical-risk,.technical-evidence,.setup-sync-card,.setup-side-card,.setup-hero,.setup-summary-card,.setup-highlight-card,.setup-sync-overview,.setup-chip-panel,.setup-progress-card,.stat-card,.empty-card,.chart-card,.quote-card,.result-card,.universe-column,.watch-card,.leader-card,.report-card,.sv-study,.workspace-details,.us-study fieldset,.signal-item,.inline-panel),
 .desk .global-sync-banner { background:var(--panel); border:1px solid var(--line); border-radius:8px; box-shadow:none; color:var(--ink); min-width:0; }
 .desk .page-grid :is(.panel,.hero-strip,.technical-review) { padding:20px 22px; }
 .desk .page-grid .technical-review .technical-review { padding:0; border:0; }
@@ -147,7 +147,7 @@ html:has(.desk dialog:modal) { overflow:hidden; }
   padding:9px 11px; font-size:14px;
 }
 .desk .page-grid :is(input[type=checkbox],input[type=radio],input[type=range]) { accent-color:var(--accent); }
-.desk .page-grid :is(th,td,.desk-decision,.record-decision,.research-watch-row) { border-color:var(--line); }
+.desk .page-grid :is(th,td,.desk-decision,.record-decision) { border-color:var(--line); }
 .desk .page-grid table { color:var(--ink); background:none; font-size:14px; }
 .desk .page-grid th { color:var(--dim); background:var(--soft); }
 .desk .page-grid tbody tr:hover { background:var(--soft); }
