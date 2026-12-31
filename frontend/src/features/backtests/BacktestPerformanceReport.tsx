@@ -50,10 +50,10 @@ export const BacktestPerformanceReport = memo(function BacktestPerformanceReport
     <ResponsiveContainer width="100%" height={200}>
       <LineChart data={points} margin={{ top: 10, right: 15, bottom: 5, left: 0 }}>
         <CartesianGrid stroke="var(--line,#ccc)" strokeDasharray="4 4" />
-        <XAxis dataKey="label" minTickGap={40} />
-        <YAxis tickFormatter={(value: number) => formatPercent(value)} domain={[0, 'auto']} />
+        <XAxis dataKey="label" tick={{ fontSize: 12 }} minTickGap={24} />
+        <YAxis width="auto" tick={{ fontSize: 12 }} tickFormatter={(value: number) => formatPercent(value)} domain={[0, 'auto']} />
         <Tooltip contentStyle={{ background: 'var(--panel,white)', borderColor: 'var(--line2,#ccc)' }} formatter={(value) => [formatPercent(Number(value)), '回撤']} />
-        <Line type="linear" dataKey="drawdown" name="回撤" stroke="var(--alert,#b34636)" dot={false} />
+        <Line isAnimationActive={false} type="linear" dataKey="drawdown" name="回撤" stroke="var(--alert,#b34636)" dot={false} />
       </LineChart>
     </ResponsiveContainer>
     {report.open_positions.length > 0 ? <div className="table-wrap"><table className="data-table">

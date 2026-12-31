@@ -54,7 +54,7 @@ export function MinutePreflights() {
         aria-invalid={Boolean(secondDateError)} aria-describedby={secondDateError ? 'minute-second-date-error' : undefined}
         onChange={(event) => { setSecondDate(event.target.value); run.reset() }} /></label>
       {secondDateError ? <p id="minute-second-date-error" role="alert">{secondDateError}</p> : null}
-      <button type="submit" disabled={run.isPending}>{run.isPending ? '正在檢查…' : '檢查來源與樣本'}</button>
+      <button type="submit" className="primary-button" disabled={run.isPending}>{run.isPending ? '正在檢查…' : '檢查來源與樣本'}</button>
       {run.error ? <p role="alert">{run.error.message}</p> : null}
     </form> : <p>請管理者發起來源與樣本檢查；成員可查看共用市場報告。</p>}
     <QueryStatus query={list} label="分鐘預檢報告" />

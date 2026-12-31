@@ -47,7 +47,10 @@ export function AllocationMap({ summary, name, active, selected, highlight, sele
       onMouseEnter={event => enter(event.currentTarget)} onMouseLeave={leave}
       onFocus={event => enter(event.currentTarget)} onBlur={leave}
       onClick={() => { leave(); select(p) }}>
-      <b>{title}</b><span>{ratio}</span>
+      {title === label ? <b>{title}</b> : <>
+        <b className="pa-map-name">{title}</b><b className="pa-map-code">{label}</b>
+      </>}
+      <span>{ratio}</span>
     </button>
   }
 

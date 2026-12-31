@@ -68,7 +68,7 @@ export function SelectionWorkspace() {
     <div className="close-line"><h1>全部台股策略命中</h1><Link to="/research?view=candidates">返回今日機會</Link><ScopePicker /></div>
     {coverage.error && <p role="alert">無法核對最新日線。<button onClick={() => void coverage.refetch()}>重試</button></p>}
     {data && <>
-      <p>{data.as_of} {data.selection_eligible} 檔可選，{data.matched} 檔符合至少一套條件。
+      <p>{data.as_of} · {data.selection_eligible} 檔可選，{data.matched} 檔符合至少一套條件。
         {hiddenCount > 0 && '個人排除 ' + hiddenCount + ' 檔。'} <Link to="/research?view=coverage">查看資料範圍 →</Link></p>
       <details className="close-explain"><summary>為什麼先看這幾檔？</summary>
         <p>上市普通股近 20 天的每日成交額都要達 1 億元，再依各規則檢查日線長度與進場條件。

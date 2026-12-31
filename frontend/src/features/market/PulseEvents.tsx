@@ -16,7 +16,7 @@ function Story({ item }: { item: CompanyEvent }) {
       <span>{item.subject}</span>
       <span className="pulse-open">展開核對</span><span className="pulse-shut">收起</span>
     </summary>
-    <p>{item.description}</p>
+    <p role="region" aria-label="公告全文" tabIndex={0}>{item.description || '本則公告未提供說明。'}</p>
     <div className="pulse-row">
       <small>{item.origin === 'archive' ? '本機存檔' : '證交所日報'} · 出表 {item.published} · 取得 {stamp.format(new Date(item.fetched_at))}</small>
       <a href={item.source} target="_blank" rel="noreferrer">公告來源 ↗</a>

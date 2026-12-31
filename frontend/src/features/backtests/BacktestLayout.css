@@ -1,0 +1,91 @@
+.backtest-comparison,
+.backtest-page,
+.tw-lab {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
+:is(.tw-lab, .backtest-page, .backtest-comparison) :is(.info-card, .panel-body, .table-wrap, .stack-form, .lab-fold) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.backtest-comparison .hero-strip > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.backtest-comparison .bt-matrix { max-height: 75vh; overflow: auto; }
+.backtest-comparison .bt-matrix :is(th, td) { min-width: 225px; vertical-align: top; }
+.backtest-comparison .bt-matrix th:first-child { width: 10rem; min-width: 9rem; }
+.backtest-comparison .bt-matrix tbody th { position: static; }
+:is(.tw-lab, .backtest-comparison) details dl { margin: 0; }
+:is(.tw-lab, .backtest-comparison) details dd { margin: 2px 0 12px; }
+.desk :is(.tw-lab, .backtest-comparison) details dt { color: var(--dim); }
+.desk :is(.tw-lab, .backtest-comparison) .info-card > :is(summary, p) + button { margin-top: 8px; }
+
+:is(.tw-lab, .backtest-page, .backtest-comparison) .data-table:not(.bt-matrix table) :is(th,td) {
+  white-space: nowrap;
+}
+:is(.tw-lab, .backtest-page, .backtest-comparison) .data-table:not(.bt-matrix table) tbody th { position: static; }
+:is(.tw-lab, .backtest-page) .lab-fold > .panel + .panel { margin-top: 16px; }
+
+.bt-history .bt-history-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.bt-history .bt-history-row > label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  cursor: pointer;
+}
+.bt-history .bt-history-row > label input[type=checkbox] { margin: 0; width: 16px; height: 16px; }
+.bt-history .bt-history-row > button { flex: 1 1 340px; min-width: 0; }
+.bt-history .bt-history-row > button > div { text-align: left; }
+.desk .tw-lab .bt-history .bt-history-row button.signal-item-button--active {
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.desk .bt-history .signal-item .signal-badge { background: var(--bg); color: var(--rise); }
+.desk .bt-history .signal-item .signal-badge--sell { color: var(--fall); }
+
+.desk :is(.backtest-comparison, .tw-lab) :is(.info-card, .metric-card) {
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.desk .tw-lab .metric-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+}
+.desk .tw-lab :is(.metric-card, .setup-summary-card) span { color: var(--dim); }
+.desk .tw-lab :is(.metric-card, .setup-summary-card) strong { color: var(--ink); }
+.desk .tw-lab .lab-target label:has([type=checkbox]) { align-self: end; min-height: 42px; cursor: pointer; }
+.desk .tw-lab .lab-advanced .lab-target { margin: 8px 0 12px; }
+.tw-lab .lab-input-error { grid-column: 1 / -1; }
+.tw-lab .lab-plan [role=alert] { padding: 8px 12px; border-inline-start: 3px solid; }
+.desk .tw-lab .lab-fold[open] > summary { margin-bottom: 6px; }
+.desk .tw-lab :is(.lab-plan > .info-card, .lab-plan > [role], .lab-fold > .info-card, .lab-fold > section + section) {
+  margin-top: 12px;
+}
+
+@media (min-width: 760px) {
+  .backtest-comparison .bt-matrix th:first-child { position: sticky; left: 0; z-index: 2; }
+  .backtest-comparison .bt-matrix thead th:first-child { z-index: 3; }
+}
+@media (max-width: 600px) {
+  .backtest-comparison .bt-matrix th:first-child { min-width: 6rem; }
+  .backtest-comparison .bt-matrix :is(th, td) { min-width: 175px; padding: 9px 8px; }
+  .desk :is(.backtest-comparison, .tw-lab) .info-card { padding: 12px; }
+  .desk :is(.backtest-comparison, .tw-lab) .info-card .info-card { padding: 10px; }
+  .desk .tw-lab .lab-columns { gap: 14px; }
+  .desk .tw-lab .lab-target { margin: 12px 0; }
+  .desk .tw-lab .lab-side .close-actions button { flex: 1 1 auto; }
+  .desk .tw-lab .bt-history-row .signal-item-button { flex-direction: row; gap: 10px; align-items: center; }
+}

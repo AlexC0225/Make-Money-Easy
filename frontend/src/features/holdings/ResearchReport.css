@@ -21,7 +21,7 @@
 .rr-checks { border-left:2px solid var(--accent); padding:1px 0 1px 12px; }
 .rr-checks p { font-size:13px; }
 .rr-checks strong { color:var(--ink); }
-.rr .rr-text, .rr a { display:inline-flex; align-items:center; gap:4px; font:inherit; font-size:13px; color:var(--accent); text-decoration:none; }
+.rr .rr-text, .rr a { display:inline-flex; align-items:center; gap:4px; font:inherit; font-size:13px; min-height:28px; color:var(--accent); text-decoration:none; }
 .rr button.rr-text { padding:2px 0; border:0; justify-self:start; background:none; }
 .rr :is(a,button.rr-text):hover { text-decoration:underline; text-underline-offset:3px; }
 .rr .rr-button { display:inline-flex; justify-self:start; padding:8px 14px; background:var(--accent); border:none; border-radius:5px; color:var(--accText); font-size:13px; font-weight:600; }
@@ -62,6 +62,7 @@
 }
 @media(max-width:460px){
   .rr .rr-usage { margin-left:0; }
+  .rr .rr-text, .rr a { min-height: 34px; }
   .rr .rr-source { padding:12px; }
   .rr .rr-button { padding:8px 10px; }
 }

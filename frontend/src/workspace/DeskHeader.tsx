@@ -13,6 +13,8 @@ function SymbolSearch({ owner }: { owner: string }) {
   const input = useRef<HTMLInputElement>(null)
   const [term, setTerm] = useState('')
   const query = useDeferredValue(term.trim())
+  const [cursor, setCursor] = useState(0)
+  const ready = query === term.trim()
   const navigate = useNavigate()
   const stocks = useQuery({
     queryKey: ['stock-search', query],
@@ -24,7 +26,10 @@ function SymbolSearch({ owner }: { owner: string }) {
     ...(us ? [{ symbol: query.toUpperCase(), name: '美股研究', view: 'us' }] : []),
     ...(stocks.data ?? []).map(s => ({ symbol: s.code, name: s.name, view: 'chart' })),
   ]
+  const active = cursor < results.length ? cursor : 0
   function show() {
+    setCursor(0)
+    if (ref.current) ref.current.scrollTop = 0
     setTerm('')
     ref.current?.showModal()
     input.current?.focus()
@@ -47,15 +52,24 @@ function SymbolSearch({ owner }: { owner: string }) {
   return <>
     <button className="desk-search" type="button" aria-label="搜尋台美股" onClick={show}><Search size={16} /><span>搜尋台美股</span><kbd>/</kbd></button>
     <dialog ref={ref} className="desk-lookup" aria-label="查詢股票">
-      <form onSubmit={e => { e.preventDefault(); if (results.length && term.trim() === query) open(results[0]) }}>
+      <form onSubmit={e => { e.preventDefault(); if (results.length && ready) open(results[active]) }}>
         <Search size={18} />
         <input ref={input} aria-label="股票名稱或代碼" value={term} maxLength={40} autoComplete="off"
-          placeholder="輸入台股名稱、代碼或美股代碼" onChange={e => setTerm(e.target.value)} />
+          placeholder="輸入台股名稱、代碼或美股代碼" onChange={e => { setTerm(e.target.value); setCursor(0) }}
+          onKeyDown={e => {
+            if (e.nativeEvent.isComposing || !ready || !results.length || !['ArrowDown','ArrowUp'].includes(e.key)) return
+            e.preventDefault()
+            const index = (active + (e.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length
+            setCursor(index)
+            ref.current?.querySelectorAll<HTMLElement>('[data-active]')[index]?.scrollIntoView({ block: 'nearest' })
+          }} />
         <button type="button" aria-label="關閉搜尋" onClick={() => ref.current?.close()}><X size={18} /></button>
       </form>
-      {term.trim() === query && results.map(row => <button type="button" key={row.view + row.symbol} onClick={() => open(row)}>
+      {ready && results.map((row, index) => <button type="button" data-active={index === active} key={row.view + row.symbol} onClick={() => open(row)}>
         <strong>{row.symbol}</strong> {row.name}</button>)}
-      {query && !results.length && <p role="status">{stocks.isFetching ? '查詢中…' : stocks.isError ? '無法查詢股票。' : '找不到標的。'}</p>}
+      {ready && results.length > 0 && <span role="status" className="desk-search-hint">
+        ↑ ↓ 選擇，Enter 開啟 {results[active].symbol}</span>}
+      {ready && query && !results.length && <p role="status">{stocks.isFetching ? '查詢中…' : stocks.isError ? '無法查詢股票。' : '找不到標的。'}</p>}
       {us && <small>開啟美股研究只帶入代碼，按下分析後才會查詢所選行情來源。</small>}
     </dialog>
   </>
@@ -65,11 +79,11 @@ export function DeskHeader({ theme, onTheme }: { theme: Theme; onTheme: (theme: 
   const { pathname } = useLocation()
   const [params] = useSearchParams()
   const view = params.get('view')
-  const active = pathname === '/investments' ? (view === 'history' ? 'history' : !view || view === 'holding' ? 'home' : '')
+  const active = pathname === '/investments' ? (view === 'history' ? 'history' : view === 'paper' || view === 'journal' ? '' : 'home')
     : pathname.startsWith('/backtests') ? 'strategy'
     : pathname !== '/research' ? '' : view === 'watchlist' ? 'watchlist'
-    : view === 'candidates' && !params.has('candidate_industry') ? 'picks'
-    : view === 'validation' || view === 'backtest' || view === 'us-backtest' ? 'strategy' : 'explore'
+    : view === 'candidates' && !params.get('candidate_industry') ? 'picks'
+    : view === 'validation' || view === 'backtest' || view === 'us-backtest' || view === 'compare' ? 'strategy' : 'explore'
   const nextTheme = theme === 'night' ? 'day' : 'night'
   const switchText = nextTheme === 'day' ? '切換至日間模式' : '切換至夜間模式'
   const { scope } = useDeskScope()
@@ -91,7 +105,7 @@ export function DeskHeader({ theme, onTheme }: { theme: Theme; onTheme: (theme: 
       <SymbolSearch owner={scope} />
       <button className="desk-icon" type="button" aria-label={switchText} title={switchText} onClick={() => onTheme(nextTheme)}>
         {theme === 'night' ? <Sun size={18} /> : <Moon size={18} />}</button>
-      <Link className="desk-icon" to="/settings" title="設定" aria-label="設定"><Settings size={18} /></Link>
+      <Link className="desk-icon" to="/settings" aria-current={pathname === '/settings' || pathname === '/setup' || (pathname === '/investments' && (view === 'paper' || view === 'journal')) ? 'page' : undefined} title="設定" aria-label="設定"><Settings size={18} /></Link>
     </div>
   </div></header>
 }

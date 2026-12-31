@@ -86,7 +86,7 @@ function OutcomeCard({ title, value }: { title: string; value: Outcome }) {
 }
 
 export function TradeJournal() {
-  const { user } = useSession()
+  const { user, localPersonalMode } = useSession()
   const [pages, setPages] = useState<number[]>([])
   const before = pages.at(-1)
   const query = useQuery({ queryKey: ['trade-journal', user?.id, before],
@@ -98,7 +98,9 @@ export function TradeJournal() {
     <button className="secondary-button" onClick={() => query.refetch()} disabled={query.isFetching}>更新追蹤</button>}>
     <p>依原精選策略重算後續已確認日線，收盤判斷、次一交易日開盤模擬。個人紀錄由你填寫，與帳戶及模擬委託分開。</p>
     {(query.error || query.isPending) && <QueryStatus query={query} label="交易日誌" />}
-    {query.data && !rows.length && <div className="empty-card">在 <Link to="/research">精選股票</Link> 記下觀察、進場或放棄的理由，就能在這裡回看結果。</div>}
+    {query.data && !rows.length && <div className="empty-card">{localPersonalMode
+      ? <>尚無可回看的模擬決策。今日機會的追蹤與略過會保存在 <Link to="/research?view=watchlist">關注與決策</Link>。</>
+      : <>在 <Link to="/research">精選股票</Link> 記下觀察、進場或放棄的理由，就能在這裡回看結果。</>}</div>}
     {rows.length > 0 && <>
       <div className="desk-metrics">
         <div><span>可成對比較</span><strong>{pairs.length} 筆</strong><small>雙方皆已出場</small></div>

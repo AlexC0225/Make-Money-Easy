@@ -29,6 +29,8 @@
 .pa-line { justify-content: space-between; flex-wrap: wrap; }
 .pa-header { gap: 12px; margin-bottom: 21px; }
 .pa-account { gap: 24px; }
+.pa-account a, .pa-holdings th button, .pa-scope button, .pa-tools button, .pa-header .pa-asof { min-height: 28px; }
+.pa-account a { display: inline-flex; align-items: center; }
 .pa-asof { font-size: 12px; color: var(--subtle); gap: 6px; }
 .pa-scope { gap: 2px; background: var(--soft); padding: 3px; border-radius: 6px; }
 .pa-scope button { font-size: 13px; padding: 3px 14px; border-radius: 4px; color: var(--dim); line-height: 21px; white-space: nowrap; font-weight: 550; }
@@ -54,7 +56,6 @@
 .pa-kicker { font-size: 13px; color: var(--dim); font-weight: 510; }
 .pa-gross { align-items: baseline; line-height: 1.23; margin-top: 3px; color: var(--dim); font-size: 14px; font-weight: 570; }
 .pa-total { letter-spacing: -1.5px; font-weight: 600; color: var(--ink); font-size: clamp(36px, 3.1vw, 48px); font-family: var(--gross-font, inherit); }
-.desk[data-theme=day] .pa-total { font-weight: 400; }
 .pa-allocation > div { display: grid; grid-template-columns: minmax(48px, 1fr) auto minmax(62px, auto); gap: 12px; align-items: center; line-height: 2.24; }
 .pa-allocation dt { display: flex; align-items: center; gap: 12px; }
 .pa-allocation dd { text-align: right; font-weight: 550; }
@@ -68,9 +69,11 @@
 .pa-cash-line strong { font-weight: 600; color: var(--ink); font-size: 14px; margin-left: 4px; }
 .pa-fold, .pa-mobile { display: none; }
 .pa-cash-dialog { color: var(--ink); background: var(--panel); padding: 20px; max-width: calc(100% - 24px); width: 400px; border: 1px solid var(--line2); border-radius: 6px; }
+body:has(.pa-cash-dialog:modal) { overflow: hidden; }
 .pa-cash-dialog::backdrop { background: #0007; }
 .pa-cash-dialog .pa-line { padding-block: 12px; border-bottom: 1px solid var(--line); }
-.pa-cash-dialog button { display: grid; place-items: center; padding: 5px; }
+.pa-cash-dialog .pa-line:first-child { padding-top: 0; }
+.pa-cash-dialog button { display: grid; place-items: center; padding: 8px; }
 .pa-cash-dialog .pa-note { margin-top: 12px; }
 
 .pa-map { position: relative; display: flex; min-width: 0; height: clamp(238px, 18vw, 306px); }
@@ -94,6 +97,7 @@
 .pa-tile.pa-big { gap: 5px; }
 .pa-tile.pa-big b { font-size: clamp(17px, 11cqi, 22px); }
 .pa-tile.pa-big span { font-size: clamp(14px, 9cqi, 18px); }
+.pa-tile .pa-map-code { display: none; }
 .pa-tile.pa-cash b { font-size: clamp(12px, 13cqi, 17px); }
 .personal-assets .pa-tile:focus-visible { outline-offset: -4px; outline-color: currentColor; }
 .pa-tile.pa-lit, .pa-tile:hover { filter: brightness(1.1); box-shadow: inset 0 0 0 2px currentColor; }
@@ -125,7 +129,7 @@
 .pa-tools button[aria-pressed=true] { font-weight: 600; color: var(--accent); }
 .pa-tools .pa-review { gap: 5px; }
 .pa-review::before { content: ''; display: block; height: 14px; border-left: 1px solid var(--line2); margin-right: 9px; }
-.pa-tools label { cursor: pointer; }
+.pa-tools label { color: var(--dim); font: inherit; cursor: pointer; min-height: 32px; gap: 6px; }
 .pa-tools input { margin: 0; width: 15px; height: 15px; accent-color: var(--accent); }
 
 .pa-scroll { overflow-x: auto; max-width: 100%; }
@@ -161,16 +165,43 @@
 .pa-holdings .pa-compared tbody tr { cursor: default; }
 .pa-holdings .pa-compared td { padding-block: 9px; }
 .pa-compare-open { text-align: right; }
+.pa-compare-reason::before { content: ' · '; }
 .pa-compared small { display: block; padding: 0; }
 .pa-compare-open strong { color: var(--accent); margin-left: 12px; }
 .pa-compare-open:hover strong { text-decoration: underline; }
 .personal-assets > .record-decision { min-width: 0; border-top: 1px solid var(--line); padding: 12px 0; color: var(--dim); font-size: 13px; overflow-wrap: anywhere; }
-.personal-assets > .record-decision summary { color: var(--dim); cursor: pointer; font-weight: 500; }
+.personal-assets > .record-decision summary { padding-block: 6px; color: var(--dim); cursor: pointer; font-weight: 500; }
 .personal-assets > .record-decision p { margin-block: 8px; }
 .personal-assets > .record-decision [role=alert] { color: var(--alert); }
-.personal-assets > .record-decision input[type=file] { min-width: 0; max-width: 100%; display: block; }
+.personal-assets > .record-decision form > label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  color: var(--dim);
+  font: inherit;
+  max-width: 100%;
+}
+.personal-assets > .record-decision input[type=file] {
+  min-width: 0;
+  width: 100%;
+  color: var(--ink);
+  padding: 7px 10px;
+  border: 1px solid var(--line2);
+  border-radius: 5px;
+  background: var(--panel);
+  line-height: 1.6;
+}
+.personal-assets > .record-decision input::file-selector-button {
+  color: var(--ink);
+  background: var(--soft);
+  border: 1px solid var(--line2);
+  border-radius: 4px;
+  margin-right: 10px;
+  padding: 3px 10px;
+  cursor: pointer;
+}
 .personal-assets > .record-decision form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
-.personal-assets > .record-decision .primary-button { color: var(--accText); background: var(--accent); border: 0; border-radius: 5px; padding: 8px 13px; }
+.personal-assets > .record-decision .primary-button { min-height: 40px; color: var(--accText); background: var(--accent); border: 0; border-radius: 5px; padding: 8px 13px; }
 .personal-assets > .record-decision .primary-button:disabled { opacity: .6; }
 
 @media (min-width: 1800px) {
@@ -219,7 +250,9 @@
   .personal-assets h2 { font-size: 16px; }
   .pa-account { gap: 12px; }
   .pa-asof { font-size: 11px; }
-  .pa-scope button { padding: 4px 11px; font-size: 12px; }
+  .pa-scope button { padding: 5px 11px; font-size: 12px; min-height: 32px; }
+  .pa-tools button, .pa-tools label { min-height: 34px; }
+  .pa-holdings th button { min-height: 32px; }
   .pa-hero { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .pa-balance { gap: 13px; padding: 0; }
   .pa-gross { gap: 7px; margin: 0; font-size: 12px; }
@@ -268,25 +301,44 @@
 @container portfolio (max-width: 488px) {
   .pa-account { width: 100%; justify-content: space-between; }
   .pa-header { gap: 5px; }
-  .pa-tools, .pa-tools [role=group] { gap: 9px; }
   .pa-symbol i, .pa-review svg, .pa-status svg { display: none; }
   .pa-mobile { white-space: normal; overflow-wrap: anywhere; }
   .pa-symbol { max-width: 32cqi; }
+  .pa-compared th:first-child { width: 27%; }
+  .pa-compared .pa-symbol, .pa-compared .pa-symbol b { max-width: 100%; }
+  .pa-compared .pa-symbol b { text-wrap: balance; }
+  .pa-compare-reason { display: block; }
+  .pa-compare-reason::before { content: none; }
+  .pa-compared small:last-child { color: var(--dim); }
+  .pa-tools, .pa-tools [role=group] { gap: 12px; }
   .pa-status > span { font-size: 11px; }
 }
 @container portfolio (max-width: 355px) {
+  .personal-assets h1 { font-size: 17px; }
+  .pa-account { gap: 5px; }
+  .pa-scope button { padding-inline: 8px; }
+  .personal-assets .pa-account .pa-brief { font-size: 12px; }
   .personal-assets h2 { font-size: 14px; }
   .pa-tablehead h2 span { font-size: 11px; }
   .pa-hero { gap: 10px; }
+  .pa-total { font-size: 28px; }
+  .pa-fold { font-size: 11px; }
   .pa-allocation > div { font-size: 11px; gap: 3px; }
   .pa-allocation dd:last-child { font-size: 10px; }
-  .pa-allocation dd:nth-child(2) { font-size: 14px; }
+  .pa-allocation dd:nth-child(2) { font-size: 13px; }
   .pa-tools, .pa-tools [role=group] { gap: 7px; }
   .pa-holdings td, .pa-symbol b { font-size: 12px; }
 }
 
+@media (max-width: 720px) {
+  .personal-assets > .record-decision form { align-items: stretch; }
+}
+@container tile (max-width: 98px) {
+  .pa-tile .pa-map-name { display: none; }
+  .pa-tile .pa-map-code { display: block; }
+}
 @container tile (max-width: 60px) or (max-height: 45px) {
-  .pa-tile.pa-big b, .pa-tile b, .pa-tile.pa-big span, .pa-tile span { font-size: 10px; }
+  .pa-tile.pa-big b, .pa-tile.pa-cash b, .pa-tile b, .pa-tile.pa-big span, .pa-tile span { font-size: 10px; }
 }
 @container tile (max-height: 32px) or (max-width: 42px) {
   .pa-tile span { display: none; }

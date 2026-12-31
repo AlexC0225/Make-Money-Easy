@@ -17,7 +17,7 @@ export function EquityChart({ data, current, values, label, first, width, onSele
   const last = curve.length - 1
   const thin = width < 530
   const left = thin ? 60 : 85, right = width - (thin ? 54 : 74), bottom = 222
-  const x = (i: number) => left + (right - left) * (i - first) / (last - first)
+  const x = (i: number) => left + (right - left) * (i - first) / Math.max(1, last - first)
   const points = curve.slice(first)
   const scale = points.map(p => p.equity).concat(values?.slice(first) ?? [])
   const minimum = Math.min(...scale), maximum = Math.max(...scale)
@@ -27,14 +27,14 @@ export function EquityChart({ data, current, values, label, first, width, onSele
   const trough = draw.slice(first).reduce((j, v, i) => v < draw[j] ? first + i : j, first)
   const limit = Math.max(.01, Math.ceil(-draw[trough] * 100) / 100)
   const dy = (i: number) => 266 - 49 * draw[i] / limit
-  const markX = (i: number) => bound(x(i), left + 12, right - 12)
+  const markX = (i: number) => bound(x(i), left + 22, right - 22)
   const lastY = y(curve[last].equity), refY = values && y(values[last])
   const shift = refY != null && Math.abs(refY - lastY) < 16 ? (lastY > refY ? 9 : -9) : 0
   const coordinates = (f: (i: number) => number) =>
     points.map((_, i) => x(i + first).toFixed(2) + ',' + f(i + first).toFixed(2)).join(' ')
   const series = coordinates(i => y(curve[i].equity))
   const risk = coordinates(dy)
-  const groups = groupFills(events, first, markX, thin ? 41 : 46)
+  const groups = groupFills(events, first, markX, thin ? 48 : 54)
   const acrossYears = points[0].date.slice(0, 4) !== curve[last].date.slice(0, 4)
   const intervals = Math.max(1, Math.min(last - first, Math.floor((right - left) / (acrossYears ? 86 : 64))))
   const index = (clientX: number, el: Element) =>
@@ -69,7 +69,7 @@ export function EquityChart({ data, current, values, label, first, width, onSele
         {current.from >= first && <line x1={start} x2={start} y1="24" y2="315" stroke="var(--rise)" strokeDasharray="4 4"/>}
         {current.sell && <line x1={end} x2={end} y1="24" y2="315" stroke="var(--fall)" strokeDasharray="4 4"/>}
       </>}
-      {Array.from({ length: intervals + 1 }, (_, k) => {
+      {Array.from({ length: first === last ? 1 : intervals + 1 }, (_, k) => {
         const i = first + Math.round(k * (last - first) / intervals)
         return <g key={i}>
           <line x1={x(i)} x2={x(i)} y1="27" y2="315" stroke="var(--line)"/>

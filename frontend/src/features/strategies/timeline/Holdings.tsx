@@ -3,15 +3,15 @@ import { number, pct, price, short, type Position, type Timeline } from './timel
 
 type Props = {
   positions: Position[], current?: Position, data: Timeline, first: number, width: number,
-  onSelect: (item: Position) => void
+  onSelect: (item: Position) => void, onPage: (item: Position) => void
 }
-export function Holdings({ positions, current, data, first, width, onSelect }: Props) {
+export function Holdings({ positions, current, data, first, width, onSelect, onPage }: Props) {
   const [list, showList] = useState(false)
   const size = 10
   const page = current ? Math.floor(positions.indexOf(current) / size) : 0
   const items = positions.slice(page * size, (page + 1) * size)
   const thin = width < 530
-  const length = data.curve.length - first - 1
+  const length = Math.max(1, data.curve.length - first - 1)
   const percent = (i: number) => 100 * Math.max(0, i - first) / length
   const axis = thin ? 60 : 85, edge = thin ? 54 : 74
   return <>
@@ -22,7 +22,7 @@ export function Holdings({ positions, current, data, first, width, onSelect }: P
       </div>
       {!list && <div className="tl-key"><span>買進</span><span>賣出</span><span>仍持有</span></div>}
     </div>
-    {!items.length ? <p>這段時間沒有持股。</p> : list ? <div className="sv-scroll">
+    {!items.length ? <p>這段時間沒有持股。</p> : list ? <div className="sv-scroll" key={page}>
       <table aria-label="逐筆交易清單"><thead><tr>
         {['股票', '買進日', '買價', '賣出日', '賣價／期末', '股數', '費稅', '損益', '報酬率'].map(h => <th key={h}>{h}</th>)}
       </tr></thead><tbody>
@@ -51,9 +51,9 @@ export function Holdings({ positions, current, data, first, width, onSelect }: P
       </button>
     })}
     {positions.length > size && <div className="tl-steps">
-      <button disabled={!page} onClick={() => onSelect(positions[(page - 1) * size])}>上一頁</button>
+      <button disabled={!page} onClick={() => onPage(positions[(page - 1) * size])}>上一頁</button>
       {page + 1} / {Math.ceil(positions.length / size)}
-      <button disabled={(page + 1) * size >= positions.length} onClick={() => onSelect(positions[(page + 1) * size])}>下一頁</button>
+      <button disabled={(page + 1) * size >= positions.length} onClick={() => onPage(positions[(page + 1) * size])}>下一頁</button>
     </div>}
     {!!items.length && <small>{list ? '點選交易列' : '點選圖上買賣標記或持有區間'}查看單筆交易。{first > 0 ? '放大只影響圖表與交易範圍，績效仍按整段計算。' : '期末仍持有的股票按最後可用價格估值。'}</small>}
   </>

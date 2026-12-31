@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { request } from '../../api/client'
 import { volumeText } from '../market/marketPulse'
@@ -47,8 +47,9 @@ function Coverage({ data }: { data: Screen }) {
   const { tw, us } = data
   return <>
     <div className="idea-coverage">
-      <span>台股 {tw.as_of ?? '待核對'} {tw.checked.toLocaleString()} / {tw.total.toLocaleString()} 檔</span>
-      <span>美股 {us.as_of ?? '待核對'} {us.checked} / {us.total} 檔</span>
+      {([['台股', tw], ['美股', us]] as const).map(([market, stats]) =>
+        <span key={market}><b>{market}</b><span>{stats.as_of ?? '待核對'}</span>
+          <span>已查 {stats.checked.toLocaleString()} / {stats.total.toLocaleString()} 檔</span></span>)}
       <details><summary>範圍與排序</summary>
         <p>已查檔數按最近 21 個交易日完整價量計算。台股取上市、上櫃股票與台幣 ETF。美股取關注與 {us.movers} 檔異動股，並非全市場。</p>
         <p>收盤突破前 20 日最高價且成交量達前 20 日均量 1.5 倍才優先。上市公司營收年增及月增均為正，或有特定公司事件，也能獨立入選。</p>
@@ -77,30 +78,53 @@ function IdeaList({ data }: { data: Screen }) {
   useEffect(() => {
     if (current && current !== requested) setParams(current, { replace: true })
   }, [current, requested, setParams])
+  const article = useRef<HTMLElement>(null)
+  const pendingFocus = useRef<string | null>(null)
+  function focusDetail() {
+    article.current?.focus({ preventScroll: true })
+    article.current?.scrollIntoView({ block: 'start' })
+  }
+  useLayoutEffect(() => {
+    if (pendingFocus.current !== selected?.revision) return
+    pendingFocus.current = null
+    focusDetail()
+  }, [selected?.revision])
   function row(idea: Idea) {
     const last = records.find(record => record.evidence.revision === idea.revision)
     const facts = idea.facts
     const summary = idea.scenario && facts ? '收盤 ' + money(facts.price) + ' · ' + volumeText(facts.ratio)
       : idea.events[0]?.text ?? (facts && '收盤 ' + money(facts.price) + ' · ' + volumeText(facts.ratio))
     return <button type="button" className="idea-choice" key={idea.id} aria-pressed={idea === selected}
-      onClick={() => setParams(ideaParams(idea, scope), { replace: true })}>
+      onClick={() => {
+        if (window.matchMedia('(max-width: 800px)').matches) {
+          if (idea === selected) focusDetail()
+          else pendingFocus.current = idea.revision
+        }
+        setParams(ideaParams(idea, scope), { replace: true })
+      }}>
       <span className="idea-row"><b>{idea.name}</b><small>{label[idea.market]} · {idea.code}</small></span>
       <span>{idea.reasons.join(' ＋ ')} {last && (last.action === 'track' ? ' · 已追蹤' : ' · 已略過')}</span>
       <small>{summary}</small>
     </button>
   }
   return <div className="idea-split">
-    <aside>
+    <aside tabIndex={-1} aria-label="研究清單">
       <h2>優先研究 {data.picks.length} 檔</h2>
+      {history.isError && <p role="alert">無法核對已做的決定。 <button type="button" onClick={() => void history.refetch()}>重試</button></p>}
       {data.picks.map(row)}
       {!data.picks.length && <p>已核對範圍內沒有新增的優先線索。</p>}
       {groups.map(group => data.counts[group] > 0 && <details key={group} className="idea-rest" open={selected?.state === group || undefined}>
         <summary>{states[group]} {data.counts[group]} 檔</summary>
         {data.counts[group] > data[group].length && <small>列出前 {data[group].length} 檔</small>}
-        {data[group].map(row)}
+        <div className="idea-options">{data[group].map(row)}</div>
       </details>)}
     </aside>
-    {selected ? <article key={selected.revision} aria-label="研究依據">
+    {selected ? <article ref={article} tabIndex={-1} key={selected.revision} aria-label="研究依據">
+      <button type="button" className="idea-return" onClick={e => {
+        const list = e.currentTarget.closest('.idea-split')?.querySelector('aside')
+        list?.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus()
+        list?.scrollIntoView({ block: 'start' })
+      }}>↑ 返回清單</button>
       <IdeaEvidence idea={selected} />
       <StudyLinks idea={selected} />
       <ScenarioEstimate idea={selected} />
@@ -109,7 +133,7 @@ function IdeaList({ data }: { data: Screen }) {
       <p>資料、篩選或帳戶已改變。請重新選擇標的，或到關注與決策核對當時依據。</p>
       <Link to="/research?view=watchlist">查看歷史決策 →</Link>
     </article> : <article><h2>可以先結束今天的研究</h2>
-      <p>不必湊足三檔。若想了解行情，可查看市場盤後或展開左側其他線索。</p>
+      <p>不必湊足三檔。若想了解行情，可查看市場盤後或展開其他線索。</p>
       <Link to="/research?view=market">市場盤後 →</Link>
     </article>}
   </div>

@@ -52,10 +52,18 @@
   font-size: .8rem; line-height: 1.7; border-radius: 5px;
 }
 .us-curve [role=status] button { margin-left: .5rem; }
+.desk .page-grid .us-study .us-study__fields :is(input,select) { min-height:43px; }
+.us-study__fields { min-width:0; }
+.us-study__scroll:focus-visible { outline:2px solid var(--accent); }
+.us-study small.us-study__scroll-hint { display:none; }
+@container (max-width: 820px) {
+  .us-study small.us-study__scroll-hint { display:block; margin-top:8px; }
+  .us-study .us-study__fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
 @container (max-width: 760px) {
   .us-study .us-study__plan { grid-template-columns: minmax(0,1fr); }
 }
-@container (max-width: 540px) {
+@container (max-width: 480px) {
   .us-study .us-study__fields { grid-template-columns: minmax(0,1fr); }
   .us-study__result .desk-metrics { grid-template-columns: minmax(0,1fr); }
   .us-study__result .desk-metrics > div { display:flex; justify-content:space-between; align-items:center; padding:.55rem .8rem; }

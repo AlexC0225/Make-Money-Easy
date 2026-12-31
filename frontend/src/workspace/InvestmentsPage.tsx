@@ -16,11 +16,12 @@ export function InvestmentsPage() {
   if (localPersonalMode && params.get('view') === 'history') return <ShareHistory />
   if (localPersonalMode && !journal && params.get('view') !== 'paper') return <PersonalAssets />
   return <div className="page-grid investment-workspace">
-    <section className="hero-strip"><div><p className="hero-kicker">個人投資工作區</p><h2>我的投資</h2>
-      <p>{localPersonalMode ? '查看台美股持有明細與現金水位。試算表資產、模擬帳戶及個人日誌分開管理。' : '管理資產、持倉、模擬計畫與執行結果。既有持倉持續監控，新入場只採用通過資格的精選。'}</p></div></section>
+    <section className="hero-strip"><div><p className="hero-kicker">個人投資工作區</p><h2>{localPersonalMode ? '模擬帳戶' : '我的投資'}</h2>
+      <p>{localPersonalMode ? '模擬帳戶與個人日誌分開管理，兩者都不會改寫試算表持股與現金。' : '管理資產、持倉、模擬計畫與執行結果。既有持倉持續監控，新入場只採用通過資格的精選。'}</p></div></section>
     <nav className="workspace-tabs" aria-label="投資紀錄">
-      <Link className={journal ? 'workspace-tab' : 'workspace-tab active'} to={localPersonalMode ? '/investments?view=paper' : '/investments'}>持倉與模擬</Link>
-      <Link className={journal ? 'workspace-tab active' : 'workspace-tab'} to="/investments?view=journal">交易日誌</Link>
+      <Link aria-current={!journal ? 'page' : undefined} className={journal ? 'workspace-tab' : 'workspace-tab active'} to={localPersonalMode ? '/investments?view=paper' : '/investments'}>持倉與模擬</Link>
+      <Link aria-current={journal ? 'page' : undefined} className={journal ? 'workspace-tab active' : 'workspace-tab'} to="/investments?view=journal">交易日誌</Link>
+      {localPersonalMode && <Link className="workspace-tab" to="/settings">返回設定</Link>}
     </nav>
     {journal ? <TradeJournal /> : <><DashboardPage section="portfolio" />
     <details className="workspace-details"><summary>資金與持倉設定</summary><SetupPage section="portfolio" /></details>

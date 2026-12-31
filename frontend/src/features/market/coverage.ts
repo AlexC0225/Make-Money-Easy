@@ -121,7 +121,22 @@ export function useCoverage() {
 
 export function useMarketEvents() {
   return useQuery({
-    queryKey: ['market', 'events'], queryFn: () => request<EventReport>('/market/events'),
+    queryKey: ['market', 'events'], queryFn: async () => {
+      const report = await request<EventReport>('/market/events')
+      return { ...report, rows: report.rows.map(item => ({ ...item,
+        subject: disclosureText(item.subject), description: disclosureText(item.description),
+      })) }
+    },
     staleTime: 120_000, retry: false,
+  })
+}
+// Some exchange releases contain encoded Kangxi radicals such as &#12198; (金).
+// Decode numeric references as plain text without interpreting markup.
+export function disclosureText(text: string) {
+  return text.replace(/&#(x[\da-f]+|\d+);/gi, (raw, digits: string) => {
+    const code = Number(digits.replace(/^x/i, '0x'))
+    if (code < 32 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return raw
+    const char = String.fromCodePoint(code)
+    return code >= 0x2f00 && code <= 0x2fdf ? char.normalize('NFKC') : char
   })
 }

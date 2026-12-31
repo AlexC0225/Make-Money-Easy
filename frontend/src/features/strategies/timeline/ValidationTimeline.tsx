@@ -74,6 +74,7 @@ export function ValidationTimeline({ job, index, sample }: Props) {
     <Performance data={data} sample={sample}/>
     <div className="tl-layout" onKeyDown={e => {
       if (!current || e.altKey || e.ctrlKey || e.metaKey || !(e.target instanceof HTMLButtonElement)) return
+      if (!e.target.closest('.tl-track, .tl-mark, .tl-replay, .sv-scroll')) return
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
       const next = visible[visible.indexOf(current) + (e.key === 'ArrowLeft' ? -1 : 1)]
       if (next) { e.preventDefault(); choose(next) }
@@ -103,7 +104,8 @@ export function ValidationTimeline({ job, index, sample }: Props) {
         </div>
         {size.width > 0 && <EquityChart data={data} current={current} label={label} first={first}
           values={values} width={size.width} onSelect={choose}/>}
-        <Holdings positions={visible} current={current} data={data} first={first} width={size.width} onSelect={choose}/>
+        <Holdings positions={visible} current={current} data={data} first={first} width={size.width}
+          onSelect={choose} onPage={item => select({ item })}/>
         {choice !== 'none' && <small className="tl-source">{market ? reference.data && reference.data.source + ' · ' + reference.data.note
           : '原回測基準 · 首日預算平均分給 ' + job.request.universe.length + ' 檔，買到 ' + sample.benchmark.invested_count + ' 檔，剩餘現金保留至期末。'}</small>}
       </div>

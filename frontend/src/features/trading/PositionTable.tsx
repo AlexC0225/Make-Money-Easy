@@ -4,10 +4,12 @@ import { HoldingAssessment } from './HoldingAssessment'
 
 type PositionTableProps = {
   positions: Position[]
+  portfolio?: boolean
 }
 
-export function PositionTable({ positions }: PositionTableProps) {
+export function PositionTable({ positions, portfolio }: PositionTableProps) {
   if (positions.length === 0) {
+    if (portfolio) return <div className="empty-card">目前沒有模擬持倉。展開下方「資金與持倉設定」即可新增。</div>
     return <div className="empty-card">目前沒有持倉，先到初始化頁輸入部位，或在工作台直接買進。</div>
   }
 

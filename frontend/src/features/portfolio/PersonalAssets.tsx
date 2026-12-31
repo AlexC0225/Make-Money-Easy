@@ -156,7 +156,9 @@ function ComparedPositions({ snapshot, market, shared, insights, checks, open }:
               aria-label={owner + ' ' + p.symbol + ' 持股明細'}>
               <span>{quantity.format(current.shares)} 股</span>
               <strong>{percent(summaries[owner].total_twd > 0 ? current.weight : null)}</strong>
-              <small>NT$ {money(current.value_twd)} · {insights[holdingKey(owner, current)]?.reason || '未記錄'}</small>
+              <small>NT$ {money(current.value_twd)}
+                <span className="pa-compare-reason">{insights[holdingKey(owner, current)]?.reason || '未記錄'}</span>
+              </small>
               <small>{statusText(checks[holdingKey(owner, current)])}</small>
             </button> : <span className="pa-note">未持有</span>}
           </td>
@@ -177,6 +179,7 @@ function AssetOverview({ snapshot, scope }: { snapshot: Snapshot; scope: AssetSc
   const [active, setActive] = useState<string | null>(null)
   const [params, setParams] = useSearchParams()
   const cashDialog = useRef<HTMLDialogElement>(null)
+  const opener = useRef<HTMLElement | null>(null)
   const summary = scope !== 'both' ? snapshot.summaries[scope] : null
   const owner = scope === 'both' ? owners.find(o => o === params.get('account')) : scope
   const detail = owner && snapshot.summaries[owner].positions.find(
@@ -186,9 +189,20 @@ function AssetOverview({ snapshot, scope }: { snapshot: Snapshot; scope: AssetSc
     const next = new URLSearchParams(params)
     for (const name of ['account', 'detail', 'edit']) next.delete(name)
     if (owner && p) {
+      const trigger = document.activeElement
+      if (trigger instanceof HTMLElement && trigger.closest('.personal-assets') && !trigger.closest('dialog')) {
+        opener.current = trigger
+      }
       if (scope === 'both') next.set('account', owner)
       next.set('detail', p.currency + ':' + p.symbol)
       if (edit) next.set('edit', 'plan')
+    } else {
+      // The desktop side panel is non-modal, so closing it may leave keyboard focus on the body.
+      const trigger = opener.current
+      opener.current = null
+      requestAnimationFrame(() => {
+        if (trigger?.isConnected && document.activeElement === document.body) trigger.focus()
+      })
     }
     setParams(next, { replace: true })
   }
@@ -236,7 +250,7 @@ function AssetOverview({ snapshot, scope }: { snapshot: Snapshot; scope: AssetSc
         <div className="pa-line"><strong>現金合計 · TWD</strong><strong>{money(summary.cash_twd)} · {percent(summary.cash_ratio)}</strong></div>
         <div className="pa-line"><span>台幣現金</span><b>NT$ {money(summary.cash.TWD)}</b></div>
         <div className="pa-line"><span>美元現金</span><b>US$ {money(summary.cash.USD)}</b></div>
-        <p className="pa-note">匯率 {price.format(snapshot.usd_twd)}，美元折合台幣 {money(summary.cash.USD * snapshot.usd_twd)} 元。</p>
+        <p className="pa-note">匯率 {Number(snapshot.usd_twd.toFixed(6))}，美元折合台幣 {money(summary.cash.USD * snapshot.usd_twd)} 元。</p>
       </dialog>
       {attentionPanel}
       <section className="pa-holdings">

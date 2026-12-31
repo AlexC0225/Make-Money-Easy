@@ -107,16 +107,23 @@ export function ShareHistory() {
             <strong className={event.delta === null ? 'sh-unknown' : 'sh-amount'}>{difference(event)}</strong>
             <small title={'前次同步 ' + timestamp(event.previous_at)}>{shares(event.before)} → {shares(event.after)}</small>
           </div>
-          <select aria-label={event.owner + ' ' + event.symbol + ' 異動註記 ' + timestamp(event.imported_at)}
-            disabled={note.isPending || query.isError}
-            value={note.isPending && note.variables.event.id === event.id ? note.variables.value : event.annotation}
-            onChange={e => note.mutate({ event, value: e.target.value })}>
-            {labels.map(label => <option key={label}>{label}</option>)}
-          </select>
+          <div className="sh-note">
+            <select aria-label={event.owner + ' ' + event.symbol + ' 異動註記 ' + timestamp(event.imported_at)}
+              disabled={note.isPending || query.isError}
+              value={note.isPending && note.variables.event.id === event.id ? note.variables.value : event.annotation}
+              onChange={e => note.mutate({ event, value: e.target.value })}>
+              {labels.map(label => <option key={label}>{label}</option>)}
+            </select>
+            {note.variables?.event.id === event.id && <>
+              {note.isPending && <small role="status">儲存中…</small>}
+              {note.isError && <small role="alert">註記未儲存。{note.error.message}</small>}
+              {note.isSuccess && note.data.annotation === event.annotation && <small role="status">已儲存註記。</small>}
+            </>}
+          </div>
         </div>)}
         {events.length > 0 && <small className="sh-caption">註記由你選填，只保存在本機。變更註記不會修改股數或建立交易。</small>}
-        {note.isError && <p role="alert">註記未儲存。{note.error.message}</p>}
-        {note.isSuccess && <small role="status">已儲存註記。</small>}
+        {note.isError && !events.some(event => event.id === note.variables.event.id) &&
+          <p role="alert">註記未儲存。{note.error.message}</p>}
       </section>
       <Baseline data={data.baseline} scope={scope} expanded={!events.length} />
     </>}

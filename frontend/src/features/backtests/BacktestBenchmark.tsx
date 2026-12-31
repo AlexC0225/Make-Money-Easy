@@ -41,11 +41,11 @@ export const BacktestBenchmark = memo(function BacktestBenchmark({ result }: { r
       <h4>{kind === 'Equity' ? '淨值曲線' : '回撤曲線'}</h4>
       {points.length === 0 || (kind === 'Drawdown' && !performance && !benchmark) ? <p>此曲線未記錄。</p> : <ResponsiveContainer width="100%" height={220}>
         <LineChart data={points} margin={{ top: 10, right: 20, bottom: 5, left: 10 }}>
-          <CartesianGrid stroke="var(--line,#ccc)" strokeDasharray="4 4" /><XAxis dataKey="label" minTickGap={40} />
-          <YAxis tickFormatter={kind === 'Equity' ? formatCurrency : formatPercent} />
+          <CartesianGrid stroke="var(--line,#ccc)" strokeDasharray="4 4" /><XAxis dataKey="label" tick={{ fontSize: 12 }} minTickGap={24} />
+          <YAxis width="auto" tick={{ fontSize: 12 }} tickFormatter={kind === 'Equity' ? formatCurrency : formatPercent} />
           <Tooltip contentStyle={{ background: 'var(--panel,white)', borderColor: 'var(--line2,#ccc)' }} formatter={(value) => kind === 'Equity' ? formatCurrency(Number(value)) : formatPercent(Number(value))} />
-          <Legend />{kind === 'Equity' || performance ? <Line type="linear" dataKey={`strategy${kind}`} name="策略" stroke="var(--accent,#296b69)" dot={false} /> : null}
-          {benchmark ? <Line type="linear" dataKey={`benchmark${kind}`} name="持有基準" stroke="var(--u,#a3662d)" dot={false} /> : null}
+          <Legend />{kind === 'Equity' || performance ? <Line isAnimationActive={false} type="linear" dataKey={`strategy${kind}`} name="策略" stroke="var(--accent,#296b69)" dot={false} /> : null}
+          {benchmark ? <Line isAnimationActive={false} type="linear" dataKey={`benchmark${kind}`} name="持有基準" stroke="var(--u,#a3662d)" dot={false} /> : null}
         </LineChart>
       </ResponsiveContainer>}
     </div>)}

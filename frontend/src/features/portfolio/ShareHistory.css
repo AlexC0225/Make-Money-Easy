@@ -58,6 +58,8 @@
   width: 100%;
   min-width: 0;
 }
+.sh-note { min-width: 0; }
+.sh-note [role=status] { color: var(--accent); }
 .sh-caption { border-top: 1px solid var(--line); padding-top: 14px; }
 .sh-baseline summary { cursor: pointer; font-weight: 600; }
 .sh-baseline summary time { margin-left: 8px; font-weight: 400; }
@@ -71,13 +73,18 @@
   .sh-intro { grid-template-columns: minmax(0, 1fr); }
   .sh-title { gap: 12px; }
   .sh-box { padding: 14px; }
-  .sh-event { grid-template-columns: 1fr 1fr 1.25fr minmax(98px, .9fr); gap: 10px; }
+  .sh-event { grid-template-columns: 1fr 1fr 1.25fr minmax(120px, .9fr); gap: 10px; }
   .share-history select { font-size: 13px; padding: 7px 4px; }
 }
 
 @media (max-width: 600px) {
   .share-history .sh-scope button { padding-inline: 11px; min-height: 32px; }
-  .sh-event { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+  .share-history > header { row-gap: 4px; }
+  .sh-title { width: 100%; justify-content: space-between; }
+  .share-history h1 { font-size: 19px; }
+  .sh-event { grid-template-columns: minmax(0, 1.2fr) minmax(120px, 1fr); }
+  .sh-event select { min-height: 38px; }
+  .sh-event time { text-wrap: balance; font-variant-numeric: tabular-nums; }
   .sh-event > div:nth-child(2) { text-align: right; }
   .sh-baseline summary time { display: block; margin-left: 0; }
 }

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import './IntradayResearch.css'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../api'
 import { QueryStatus } from '../../shared/ui/QueryStatus'
@@ -17,10 +18,10 @@ export function IntradayResearch() {
     // QuoteQuality continuously assesses the price age. Query cache age is not
     // evidence that a source price is stale; updates here are requested by the member.
     staleTime: Infinity, refetchOnWindowFocus: false })
-  return <section aria-label="盤中研究能力">
+  return <section className="intraday-research" aria-label="盤中研究能力">
     <QueryStatus query={capabilities} label="研究能力" />
     <p>{capabilities.data?.intraday.reason ?? '尚未取得研究能力，暫不開放盤中回測。'}</p>
-    <button type="button" disabled>盤中回測</button>
+    <button type="button" className="secondary-button" disabled>盤中回測</button>
     <MinuteDataCapabilities />
     <form onSubmit={(event) => {
       event.preventDefault()
@@ -29,7 +30,7 @@ export function IntradayResearch() {
       if (next === code) void quote.refetch(); else setCode(next)
     }}>
       <label>盤中觀察股票<input aria-label="盤中觀察股票" value={draft} onChange={(event) => setDraft(event.target.value)} required pattern="[0-9A-Za-z]+" /></label>
-      <button type="submit" disabled={quote.isFetching || !draft.trim()}>取得觀察報價</button>
+      <button type="submit" className="primary-button" disabled={quote.isFetching || !draft.trim()}>取得觀察報價</button>
     </form>
     {code ? <QueryStatus query={quote} label="觀察報價" /> : null}
     {code && quote.data ? <section aria-label="盤中報價觀察">

@@ -7,6 +7,7 @@ import { ExecutionPolicyDetails } from './ExecutionPolicyDetails'
 import { QueryStatus } from '../../shared/ui/QueryStatus'
 import { getActiveUserId } from '../../shared/storage'
 import { formatCurrency } from '../../shared/format'
+import './BacktestLayout.css'
 
 const statusLabels = { compatible: '保存條件相容，可並列研究', different: '條件不同，請先檢視差異', unknown: '比較資訊不足，不能判定相容' }
 
@@ -17,8 +18,8 @@ export function BacktestComparisonPage() {
   const comparison = useQuery({ queryKey: ['backtest-comparison', getActiveUserId(), ids],
     queryFn: () => api.compareBacktests(ids), enabled: valid, retry: false })
   const data = comparison.data
-  return <div className="page-grid">
-    <section className="hero-strip"><div><h2>回測比較</h2><Link to="/backtests">返回回測紀錄</Link></div></section>
+  return <div className="page-grid backtest-comparison">
+    <section className="hero-strip"><div><h2>回測比較</h2><Link to="/backtests#history">返回回測紀錄</Link></div></section>
     {!valid ? <p role="alert">請從紀錄選擇 2 至 4 筆不同回測。</p> : <QueryStatus query={comparison} label="回測比較" />}
     {data ? <>
       <p role="status">{statusLabels[data.compatibility.status]}</p><p>{data.compatibility.notice}</p>
@@ -27,7 +28,7 @@ export function BacktestComparisonPage() {
           {difference.label}：{difference.reason === 'unknown' ? '至少一筆缺少完整保存資訊' : '保存條件不同'}，請參照下方各次紀錄。
         </li>)}</ul>
       </section> : null}
-      <div className="table-wrap"><table className="data-table" aria-label="保存的比較條件">
+      <div className="table-wrap bt-matrix"><table className="data-table" aria-label="保存的比較條件">
         <thead><tr><th>條件</th>{data.results.map((result) => <th key={result.id}><Link to={`/backtests/${result.id}`}>回測 #{result.id}</Link></th>)}</tr></thead>
         <tbody>
           <tr><th>初始資金</th>{data.results.map((result) => <td key={result.id}>{result.experiment ? formatCurrency(result.experiment.request.initial_cash) : '未知'}</td>)}</tr>

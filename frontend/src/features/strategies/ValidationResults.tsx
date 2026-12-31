@@ -58,7 +58,7 @@ function Decisions({ sample, job }: { sample: ValidationSample, job: ValidationJ
     <p>有收盤價 {day.observed} 檔，連續日線足夠 {day.ready} 檔，通過流動性 {day.liquid} 檔，符合進場 {day.candidates} 檔。</p>
     <p>持倉 {day.holdings} 檔，退出訊號 {day.exits.join('、') || '無'}。{next ? '下個開盤為 ' + next + '。' : '本段最後一天，不會跨段成交。'}</p>
     {!!day.unchecked_holdings.length && <p role="alert">無法檢查退出的持倉有 {day.unchecked_holdings.join('、')}。</p>}
-    {day.selected.length > 0 ? <div className="sv-scroll"><table aria-label="當日入選名次">
+    {day.selected.length > 0 ? <div className="sv-scroll" key={day.date}><table aria-label="當日入選名次">
       <thead><tr><th>排名</th><th>代碼</th><th>分數</th><th>分項與門檻</th><th>次日開盤</th></tr></thead>
       <tbody>{day.selected.map(s => <tr key={s.code}>
         <td>{s.rank}</td><td>{s.code} {job.stock_names?.[s.code]}</td><td>{s.score.toFixed(2)}</td>
@@ -87,7 +87,7 @@ function Transactions({ sample }: { sample: ValidationSample }) {
       {Object.entries(sample.exit_reasons).map(([reason, value]) => <p key={reason}>
         {strategyReason(reason)} 共 {value.count} 筆，淨損益 {amount(value.pnl)}。
       </p>)}
-      {!sample.trades.length ? <p>無成交。</p> : <div className="sv-scroll">
+      {!sample.trades.length ? <p>無成交。</p> : <div className="sv-scroll" key={page}>
         <table aria-label="策略驗證成交"><thead><tr>
           {['訊號日', '成交日', '代碼', '方向', '股數', '成交價', '費稅', '滑價', '平倉損益', '原因'].map(v => <th key={v}>{v}</th>)}
         </tr></thead><tbody>
@@ -128,7 +128,7 @@ function Skipped({ sample, job }: { sample: ValidationSample, job: ValidationJob
       <button aria-pressed={!showFull} onClick={() => { switchList(false); turn(0) }}>其他未成交</button>
       <button aria-pressed={showFull} onClick={() => { switchList(true); turn(0) }}>滿倉略過</button>
     </div>}
-    <div className="sv-scroll">
+    <div className="sv-scroll" key={(showFull ? 'full' : 'other') + page}>
       <table aria-label="驗證未成交委託"><thead><tr><th>日期</th><th>股票</th><th>方向</th><th>原因</th></tr></thead>
         <tbody>{selected.slice(page * size, (page + 1) * size).map(o => <tr key={o.stock_code + o.date + o.side}>
           <td>{o.date}</td><td>{o.stock_code} {o.stock_name}</td><td>{o.side === 'BUY' ? '買入' : '賣出'}</td><td>{o.reason}</td>

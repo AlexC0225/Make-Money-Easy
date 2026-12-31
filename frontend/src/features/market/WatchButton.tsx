@@ -13,6 +13,8 @@ export function WatchButton({ code }: { code: string }) {
     onSuccess: () => Promise.all(['watchlist', 'daily-selection', 'research-exclusions'].map(key =>
       client.invalidateQueries({ queryKey: [key, user?.id] }))),
   })
+  if (watch.isError) return <div role="alert">無法核對關注清單。 <button type="button"
+    disabled={watch.isFetching} onClick={() => void watch.refetch()}>重試</button></div>
   if (watching.has(code)) return <Link to="/research?view=watchlist">已關注 →</Link>
   return <div><button type="button" disabled={!watch.isSuccess || add.isPending}
     onClick={() => add.mutate(code)}>{add.isPending ? '加入中…' : '加入關注'}</button>

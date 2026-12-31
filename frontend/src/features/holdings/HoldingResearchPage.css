@@ -17,7 +17,7 @@
 
 .hrp-nav { margin-bottom: 18px; }
 .hrp-path { gap: 14px; }
-.hrp-path a { gap: 6px; font-size: 13px; color: var(--dim); text-decoration: none; }
+.hrp-path a { gap: 6px; min-height: 32px; font-size: 13px; color: var(--dim); text-decoration: none; }
 .hrp-path a:hover { color: var(--accent); }
 .hrp-path h1 {
   margin: 0;
@@ -37,6 +37,7 @@
   background: transparent;
   color: var(--dim);
   padding: 4px 12px;
+  min-height: 32px;
   border: 0;
   border-radius: 4px;
   font-size: 13px;
@@ -101,4 +102,5 @@
   .hrp-path { gap: 9px; }
   .hrp-path h1 { padding-left: 9px; }
   .hrp-owners button { padding: 5px 9px; }
+  .hrp-nav { gap: 8px; margin-bottom: 14px; }
 }

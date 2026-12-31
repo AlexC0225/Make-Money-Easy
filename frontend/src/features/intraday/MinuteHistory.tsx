@@ -39,7 +39,7 @@ export function MinuteHistory({ preflights }: { preflights: MinutePreflightRepor
           {report.request.codes.join('、')} · {report.request.dates.join('、')} · {jobTime(report.created_at)}
         </option>)}
       </select></label>
-      <button type="button" disabled={pending || !ready.some((report) => report.id === preflightId)}
+      <button type="button" className="secondary-button" disabled={pending || !ready.some((report) => report.id === preflightId)}
         onClick={() => { retry.reset(); sync.mutate(preflightId) }}>{sync.isPending ? '正在保存…' : '保存此範圍分鐘快照'}</button>
       {preflights && !ready.length ? <p>請先完成來源、保存／共用權限與兩檔各兩日預檢。</p> : null}
     </> : <p>只有管理者可同步；成員可查看共用市場快照。</p>}
@@ -54,8 +54,8 @@ export function MinuteHistory({ preflights }: { preflights: MinutePreflightRepor
       <p>取得 {job.observations.length}／{job.request.codes.length * job.request.dates.length} 個股票日期。</p>
       {job.failed_sample ? <p>來源失敗：{job.failed_sample.code} · {job.failed_sample.date}；{job.failed_sample.retryable ? '可稍後重試' : '請先處理來源條件'}。</p> : null}
       {job.retry_of ? <p>重試來源：{job.retry_of}</p> : null}
-      {job.snapshot_id ? <button type="button" onClick={() => setSnapshotId(job.snapshot_id)}>查看分鐘快照</button> : null}
-      {user?.is_admin && (job.status === 'failed' || job.status === 'partial') ? <button type="button" disabled={pending}
+      {job.snapshot_id ? <button type="button" className="secondary-button" onClick={() => setSnapshotId(job.snapshot_id)}>查看分鐘快照</button> : null}
+      {user?.is_admin && (job.status === 'failed' || job.status === 'partial') ? <button type="button" className="secondary-button" disabled={pending}
         onClick={() => { sync.reset(); retry.mutate(job.id) }}>重試分鐘同步</button> : null}
     </article>)}
     {snapshotId ? <section aria-label="分鐘快照內容">

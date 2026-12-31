@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { currentPriceLevel, price, type TechnicalBar, type TechnicalReview } from './technicals'
 
@@ -38,6 +38,7 @@ type ChartReview = Pick<TechnicalReview, 'entry' | 'bars' | 'strategy'>
 export function KLineChart({ review }: { review: ChartReview }) {
   const { entry, holding, bars, strategy } = review
   const frame = useRef<HTMLDivElement>(null)
+  const helpId = useId()
   const [width, setWidth] = useState(800)
   useEffect(() => {
     const observer = new ResizeObserver(([item]) => setWidth(Math.max(180, item.contentRect.width)))
@@ -90,6 +91,9 @@ export function KLineChart({ review }: { review: ChartReview }) {
   const body = Math.max(.8, Math.min(step * .68, 18))
   const tickCount = Math.max(1, Math.min(rows.length, Math.floor((right - left) / 88)))
   const ticks = Array.from({ length: tickCount }, (_, i) => Math.floor(i * (rows.length - 1) / Math.max(1, tickCount - 1)))
+  function pointAt(px: number) {
+    setCursor(Math.max(0, Math.floor((px - left) / step)))
+  }
   const scrollTo = (newOffset: number) => { setCursor(null); setOffset(Math.min(maxOffset, Math.max(0, newOffset))) }
 
   return <div className="daily-chart" ref={frame}>
@@ -107,7 +111,8 @@ export function KLineChart({ review }: { review: ChartReview }) {
       {averageKeys.map(key => <button type="button" key={key} aria-pressed={active.includes(key)}
         disabled={!rows.some(row => row[key] != null)}
         onClick={() => setActive(current => current.includes(key) ? current.filter(item => item !== key) : [...current, key])}>
-        <i style={{ background: averages[key] }} />{key.toUpperCase()} {active.includes(key) && price(bar?.[key])}
+        <span><i style={{ background: averages[key] }} />{key.toUpperCase()}</span>
+        {active.includes(key) && <span className="daily-chart__average"> {price(bar?.[key])}</span>}
       </button>)}
     </div>
     {bar && <div className="daily-chart__quote" aria-label="游標行情">
@@ -118,9 +123,10 @@ export function KLineChart({ review }: { review: ChartReview }) {
       <span><i style={{ background: '#967440' }} /> <span>20 日均量</span> {formatVolume(bar.volume_ma20)}</span>
     </div>}
     {validRows.length ? <svg role="img" aria-label="日 K 線與成交量" tabIndex={0} width="100%" height={height}
-      aria-describedby="chart-keyboard-help"
-      onPointerMove={event => setCursor(Math.max(0, Math.floor((event.clientX - event.currentTarget.getBoundingClientRect().left - left) / step)))}
-      onPointerLeave={() => setCursor(null)}
+      aria-describedby={helpId}
+      onPointerDown={event => pointAt(event.clientX - event.currentTarget.getBoundingClientRect().left)}
+      onPointerMove={event => pointAt(event.clientX - event.currentTarget.getBoundingClientRect().left)}
+      onPointerLeave={event => { if (event.pointerType !== 'touch') setCursor(null) }}
       onKeyDown={event => {
         if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
           event.preventDefault()
@@ -169,7 +175,7 @@ export function KLineChart({ review }: { review: ChartReview }) {
         onChange={event => scrollTo(maxOffset - Number(event.currentTarget.value))} />
       <button type="button" disabled={!offset} onClick={() => scrollTo(offset - count)} aria-label="較新行情"><ArrowRight size={16} /></button>
     </div>}
-    <small id="chart-keyboard-help">在圖上移動游標，或聚焦後用 ← → 逐日檢視。{latestLevels.length > 0 && (offset ? '回到最新區間可查看價位線。' : '虛線為分析日價位。')}
+    <small id={helpId}>點一下或移動游標查看當日行情，聚焦後用 ← → 逐日檢視。{latestLevels.length > 0 && (offset ? '回到最新區間可查看價位線。' : '虛線為分析日價位。')}
       {validRows.length !== rows.length && ' × 表示當日價量不完整，未補價。'}</small>
   </div>
 }

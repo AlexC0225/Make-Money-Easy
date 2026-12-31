@@ -46,11 +46,11 @@ export function StockReading({ symbol }: { symbol: string }) {
     {market.isPending ? <p role="status">正在核對日線…</p>
       : market.isError ? <p role="alert">無法載入股票範圍。 <button onClick={() => void market.refetch()}>重試</button></p>
       : !stock ? <>
-        <h2>{symbol ? '主檔沒有這個代碼，請重新選擇' : leads.length ? '持股與關注' : '從可分析的台股開始'}</h2>
+        <h2 className="reading-title">{symbol ? '主檔沒有這個代碼，請重新選擇' : leads.length ? '持股與關注' : '從可分析的台股開始'}</h2>
         {(leads.length ? leads : stocks.filter(s => s.eligible).slice(0, 5)).map(s =>
           <Link className="reading-choice" key={s.code} to={url(s.code)}><strong>{s.code} {s.name}</strong>
             <span>{s.industry}</span><span>{s.eligible ? s.strategies.length + ' 套可判讀' : s.reason}</span></Link>)}
-        <Link to="/research?view=coverage">查看全部資料範圍 →</Link>
+        <Link className="reading-coverage" to="/research?view=coverage">查看全部資料範圍 →</Link>
       </> : <>
         <div className="reading-summary">
           <div><small>{stock.industry} ／ {stock.current ? market.data?.as_of + ' 收盤' : '尚無有效收盤'}</small>
@@ -65,8 +65,8 @@ export function StockReading({ symbol }: { symbol: string }) {
             {query.error && <p role="alert">{query.error.message} <button onClick={() => void query.refetch()}>重試</button></p>}
             {data?.bars.length ? <><KLineChart review={data} />
               {!aligned && <p className="close-warn">圖表與判讀日期不同，請核對資料更新時間。</p>}</> :
-              !query.isFetching && <p>暫無可繪製的日線。<Link to="/research?view=coverage">查看資料缺口</Link></p>}
-            <small>原始日線，除權息和拆分可能影響判讀。條件符合時仍需核對持有理由。</small>
+              !query.isFetching && !query.error && <p>暫無可繪製的日線。<Link to="/research?view=coverage">查看資料缺口</Link></p>}
+            <small className="reading-note">原始日線，除權息和拆分可能影響判讀。條件符合時仍需核對持有理由。</small>
             <div className="close-actions">
               <Link to={'/research?view=revenue&symbol=' + symbol}>月營收</Link>
               <Link to={'/research?view=disclosures&symbol=' + symbol}>公司事件</Link>

@@ -62,10 +62,13 @@ function PlanFields({ owner, position, reading, importedAt }: Subject & { readin
           </select>
         </label>
         <small>僅套用於 {owner} 的 {position.symbol}。前期低點不含當天，均線含當天。資料不足會暫停判讀。</small>
-        <h3>技術條件觸發時的計畫</h3>
-        {responses.map(([value, label, hint]) => <label key={value} className="hd-option">
-          <input type="radio" name="response" checked={plan.response === value} onChange={() => change({ response: value })} />
-          <span>{label}<small>{hint}</small></span></label>)}
+        <div role="radiogroup" aria-labelledby="hd-response-title" className="hd-responses">
+          <h3 id="hd-response-title">技術條件觸發時的計畫</h3>
+          {responses.map(([value, label, hint]) => <label key={value} className="hd-option">
+            <input type="radio" name="response" checked={plan.response === value} onChange={() => change({ response: value })} />
+            <span>{label}<small>{hint}</small></span>
+          </label>)}
+        </div>
       </section>
     </fieldset>
     <PlanVersions owner={owner} position={position} current={reading.version} />

@@ -1,0 +1,28 @@
+.intraday-research,
+.intraday-research :is(section, form, article) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.intraday-research :is(section, form, article) {
+  border-top: 1px solid var(--line, #d6e1da);
+  padding-top: 16px;
+}
+.intraday-research :is(button, label, select, input) { min-width: 0; max-width: 100%; }
+.intraday-research button { justify-self: start; }
+.intraday-research p { margin: 0; }
+.intraday-research summary { cursor: pointer; padding: 8px 0; font-weight: 600; }
+.intraday-research dl { margin-bottom: 0; }
+.intraday-research dl > div { display: grid; grid-template-columns: 9rem 1fr; gap: 12px; padding-block: 10px; }
+.intraday-research dt { font-weight: 600; }
+.intraday-research dd { margin: 0; }
+.intraday-research :is(section, article) > label { display: grid; gap: 6px; }
+.intraday-research form { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px),1fr)); align-items: end; }
+.intraday-research form > [role=alert] { grid-column: 1 / -1; }
+
+@media (max-width: 620px) {
+  .intraday-research dl > div { grid-template-columns: minmax(0,1fr); gap: 4px; }
+}

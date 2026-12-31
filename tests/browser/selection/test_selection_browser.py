@@ -50,6 +50,7 @@ def selection_page(local_workspace, setup, client, browser_page, monkeypatch):
     monkeypatch.setattr('requests.Session.request', lambda *a, **k: pytest.fail('Unexpected external request'))
     page.route('**/*', lambda route: route.continue_() if route.request.url.startswith(url + '/') else route.abort())
     page.goto(url + '/research?view=candidates')
+    page.get_by_role('link', name='全部台股策略命中', exact=True).click()
     return page, materials, prompts
 
 

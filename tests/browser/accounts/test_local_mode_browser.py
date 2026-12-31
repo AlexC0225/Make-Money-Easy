@@ -25,7 +25,7 @@ def test_personal_workspace_opens_without_credentials_and_hides_member_controls(
     page, url = browser_page
     page.add_init_script("localStorage.setItem('mme-active-user-id', '500')")
     page.goto(f'{url}/login')
-    expect(page.get_by_role('heading', name='資產配置', exact=True)).to_be_visible()
+    expect(page.get_by_role('heading', name='資產總覽', exact=True)).to_be_visible()
     expect(page.get_by_role('button', name='登出', exact=True)).to_have_count(0)
     assert not any(cookie['name'] == 'mme_session' for cookie in page.context.cookies())
     assert page.evaluate("localStorage.getItem('mme-active-user-id')") == '1'
@@ -77,6 +77,9 @@ def test_local_paper_cash_save_keeps_original_account_without_asking_for_identit
     with page.expect_response(lambda response: response.url.endswith('/portfolio/bootstrap')) as saved:
         submit.click()
     assert saved.value.status == 200
+    expect(page.get_by_text('模擬帳戶已更新，試算表資產維持原樣。')).to_be_visible()
+    expect(page).to_have_url(url + '/investments?view=paper')
+    expect(page.locator('.stats-grid').get_by_text('$765,432', exact=True).first).to_be_visible()
     after = page.context.request.get(url + '/api/v1/users/me', headers=headers).json()['user']
     assert after['account']['available_cash'] == 765432
     assert after['account']['id'] == before['account']['id']

@@ -38,7 +38,7 @@ function Breadth({ data }: { data: MarketPulse }) {
       <span>成交額<strong>{turnover(data.turnover)}</strong></span>
       <span>放量<strong>{quantity(data.volume_count)}</strong></span>
       <span>突破<strong>{quantity(data.breakout_count)}</strong></span>
-      <span>兩者符合<strong className="pulse-up">{quantity(data.both_count)}</strong></span>
+      <span>兩者符合<strong>{quantity(data.both_count)}</strong></span>
     </div>
   </div>
 }
@@ -54,7 +54,7 @@ function Leaders({ rows, us = false }: { rows: PulseMember[]; us?: boolean }) {
     {rows.slice(0, 3).map(row => <Link key={row.code}
       to={'/research?view=' + (us ? 'us' : 'chart') + '&symbol=' + encodeURIComponent(row.code)}>
       <div className="pulse-row">
-        <strong>{row.name}{row.name !== row.code && <small> {row.code}</small>}</strong>
+        <strong>{row.name}{row.name !== row.code && <small> · {row.code}</small>}</strong>
         <span className={row.change > 0 ? 'pulse-up' : row.change < 0 ? 'pulse-down' : ''}>{percent(row.change)}</span>
         <small>{volumeText(row.volume_ratio)}</small>
         <span className="pulse-end">個股判讀 →</span>
@@ -80,7 +80,7 @@ function Industries({ sectors }: { sectors: PulseIndustry[] }) {
             <i className={row.median_return < 0 ? 'pulse-left' : ''}
               style={{ width: Math.abs(row.median_return) / max * 50 + '%' }} />
           </span>
-          <span>{percent(row.median_return)}</span>
+          <span className={row.median_return > 0 ? 'pulse-up' : row.median_return < 0 ? 'pulse-down' : ''}>{percent(row.median_return)}</span>
           <small>{row.up} / {row.count}</small>
         </button>)}
       </div>
@@ -91,7 +91,10 @@ function Industries({ sectors }: { sectors: PulseIndustry[] }) {
         <small className="pulse-end">產業成分 · 漲跌幅排序</small>
       </div>
       <Leaders rows={active.leaders} />
-      <Link to={'/research?view=industry&industry=' + encodeURIComponent(active.industry)}>深入研究產業成分 →</Link>
+      <div className="pulse-row">
+        <Link to={'/research?view=industry&industry=' + encodeURIComponent(active.industry)}>深入研究產業成分 →</Link>
+        <small>僅上市普通股</small>
+      </div>
     </div>
   </div>
 }

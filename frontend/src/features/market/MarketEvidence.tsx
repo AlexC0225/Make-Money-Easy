@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom'
 import { api } from '../../api'
 import { isApiError, request } from '../../api/client'
 import { useSession } from '../../shared/session/session'
+import './research-tools.css'
+import { disclosureText } from './coverage'
 import { Panel } from '../../shared/ui/Panel'
 
 type Company = { symbol: string; name: string }
@@ -35,7 +37,8 @@ export function MarketEvidence({ view, symbol }: { view: 'revenue' | 'disclosure
   const saved = useQuery({ queryKey: ['watchlist', user?.id], queryFn: () => api.getWatchlist(user!.id), enabled: !!user })
   const watch = useMutation({
     mutationFn: (code: string) => api.addWatchlist(user!.id, code),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['watchlist', user?.id] }),
+    onSuccess: () => Promise.all(['watchlist', 'daily-selection', 'research-exclusions'].map(key =>
+      client.invalidateQueries({ queryKey: [key, user?.id] }))),
   })
   const report = query.data
   const metrics = report && 'period' in report ? report : null
@@ -44,7 +47,8 @@ export function MarketEvidence({ view, symbol }: { view: 'revenue' | 'disclosure
   const list: (Statement | Announcement)[] = metrics
     ? metrics.rows.filter(r => (!industry || industry === r.industry) && (!growing || ((r.yoy ?? 0) > 0 && (r.mom ?? 0) > 0)))
       .sort((a, b) => b.revenue - a.revenue)
-    : (report?.rows ?? [])
+    : (report?.rows ?? []).map(row => 'subject' in row
+      ? { ...row, subject: disclosureText(row.subject), description: disclosureText(row.description) } : row)
   const rows = list.filter(r => [r.name, r.symbol, 'subject' in r ? r.subject : r.industry]
     .some(s => s?.toLowerCase().includes(term)))
   const title = isRevenue ? '上市公司月營收' : '上市公司重大訊息'
@@ -65,11 +69,14 @@ export function MarketEvidence({ view, symbol }: { view: 'revenue' | 'disclosure
         {metrics && <><label>產業<select value={industry} onChange={e => { setIndustry(e.target.value); setLimit(18) }}>
           <option value="">全部產業</option>{industries.map(v => <option key={v}>{v}</option>)}</select></label>
           <label className="evidence-check"><input type="checkbox" checked={growing} onChange={e => { setGrowing(e.target.checked); setLimit(18) }} />年增、月增皆為正</label></>}
-        {search && <button type="button" onClick={() => setSearch('')}>清除查詢</button>}
+        {(search || industry || growing) && <button type="button" onClick={() => {
+          setSearch(''); setIndustry(''); setGrowing(false); setLimit(18)
+        }}>清除篩選</button>}
       </div>
       <small>{rows.length} 筆符合條件 {isRevenue ? '按單月營收由大至小排列。單月數字無法確認獲利是否改善。' : '按發言時間由新至舊排列，出表日期與發言日期可能不同。'}</small>
       {!rows.length && <p>這一期資料中沒有符合的紀錄。{isRevenue ? 'ETF 與未納入上市公司月報的標的不適用。' : '只查詢本批公告，未涵蓋歷史消息。'}</p>}
-      {watch.error && <p role="alert">{watch.error.message}</p>}
+      {saved.isError && <p role="alert">關注清單無法載入。 <button type="button" disabled={saved.isFetching}
+        onClick={() => void saved.refetch()}>重試關注清單</button></p>}
       <section className="evidence-list">
         {rows.slice(0, limit).map((r, i) => {
           const tracked = saved.data?.some(s => s.code === r.symbol)
@@ -88,8 +95,10 @@ export function MarketEvidence({ view, symbol }: { view: 'revenue' | 'disclosure
             <div className="inline-actions"><Link to={'/research?view=' + (isRevenue ? 'disclosures' : 'revenue') + '&symbol=' + encoded}>
               {isRevenue ? '核對重大訊息' : '檢視月營收'}</Link>
               {tracked ? <Link to="/research?view=watchlist">已關注</Link>
-                : <button type="button" disabled={watch.isPending || !saved.isSuccess} onClick={() => watch.mutate(r.symbol)}>加入關注</button>}
+                : <button type="button" disabled={watch.isPending || !saved.isSuccess} onClick={() => watch.mutate(r.symbol)}>
+                  {watch.isPending && watch.variables === r.symbol ? '加入中…' : '加入關注'}</button>}
             </div>
+            {watch.error && watch.variables === r.symbol && <p role="alert">{watch.error.message}</p>}
           </article>
         })}
       </section>

@@ -243,8 +243,8 @@ export function DashboardPage({ section = 'all', onSymbolSelected }: {
     : null
 
   const positionsPanel = <Panel title="目前持倉" subtitle="Portfolio">
-    <QueryStatus query={positionsQuery} label="持倉" />
-    {positionsQuery.data !== undefined ? <PositionTable positions={positionsQuery.data} /> : null}
+    <QueryStatus expires query={positionsQuery} label="持倉" />
+    {positionsQuery.data !== undefined ? <PositionTable positions={positionsQuery.data} portfolio={section === 'portfolio'} /> : null}
   </Panel>
 
   return (
@@ -258,7 +258,7 @@ export function DashboardPage({ section = 'all', onSymbolSelected }: {
       </section> : null}
 
       {section !== 'market' ? <>
-      <QueryStatus query={summaryQuery} label="資產資料" />
+      <QueryStatus expires query={summaryQuery} label="資產資料" />
       <div className="stats-grid">
         <StatCard label="可用現金" value={summaryQuery.data ? formatCurrency(summaryQuery.data.available_cash) : summaryQuery.isPending ? '讀取中…' : '未知'} icon={<Wallet size={18} />} />
         <StatCard label="持股市值" value={summaryQuery.data ? formatCurrency(summaryQuery.data.market_value) : summaryQuery.isPending ? '讀取中…' : '未知'} icon={<CandlestickChart size={18} />} />

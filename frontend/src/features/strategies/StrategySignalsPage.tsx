@@ -158,9 +158,9 @@ export function StrategySignalsPage({ section = 'all' }: { section?: 'all' | 'pe
           </select>{fieldErrors.strategy_name ? <p id="signal-analysis-strategy-error" role="alert" className="error-text">{fieldErrors.strategy_name}</p> : null}</div>
         </div>
         <QueryStatus query={catalogQuery} label="策略目錄" />
-        <div className="action-row">
-          <button type="button" disabled={pendingAnalysis || !code.trim() || !catalogQuery.data} onClick={() => { resetAnalysisErrors(); marketAnalyze.mutate() }}>更新市場分析</button>
-          <button type="button" disabled={pendingAnalysis || !code.trim() || /[\s,，、]/.test(code.trim()) || !catalogQuery.data} onClick={() => { resetAnalysisErrors(); analyze.mutate('personal') }}>更新個人行動</button>
+        <div className="inline-actions">
+          <button type="button" className="primary-button" disabled={pendingAnalysis || !code.trim() || !catalogQuery.data} onClick={() => { resetAnalysisErrors(); marketAnalyze.mutate() }}>更新市場分析</button>
+          <button type="button" className="secondary-button" disabled={pendingAnalysis || !code.trim() || /[\s,，、]/.test(code.trim()) || !catalogQuery.data} onClick={() => { resetAnalysisErrors(); analyze.mutate('personal') }}>更新個人行動</button>
         </div>
         <p className="muted-text">更新分析只產生研究結果；模擬交易仍由工作臺的計畫執行。</p>
         <p>市場分析可輸入多個代碼，以逗號分隔，最多 200 檔；個人行動一次分析一檔。</p>
@@ -177,7 +177,7 @@ export function StrategySignalsPage({ section = 'all' }: { section?: 'all' | 'pe
           <label>分析策略<select value={strategyName} onChange={(event) => setStrategyName(event.target.value)}>
             {catalogQuery.data?.map((strategy) => <option key={strategy.name} value={strategy.name}>{strategy.title}</option>)}
           </select></label></div>
-        <button type="button" disabled={analyze.isPending || !code.trim() || /[\s,，、]/.test(code.trim())}
+        <button type="button" className="secondary-button" disabled={analyze.isPending || !code.trim() || /[\s,，、]/.test(code.trim())}
           onClick={() => analyze.mutate('personal')}>更新個人行動</button>
         {analyze.error ? <p role="alert">{analyze.error.message}</p> : null}
       </details> : null}

@@ -16,14 +16,17 @@
 }
 .pa-risk-head { padding-block: 14px; }
 .pa-risk-head h2, .pa-risk-info button { color: var(--ink); }
-.pa-risk-info button { font-weight: 650; font-size: 14px; }
+.pa-risk-info button { min-height: 26px; font-weight: 650; font-size: 14px; }
 .pa-risk-head small, .pa-risk small, .pa-changes span { color: var(--subtle); font-size: 12px; }
 .pa-risk-head small { gap: 2px 12px; }
 .pa-changes, .pa-risk-info small { margin-inline-start: auto; }
 .pa-risk { border-top: 1px solid var(--line); padding: 10px 0 12px; }
 .pa-risk-info span { color: var(--accent); }
 .pa-risk-info .pa-triggered, .pa-attention [role=alert], .pa-attention .pa-incomplete { color: var(--alert); }
-.pa-attention > p { margin-bottom: 12px; }
+.personal-assets .pa-attention > p { margin-bottom: 12px; }
+.pa-attention .pa-changes { text-decoration: none; padding-block: 4px; }
+.pa-attention a.pa-changes:hover { text-decoration: underline; text-underline-offset: 4px; }
+.pa-risk-actions button { min-height: 28px; }
 .pa-attention .pa-risk p { margin-block: 4px; }
 .pa-risk-actions { font-size: 12px; gap: 5px 18px; }
 .pa-attention summary { padding-block: 10px; border-top: 1px solid var(--line); }
@@ -35,7 +38,7 @@
   .pa-risk-head, .pa-risk-info, .pa-risk-actions { gap: 5px 10px; }
   .pa-risk-head small, .pa-changes { width: 100%; margin: 0; }
   .pa-risk-info small { margin: 0; }
-  .pa-risk-actions button { min-height: 32px; }
+  .pa-risk-actions button, .pa-risk-info button { min-height: 34px; }
   .pa-attention { margin-block: 14px 18px; }
 }
 @container portfolio (max-width: 440px) {

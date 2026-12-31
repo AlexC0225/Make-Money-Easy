@@ -65,7 +65,8 @@ function Simulation({ study }: { study: Study }) {
       <p>單邊手續費 {study.fee_bps} 基點。按次一交易日開盤價計入滑價，期末持股不強制賣出。回撤按每日收盤權益計算。</p>
       <p>同期直接持有 {study.code}，按相同本金、整股與交易成本試算，報酬為 {formatPercent(result.benchmark_return)}。</p>
       {source && <p>現金快照匯入於 {new Date(source.imported_at).toLocaleString('zh-TW')}{source.stale && '，驗證時已超過 48 小時'}。</p>}
-      {result.trades.length > 0 && <div className="us-study__scroll">
+      {result.trades.length > 0 && <><small className="us-study__scroll-hint">左右捲動可看全部成交欄位。</small>
+        <div className="us-study__scroll" tabIndex={0} role="region" aria-label="成交明細，可橫向捲動">
         <table aria-label="模擬成交紀錄">
           <thead><tr><th>訊號日</th><th>成交日</th><th>方向</th><th>股數</th><th>成交價</th><th>手續費</th><th>成交依據</th></tr></thead>
           <tbody>{result.trades.map(trade => <tr key={trade.date}>
@@ -73,7 +74,7 @@ function Simulation({ study }: { study: Study }) {
             <td>{trade.quantity}</td><td>{price(trade.price)}</td><td>{price(trade.fee)}</td><td>{trade.reason}</td>
           </tr>)}</tbody>
         </table>
-      </div>}
+      </div></>}
     </details>
   </section>
 }
@@ -223,9 +224,10 @@ function StudyForm({ initialSymbol, budget }: { initialSymbol: string, budget?: 
           <small>日期留白使用全部可回測期間。收盤判斷，次一開盤成交。
             1 基點為 0.01%。不計稅、最低費用、匯差、股息與流動性限制。</small>
         </details>}
-        {(options.error || (!options.isPending && !strategy)) && <p role="alert">無法取得這套策略，請重新選擇或稍後再試。</p>}
+        {(options.error || (!options.isPending && !strategy)) && <p role="alert">無法取得這套策略，請重新選擇或稍後再試。 <button type="button"
+          disabled={options.isFetching} onClick={() => void options.refetch()}>重新讀取策略</button></p>}
         <div className="us-study__actions">
-          <button className="primary-button" type="submit" disabled={!strategy || !symbol.trim() || (budget && !budget.ready)}>
+          <button className="primary-button" type="submit" aria-busy={busy} disabled={!strategy || !symbol.trim() || (budget && !budget.ready)}>
             {busy ? '讀取中…' : budget ? '開始驗證' : '查看日線與判讀'}
           </button>
           {budget ? <small>每次用可用美元買入整數股，僅供模擬，不會下單。</small>

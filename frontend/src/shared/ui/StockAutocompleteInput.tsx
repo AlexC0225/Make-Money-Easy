@@ -35,7 +35,11 @@ export function StockAutocompleteInput({
   })
 
   useEffect(() => {
-    if (!onResolved || !searchQuery.data || deferredValue.length < minSearchLength) {
+    if (value.trim() !== deferredValue || deferredValue.length < minSearchLength) {
+      lastResolvedMatchRef.current = null
+      return
+    }
+    if (!onResolved || !searchQuery.data) {
       return
     }
 
@@ -53,7 +57,7 @@ export function StockAutocompleteInput({
     }
 
     lastResolvedMatchRef.current = null
-  }, [deferredValue, minSearchLength, onResolved, searchQuery.data])
+  }, [deferredValue, minSearchLength, onResolved, searchQuery.data, value])
 
   return (
     <>

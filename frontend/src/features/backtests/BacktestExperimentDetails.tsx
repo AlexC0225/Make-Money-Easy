@@ -11,6 +11,7 @@ const parameterLabels: Record<string, string> = {
   price_floor: '最低價格', minimum_average_volume: '最低平均成交量', minimum_average_turnover: '最低平均成交額',
   minimum_return_20: '20 日報酬門檻', minimum_return_60: '60 日報酬門檻', minimum_return_120: '120 日報酬門檻',
   minimum_relative_volume: '最低相對成交量', maximum_extension_above_ma20: '距 MA20 最大乖離',
+  hold_reason: '持有理由', exit_rule: '退出條件', risk: '風險',
   atr_period: 'ATR 期數', initial_stop_pct: '初始停損比例', initial_stop_atr_multiple: '初始停損 ATR 倍數',
   trailing_stop_atr_multiple: '移動停損 ATR 倍數', ma_slope_lookback: '均線斜率回看期數',
   minimum_rsi_entry: '入場 RSI 下限', maximum_rsi_exit: '退出 RSI 門檻',
@@ -53,5 +54,7 @@ export function BacktestExperimentDetails({ result, rerun, pending, error }: {
 
 export function StrategyParameters({ parameters }: { parameters: Record<string, string | number | boolean> }) {
   return <details><summary>完整策略參數</summary><dl>{Object.entries(parameters).map(([name, value]) =>
-    <div key={name}><dt>{parameterLabels[name] ?? name}</dt><dd>{String(value)}</dd></div>)}</dl></details>
+    <div key={name}><dt>{parameterLabels[name] ?? name}</dt>
+      <dd>{typeof value === 'boolean' ? value ? '是' : '否' : String(value)}</dd>
+    </div>)}</dl></details>
 }

@@ -39,6 +39,7 @@
 
 ## 設計與歷史紀錄
 
+- [前端逐頁驗收](design/specs/frontend-quality-audit.md)按實際操作列出各頁問題、修正與回歸測試。
 - [日常投資工作流程與產品審查](design/specs/daily-investment-workflow.md)整理第一階段的目標、現有斷點、條件式進出場與模擬部位範例，以及早晚使用的驗收案例。
 
 - 架構決策涵蓋[共用成交與帳本](design/adr/0001-modular-monolith-and-shared-execution.md)、[共用行情與私人持倉](design/adr/0002-shared-market-private-member-context.md)及[候選資格與個人排除](design/adr/0003-shared-qualification-private-exclusions.md)。

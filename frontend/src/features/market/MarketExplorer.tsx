@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../../api'
 import { formatNumber, formatPercent } from '../../shared/format'
@@ -66,17 +66,27 @@ function PageRows<T>({ items, render, size = 30 }: {
   size?: number
 }) {
   const { params, update } = useFilters()
+  const firstPager = useRef<HTMLDivElement>(null)
   const pages = Math.ceil(items.length / size)
   const page = Math.min(pages, Math.max(1, Number.parseInt(params.get('page') ?? '', 10) || 1))
   if (!items.length) return <p className="mx-empty">目前沒有符合篩選條件的紀錄。</p>
-  const controls = pages > 1 && <div className="mx-pager">
-    <button type="button" disabled={page === 1} onClick={() => update({ page: String(page - 1) })}>上一頁</button>
-    <select aria-label="頁碼" value={page} onChange={event => update({ page: event.target.value })}>
+  function turn(next: number) {
+    update({ page: String(next) })
+    const top = firstPager.current
+    if (top && top.getBoundingClientRect().top < 0) {
+      top.focus({ preventScroll: true })
+      top.scrollIntoView({ block: 'start' })
+    }
+  }
+  const controls = (first: boolean) => pages > 1 && <div className="mx-pager"
+    ref={first ? firstPager : undefined} tabIndex={-1} role="group" aria-label="切換結果頁">
+    <button type="button" disabled={page === 1} onClick={() => turn(page - 1)}>上一頁</button>
+    <select aria-label="頁碼" value={page} onChange={event => turn(Number(event.target.value))}>
       {Array.from({ length: pages }, (_, i) => <option key={i} value={i + 1}>{i + 1} / {pages}</option>)}
     </select>
-    <button type="button" disabled={page === pages} onClick={() => update({ page: String(page + 1) })}>下一頁</button>
+    <button type="button" disabled={page === pages} onClick={() => turn(page + 1)}>下一頁</button>
   </div>
-  return <>{controls}{render(items.slice((page - 1) * size, page * size))}{controls}</>
+  return <>{controls(true)}{render(items.slice((page - 1) * size, page * size))}{controls(false)}</>
 }
 
 export function IndustryExplorer() {
@@ -175,8 +185,9 @@ function CoverageTable({ data, rows }: { data: Coverage; rows: CoverageStock[] }
       <td><Link to={chart(stock.code, scope)}>{stock.code} {stock.name}</Link>
         <small>{stock.market === 'TSEC' ? '上市' : stock.market === 'OTC' ? '上櫃' : stock.market} {stock.instrument_type} · {stock.industry}</small>
       </td>
-      <td>{stock.latest_date ?? '—'}<small>共 {formatNumber(stock.history_days)} 筆</small></td>
-      <td>{stock.valid_days}{stock.valid_days === maxDays && '+'}</td>
+      <td><span className="mx-mobile" aria-hidden="true">日線 </span>{stock.latest_date ?? '—'}
+        <small>共 {formatNumber(stock.history_days)} 筆</small></td>
+      <td><span className="mx-mobile" aria-hidden="true">連續日數 </span>{stock.valid_days}{stock.valid_days === maxDays && '+'}</td>
       <td><details>
         <summary>{stock.eligible ? stock.strategies.length === Object.keys(data.strategy_requirements).length
           ? '全部三套' : ruleNames(stock.strategies) : stock.history_days ? '暫無法判讀' : '尚無日線'}</summary>
@@ -279,8 +290,8 @@ export function EventInbox() {
       </div>
       {personal && !waiting && !assets.data?.snapshot && <p className="mx-warning">尚無可用持股資料，目前僅能比對關注清單。</p>}
       {personal && assets.data?.stale && <p className="mx-warning">資產資料待更新，持股比對採上次匯入的快照。</p>}
-      {watch.isError && <p role="alert">關注清單讀取失敗，可能缺少關注公司的公告。</p>}
-      {add.isError && <p role="alert">{add.error.message}</p>}
+      {watch.isError && <p role="alert">關注清單讀取失敗，可能缺少關注公司的公告。 <button type="button"
+        disabled={watch.isFetching} onClick={() => void watch.refetch()}>重試關注清單</button></p>}
       {waiting ? <p role="status">正在比對持股與關注清單…</p> : <>
         <p aria-live="polite">顯示 {rows.length} 則，共收錄 {data.rows.length} 則。依發言時間由新到舊排列。</p>
         {!rows.length && personal && <button type="button" onClick={() => update({ q: '', symbol: '', category: '', personal: '0' })}>查看全部公告</button>}
@@ -292,18 +303,20 @@ export function EventInbox() {
               <small>{[held.has(item.symbol) && '持股', watching.has(item.symbol) && '關注', item.category].filter(Boolean).join(' · ')}</small>
               <span>{item.subject}</span>
             </summary>
-            <p>{item.description}</p>
+            <p tabIndex={0} role="region" aria-label="公告全文">{item.description || '本則公告未提供說明。'}</p>
             <small>{item.origin === 'archive' ? '本機存檔' : '證交所最新日報'} · 出表 {item.published} · 取得 {stamp(item.fetched_at)}</small>
             <div className="mx-filters">
               <Link to={chart(item.symbol, scope)}>看個股</Link>
               <Link to={'/research?' + new URLSearchParams({ view: 'revenue', symbol: item.symbol, owner: scope })}>檢視月營收</Link>
               {watching.has(item.symbol) ? <Link to="/research?view=watchlist">已關注</Link> :
-                <button type="button" disabled={!watch.isSuccess || add.isPending} onClick={() => add.mutate(item.symbol)}>加入關注</button>}
+                <button type="button" disabled={!watch.isSuccess || add.isPending} onClick={() => add.mutate(item.symbol)}>
+                  {add.isPending && add.variables === item.symbol ? '加入中…' : '加入關注'}</button>}
             </div>
+            {add.isError && add.variables === item.symbol && <p role="alert">{add.error.message}</p>}
           </details>)}
         </div>} />
       </>}
-      <p className="mx-footnote">{data.notice} {data.archive_days.length > 0 && '存檔出表日 ' + data.archive_days.join('、')}</p>
+      <p className="mx-footnote">{data.notice} {data.archive_days?.length > 0 && '存檔出表日 ' + data.archive_days.join('、')}</p>
     </>}
   </Explorer>
 }

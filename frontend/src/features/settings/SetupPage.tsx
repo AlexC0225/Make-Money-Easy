@@ -24,13 +24,6 @@ import type { ManualPositionInput, PortfolioBootstrapPayload } from '../../api/c
 import { SyncJobHistory } from './SyncJobHistory'
 import { jobStatusLabel } from '../../shared/jobStatus'
 
-const emptyPosition: ManualPositionInput = {
-  code: '',
-  quantity: 1000,
-  avg_cost: 0,
-  market_price: 0,
-}
-
 function countConfiguredPositions(positions: ManualPositionInput[]) {
   return positions.filter((position) => position.code.trim().length > 0 && position.quantity > 0).length
 }
@@ -153,14 +146,14 @@ export function SetupPage({ section = 'all' }: { section?: 'all' | 'portfolio' |
   const userQuery = useQuery({
     queryKey: ['user', activeUserId],
     queryFn: () => api.getUser(activeUserId!),
-    enabled: activeUserId !== null,
+    enabled: activeUserId !== null && section !== 'data',
     retry: false,
   })
 
   const positionsQuery = useQuery({
     queryKey: ['positions', activeUserId],
     queryFn: () => api.getPositions(activeUserId!),
-    enabled: activeUserId !== null,
+    enabled: activeUserId !== null && section !== 'data',
     retry: false,
   })
 
@@ -202,6 +195,10 @@ export function SetupPage({ section = 'all' }: { section?: 'all' | 'portfolio' |
     onSuccess: (result) => {
       setActiveUserId(result.user_id)
       setActiveUserIdState(result.user_id)
+      if (localPersonalMode) {
+        return Promise.all(['user', 'portfolio-summary', 'positions', 'sync-targets'].map(key =>
+          queryClient.invalidateQueries({ queryKey: [key, result.user_id] })))
+      }
       startTransition(() => navigate('/dashboard'))
     },
   })
@@ -269,7 +266,7 @@ export function SetupPage({ section = 'all' }: { section?: 'all' | 'portfolio' |
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (waitingForAccount) return
+    if (waitingForAccount || bootstrapMutation.isPending) return
     bootstrapMutation.mutate({
       ...form,
       ...(localPersonalMode && userQuery.data ? {
@@ -295,7 +292,9 @@ export function SetupPage({ section = 'all' }: { section?: 'all' | 'portfolio' |
   }
 
   const previewCodes = manualOverrideCodes ?? syncTargetsQuery.data?.codes ?? []
-  const syncTargetCount = previewCodes.length || syncTargetsQuery.data?.codes.length || 0
+  const syncTargetCount = previewCodes.length
+  const unknownScope = syncTargetsQuery.isError ? '待核對' : '讀取中…'
+  const targetLabel = manualOverrideCodes || syncTargetsQuery.data ? syncTargetCount : unknownScope
   const syncSelectionMode = manualOverrideCodes ? 'custom' : 'default'
   const skippedRangeCodes = syncHistoryRangeMutation.data?.skipped_codes ?? syncProgressQuery.data?.skipped_codes ?? []
   const failedRangeCodes = syncHistoryRangeMutation.data?.failed_codes ?? syncProgressQuery.data?.failed_codes ?? []
@@ -396,17 +395,17 @@ export function SetupPage({ section = 'all' }: { section?: 'all' | 'portfolio' |
           <div className="setup-hero-highlights">
             <article className="setup-highlight-card">
               <span>可用現金</span>
-              <strong>{formatCurrency(form.available_cash)}</strong>
+              <strong>{waitingForAccount ? '—' : formatCurrency(form.available_cash)}</strong>
               <p>作為目前工作區的可用資金餘額。</p>
             </article>
             <article className="setup-highlight-card">
               <span>已設定持倉</span>
-              <strong>{configuredPositions}</strong>
+              <strong>{waitingForAccount ? '—' : configuredPositions}</strong>
               <p>這裡輸入的部位會一併帶入工作區。</p>
             </article>
             <article className="setup-highlight-card">
               <span>同步目標</span>
-              <strong>{syncTargetsQuery.data?.codes.length ?? 0}</strong>
+              <strong>{syncTargetsQuery.data?.codes.length ?? unknownScope}</strong>
               <p>目前預設同步池的標的數量預覽。</p>
             </article>
           </div>
@@ -434,13 +433,19 @@ export function SetupPage({ section = 'all' }: { section?: 'all' | 'portfolio' |
           </article>
           <article className="setup-summary-card">
             <span>初始資金</span>
-            <strong>{formatCurrency(form.initial_cash)}</strong>
+            <strong>{waitingForAccount ? '—' : formatCurrency(form.initial_cash)}</strong>
             <p>這是帳戶快照使用的起始資金。</p>
           </article>
           <article className="setup-summary-card">
-            <span>本次同步範圍</span>
-            <strong>{previewCodes.length}</strong>
-            <p>{manualOverrideCodes ? '目前以手動輸入代碼為主。' : '目前會使用預設同步池。'}</p>
+            {section === 'portfolio' ? <>
+              <span>已設定模擬持倉</span>
+              <strong>{waitingForAccount ? '—' : configuredPositions}</strong>
+              <p>依目前表單計算，儲存後生效。</p>
+            </> : <>
+              <span>本次同步範圍</span>
+              <strong>{targetLabel}</strong>
+              <p>{manualOverrideCodes ? '目前以手動輸入代碼為主。' : '目前會使用預設同步池。'}</p>
+            </>}
           </article>
         </div>
 
@@ -449,77 +454,83 @@ export function SetupPage({ section = 'all' }: { section?: 'all' | 'portfolio' |
             無法讀取模擬資金與持倉。
             <button type="button" onClick={() => { void userQuery.refetch(); void positionsQuery.refetch() }}>重試</button>
           </p> : <p role="status">正在讀取模擬資金與持倉…</p>
-        ) : <form className="setup-form" onSubmit={handleSubmit}>
-          <div className="form-grid">
-            {!localPersonalMode && <>
+        ) : <form onSubmit={handleSubmit} onChange={() => {
+          if (bootstrapMutation.isSuccess || bootstrapMutation.isError) bootstrapMutation.reset()
+        }}>
+          <fieldset className="setup-form" disabled={bootstrapMutation.isPending}>
+            <div className="form-grid">
+              {!localPersonalMode && <>
+                <label>
+                  使用者名稱
+                  <input
+                    value={form.username}
+                    onChange={(event) => setForm((current) => ({ ...current, username: event.target.value }))}
+                    placeholder="alex"
+                    required
+                  />
+                </label>
+                <label>
+                  電子郵件
+                  <input
+                    type="email"
+                    value={form.email}
+                    onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))}
+                    placeholder="alex@example.com"
+                    required
+                  />
+                </label>
+              </>}
               <label>
-                使用者名稱
+                初始資金
                 <input
-                  value={form.username}
-                  onChange={(event) => setForm((current) => ({ ...current, username: event.target.value }))}
-                  placeholder="alex"
+                  type="number"
+                  min={1}
+                  inputMode="numeric"
+                  value={form.initial_cash}
+                  onWheel={(event) => event.currentTarget.blur()}
+                  onChange={(event) => setForm((current) => ({ ...current, initial_cash: Number(event.target.value) }))}
                   required
                 />
               </label>
               <label>
-                電子郵件
+                可用現金
                 <input
-                  type="email"
-                  value={form.email}
-                  onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))}
-                  placeholder="alex@example.com"
+                  type="number"
+                  min={0}
+                  inputMode="numeric"
+                  value={form.available_cash}
+                  onWheel={(event) => event.currentTarget.blur()}
+                  onChange={(event) => setForm((current) => ({ ...current, available_cash: Number(event.target.value) }))}
                   required
                 />
               </label>
-            </>}
-            <label>
-              初始資金
-              <input
-                type="number"
-                min={1}
-                inputMode="numeric"
-                value={form.initial_cash}
-                onWheel={(event) => event.currentTarget.blur()}
-                onChange={(event) => setForm((current) => ({ ...current, initial_cash: Number(event.target.value) }))}
-                required
-              />
-            </label>
-            <label>
-              可用現金
-              <input
-                type="number"
-                min={0}
-                inputMode="numeric"
-                value={form.available_cash}
-                onWheel={(event) => event.currentTarget.blur()}
-                onChange={(event) => setForm((current) => ({ ...current, available_cash: Number(event.target.value) }))}
-                required
-              />
-            </label>
-          </div>
-
-          <div className="setup-subsection">
-            <div className="setup-subsection-head">
-              <div>
-                <h3>手動持倉</h3>
-                <p>把目前部位輸入進來，之後工作區、回測與策略執行都能沿用這份快照。</p>
-              </div>
-              <span className="setup-badge">{configuredPositions}</span>
             </div>
-            <PositionEditor positions={positions} onChange={setPositions} />
-          </div>
 
-          {bootstrapMutation.error ? <p className="error-text">{bootstrapMutation.error.message}</p> : null}
+            <div className="setup-subsection">
+              <div className="setup-subsection-head">
+                <div>
+                  <h3>手動持倉</h3>
+                  <p>把目前部位輸入進來，之後工作區、回測與策略執行都能沿用這份快照。</p>
+                </div>
+                <span className="setup-badge">{configuredPositions}</span>
+              </div>
+              <PositionEditor positions={positions} onChange={next => {
+                if (bootstrapMutation.isSuccess || bootstrapMutation.isError) bootstrapMutation.reset()
+                setPositions(next)
+              }} />
+            </div>
 
-          <div className="inline-actions">
-            <button className="primary-button" type="submit" disabled={bootstrapMutation.isPending}>
-              <ArrowRight size={16} />
-              {activeUserId ? '更新工作區' : '建立工作區'}
-            </button>
-            <button className="ghost-button" type="button" onClick={() => setPositions((current) => [...current, emptyPosition])}>
-              新增持倉
-            </button>
-          </div>
+            {localPersonalMode && bootstrapMutation.isSuccess &&
+              <p role="status">模擬帳戶已更新，試算表資產維持原樣。</p>}
+            {bootstrapMutation.error ? <p className="error-text">{bootstrapMutation.error.message}</p> : null}
+
+            <div className="inline-actions">
+              <button className="primary-button" type="submit" disabled={bootstrapMutation.isPending}>
+                <ArrowRight size={16} />
+                {activeUserId ? '更新工作區' : '建立工作區'}
+              </button>
+            </div>
+          </fieldset>
         </form>}
       </Panel> : null}
 
@@ -587,17 +598,17 @@ export function SetupPage({ section = 'all' }: { section?: 'all' | 'portfolio' |
             <div className="setup-summary-grid">
               <article className="setup-summary-card">
                 <span>觀察清單</span>
-                <strong>{syncTargetsQuery.data?.watchlist_codes.length ?? 0}</strong>
+                <strong>{syncTargetsQuery.data?.watchlist_codes.length ?? unknownScope}</strong>
                 <p>來自目前工作區觀察清單的標的。</p>
               </article>
               <article className="setup-summary-card">
                 <span>預設同步池</span>
-                <strong>{syncTargetsQuery.data?.default_pool_codes.length ?? 0}</strong>
+                <strong>{syncTargetsQuery.data?.default_pool_codes.length ?? unknownScope}</strong>
                 <p>依預設篩選條件組成的同步名單。</p>
               </article>
               <article className="setup-summary-card">
                 <span>本次有效範圍</span>
-                <strong>{syncTargetCount}</strong>
+                <strong>{targetLabel}</strong>
                 <p>{manualOverrideCodes ? '這次會以手動代碼清單為主。' : '這次會以預設同步池為主。'}</p>
               </article>
             </div>
@@ -606,13 +617,15 @@ export function SetupPage({ section = 'all' }: { section?: 'all' | 'portfolio' |
               <div className="setup-chip-panel">
                 <div className="setup-chip-panel-head">
                   <strong>{manualOverrideCodes ? '本次手動同步代碼' : '預設同步池預覽'}</strong>
-                  <span>{syncTargetCount}</span>
+                  <span>{targetLabel}</span>
                 </div>
                 <p className="setup-chip-panel-note">
                   {manualOverrideCodes ? '本次只會同步你下方輸入的股票代碼。' : '預覽清單會合併觀察清單與目前預設同步池。'}
                 </p>
 
-                {previewCodes.length > 0 ? (
+                {!manualOverrideCodes && !syncTargetsQuery.data ?
+                  <p>{syncTargetsQuery.isError ? '暫時無法核對預設同步範圍。' : '正在讀取同步範圍…'}</p>
+                : previewCodes.length > 0 ? (
                   <div className="chip-row">
                     {previewCodes.slice(0, 30).map((code) => (
                       <span className="setup-chip" key={code}>
@@ -627,8 +640,8 @@ export function SetupPage({ section = 'all' }: { section?: 'all' | 'portfolio' |
 
               <div className="setup-action-stack">
                 <div className="setup-meta-row">
-                  <span>預設同步池 {syncTargetsQuery.data?.default_pool_codes.length ?? 0}</span>
-                  <span>產業數 {syncTargetsQuery.data?.default_pool_industries.length ?? 0}</span>
+                  <span>預設同步池 {syncTargetsQuery.data?.default_pool_codes.length ?? unknownScope}</span>
+                  <span>產業數 {syncTargetsQuery.data?.default_pool_industries.length ?? unknownScope}</span>
                 </div>
                 <button className="ghost-button" type="button" onClick={startSyncStocks} disabled={isSyncBusy}>
                   {syncStocksMutation.isPending ? '更新中...' : '更新股票池'}
@@ -676,7 +689,7 @@ export function SetupPage({ section = 'all' }: { section?: 'all' | 'portfolio' |
                 </article>
                 <article className="setup-summary-card">
                   <span>標的數</span>
-                  <strong>{syncTargetCount}</strong>
+                  <strong>{targetLabel}</strong>
                   <p>下一次歷史資料同步預估會處理的檔數。</p>
                 </article>
               </div>
@@ -700,7 +713,11 @@ export function SetupPage({ section = 'all' }: { section?: 'all' | 'portfolio' |
             </div>
           </div>
 
-          {syncTargetsQuery.error ? <p className="error-text">{syncTargetsQuery.error.message}</p> : null}
+          {syncTargetsQuery.error && <div role="alert" className="inline-actions">
+            <p className="error-text">{syncTargetsQuery.error.message}</p>
+            <button type="button" className="ghost-button" disabled={syncTargetsQuery.isFetching}
+              onClick={() => void syncTargetsQuery.refetch()}>重新讀取同步範圍</button>
+          </div>}
           {syncStocksMutation.data ? <p className="success-text">股票池已更新，共整理 {syncStocksMutation.data.synced_count} 檔標的。</p> : null}
           {syncHistoryRangeResult ? <p className={syncHistoryRangeResultClassName}>{syncHistoryRangeResultMessage}</p> : null}
           {Object.entries(syncHistoryRangeResult?.readiness ?? {}).map(([code, state]) => <section key={code}>

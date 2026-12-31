@@ -297,7 +297,7 @@ body {
 
 .setup-hero-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(320px, 0.9fr);
+  grid-template-columns: minmax(0, 1fr) minmax(346px, 1.1fr);
   gap: 1.5rem;
   align-items: end;
 }
@@ -309,7 +309,7 @@ body {
 
 .setup-hero-highlights {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 166px), 1fr));
   gap: 0.85rem;
 }
 
@@ -508,7 +508,7 @@ body {
 
 .setup-action-stack {
   flex: 0.9;
-  min-width: 260px;
+  min-width: min(260px,100%);
   align-content: start;
   padding: 1rem;
   border-radius: 20px;
@@ -935,7 +935,17 @@ body {
   gap: 1rem;
 }
 
+.strategy-focus-card fieldset {
+  min-width: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.85rem;
+}
+
 .strategy-focus-card {
+  min-width: 0;
+  grid-template-columns: minmax(0,1fr);
+  overflow-wrap: anywhere;
   display: grid;
   gap: 1rem;
 }
@@ -988,6 +998,26 @@ body {
   cursor: pointer;
 }
 
+.job-list, .job-detail { min-width:0; overflow-wrap:anywhere; scroll-margin-top:16px; }
+.job-list:focus,.job-detail:focus { outline:none; }
+.job-line { display:flex; gap:10px 24px; flex-wrap:wrap; align-items:center; padding:12px 0; border-bottom:1px solid var(--line, #d1d7d9); }
+.job-line>div { flex:1 1 280px; }
+.job-line p { margin:0; }
+.job-line span { white-space:nowrap; }
+.job-list .inline-actions { margin-top:14px; }
+.job-line>button { margin-left:auto; }
+.job-detail { margin-top:16px; padding-block:14px; border-top:1px solid var(--line, #d1d7d9); }
+.job-detail .data-table { min-width:430px; }
+.job-detail .table-wrap { overflow:auto; max-height:60dvh; }
+.job-detail .data-table td { white-space:normal; }
+.job-detail .data-table :is(th,td):nth-child(-n+2) { white-space:nowrap; }
+.strategy-focus-card label:has(input[type=checkbox]) { display:flex; gap:8px; align-items:center; min-height:38px; cursor:pointer; }
+@media(max-width:720px) {
+  .job-line { column-gap:8px; }
+  .job-line>div { flex-basis:100%; }
+  .job-line>p { font-size:13px; }
+}
+
 label {
   display: grid;
   gap: 0.45rem;
@@ -995,7 +1025,16 @@ label {
   font-size: 0.95rem;
 }
 
-input {
+input:is([type=checkbox], [type=radio]) {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+input:where(:not([type=checkbox], [type=radio], [type=range])) {
   width: 100%;
   box-sizing: border-box;
   padding: 0.9rem 1rem;
@@ -1074,6 +1113,8 @@ select {
   background: rgba(181, 69, 58, 0.1);
   color: #9c352b;
 }
+
+fieldset.setup-form { margin:0; border:0; padding:0; min-width:0; }
 
 .position-editor {
   display: grid;
@@ -1528,10 +1569,17 @@ select {
 
 @media (max-width: 720px) {
   .app-main,
-  .app-sidebar,
-  .auth-shell {
+  .app-sidebar {
     padding: 1.2rem;
   }
+
+  .auth-shell { gap: 14px; padding: 16px; align-content: center; }
+  .auth-hero, .auth-panel { padding: 18px; border-radius: 16px; }
+  .auth-hero h1 { font-size: clamp(23px, 6vw, 32px); line-height: 1.35; }
+  .auth-card { padding: 0; border: 0; background: transparent; }
+  .auth-card h2 { margin: 0; }
+  .auth-card p { margin: 0; line-height: 1.6; }
+
 
   .form-grid,
   .form-grid--three,

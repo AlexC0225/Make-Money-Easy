@@ -9,7 +9,7 @@ export function SettingsPage() {
   if (localPersonalMode) return <div className="page-grid">
     <section className="hero-strip"><div><h2>設定</h2>
       <p>查看行情同步進度與歷史資料。實際持股由資產總覽匯入，以下工具使用獨立的模擬帳戶。</p>
-      <div className="inline-actions"><Link to="/investments?view=paper">持倉與模擬</Link><Link to="/investments?view=journal">交易日誌</Link></div>
+      <div className="inline-actions settings-links"><Link to="/investments?view=paper">持倉與模擬</Link><Link to="/investments?view=journal">交易日誌</Link></div>
     </div></section>
     <SetupPage section="data" />
   </div>

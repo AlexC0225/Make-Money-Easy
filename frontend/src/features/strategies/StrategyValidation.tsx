@@ -111,11 +111,13 @@ export function StrategyValidation() {
         </div>
         <details>
           <summary>調整期間、股票範圍與成本</summary>
-          <div className="sv-grid sv-dates">
+          <div className="sv-grid sv-window">
             <label>開始日<input type="date" {...input('start_date')} min="1990-01-01" /></label>
             <label>結束日<input type="date" {...input('end_date')} max={taipeiDateInput()} /></label>
             <label className="sv-check"><input type="checkbox" checked={split} onChange={e => setSplit(e.target.checked)} />分成前後兩段驗證</label>
             {split && <label>後段起日<input type="date" {...input('split_date')} /></label>}
+          </div>
+          <div className="sv-grid sv-universe">
             <label>股票範圍
               <select value={custom ? 'custom' : 'listed'} onChange={e => setCustom(e.target.value === 'custom')}>
                 <option value="listed">全部上市普通股</option>
@@ -137,6 +139,7 @@ export function StrategyValidation() {
           <p>股票範圍以提交時主檔為準，可能漏掉已下市股票。驗證使用執行時已儲存的日線。</p>
         </details>
         {(error || strategies.error || mutation.error) && <p role="alert">{error || errorText((strategies.error ?? mutation.error)!)}</p>}
+        {strategies.isSuccess && !strategy && <p role="alert">目前沒有這項策略的驗證條件。請切換規則，或稍後再試。</p>}
         <div className="sv-actions">
           <button type="submit" className="primary-button" disabled={blocked}>
             {mutation.isPending ? '提交中…' : running || busy(job) ? '驗證進行中…' : localPersonalMode ? '開始驗證' : '開始策略驗證'}

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useSearchParams } from 'react-router-dom'
+import { useJobHistory } from '../../shared/ui/useJobHistory'
 import { api } from '../../api'
 import { jobStatusLabel, jobTime } from '../../shared/jobStatus'
 import { HoldingAssessment } from './HoldingAssessment'
@@ -17,32 +17,28 @@ function failureReason(reason?: string | null) {
 }
 
 export function AutomationJobHistory({ ownerId }: { ownerId: number }) {
-  const [params, setParams] = useSearchParams()
-  const runId = params.get('automation_run')
-  const offset = Math.max(0, Number(params.get('automation_offset')) || 0)
+  const { runId, offset, detailRef, listRef, select } = useJobHistory('automation')
   const list = useQuery({ queryKey: ['automation-jobs', ownerId, offset], queryFn: () => api.listAutomationJobs(offset),
     refetchInterval: 5000, staleTime: 5000, retry: false })
   const detail = useQuery({ queryKey: ['automation-job', ownerId, runId], queryFn: () => api.getAutomationJob(runId!),
     enabled: Boolean(runId), retry: false,
     refetchInterval: (query) => query.state.data?.status === 'running' ? 1000 : false })
-  function select(key: string, value: string) {
-    setParams((current) => { const next = new URLSearchParams(current); next.set(key, value); return next })
-  }
   const job = detail.data
   return <Panel title="策略任務歷史" subtitle="先檢查持倉，再處理入場候選">
-    <section aria-label="策略任務歷史">
+    <section ref={listRef} tabIndex={-1} className="job-list" aria-label="策略任務歷史">
       <QueryStatus query={list} label="策略任務歷史" />
       {list.data?.length === 0 ? <p>尚無策略執行任務。</p> : null}
-      {list.data?.map((row) => <div key={row.run_id}>
+      {list.data?.map((row) => <div className="job-line" key={row.run_id}>
         <p>{jobTime(row.started_at)} · {jobStatusLabel(row.status)} · 成交 {row.counts.applied} · 失敗 {row.counts.failed}</p>
-        <button type="button" className="ghost-button" onClick={() => select('automation_run', row.run_id)}>查看策略結果</button>
+        <button type="button" className="ghost-button" aria-expanded={runId === row.run_id} onClick={() => select(row.run_id)}>查看策略結果</button>
       </div>)}
       <div className="inline-actions">
-        <button type="button" className="ghost-button" disabled={offset === 0} onClick={() => select('automation_offset', String(Math.max(0, offset - 20)))}>較新策略任務</button>
-        <button type="button" className="ghost-button" disabled={!list.data || list.data.length < 20} onClick={() => select('automation_offset', String(offset + 20))}>較早策略任務</button>
+        <button type="button" className="ghost-button" disabled={offset === 0} onClick={() => select(null, Math.max(0, offset - 20))}>較新策略任務</button>
+        <button type="button" className="ghost-button" disabled={!list.data || list.data.length < 20} onClick={() => select(null, offset + 20)}>較早策略任務</button>
       </div>
     </section>
-    {runId ? <section aria-label="策略任務詳情">
+    {runId ? <section ref={detailRef} tabIndex={-1} className="job-detail" aria-label="策略任務詳情">
+      <button type="button" className="ghost-button" onClick={() => select(null)}>返回任務清單</button>
       <QueryStatus query={detail} label="策略任務詳情" />
       {job ? <>
         <h3>{jobStatusLabel(job.status)}</h3>

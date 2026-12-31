@@ -7,7 +7,8 @@ import { StockAutocompleteInput } from '../../shared/ui/StockAutocompleteInput'
 import { ResultBrief } from './ResultBrief'
 import { BacktestPerformanceReport } from './BacktestPerformanceReport'
 import { BacktestBenchmark } from './BacktestBenchmark'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import './BacktestLayout.css'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { researchStrategy } from '../strategies/researchStrategy'
@@ -166,9 +167,27 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
   const datesError = !lookbackStartDate(form.start_date, 0) || !lookbackStartDate(form.end_date, 0)
     ? '請填寫有效的開始日期與結束日期。'
     : form.end_date < form.start_date ? '結束日期不可早於開始日期。' : undefined
-  const validPlan = !cashError && !datesError && (!local || Boolean(form.code.trim()))
+  const allocationError = !local ? '' :
+    !Number.isInteger(form.max_open_positions) || form.max_open_positions < 1 ? '最多持倉數量必須是正整數。'
+      : form.position_sizing_mode === 'fixed_shares' && (form.lot_size < 1000 || form.lot_size % 1000 !== 0) ? '每次買進股數需為 1,000 的正整數倍。'
+        : form.position_sizing_mode === 'cash_percent' && (form.cash_allocation_pct <= 0 || form.cash_allocation_pct > 100)
+          ? '每次投入資金比例需大於 0 且不超過 100%。' : ''
+  const targetCodes = local && form.portfolio_mode
+    ? form.code.trim().split(/[\s,，、]+/).filter(Boolean).join(',')
+    : form.code
+  const validPlan = !cashError && !datesError && !allocationError && (!local || Boolean(targetCodes.trim()))
   const preflightPayload: BacktestRunPayload = { ...form, initial_cash: initialCash, strategy_name: selectedStrategyName,
     user_id: activeUserId ?? undefined, source_candidate_batch_id: useSaved ? form.source_candidate_batch_id : undefined }
+  if (local) {
+    preflightPayload.code = targetCodes
+    // Inactive fields can still contain an incomplete draft. The API validates both sizes.
+    if (form.position_sizing_mode === 'fixed_shares' && !(form.cash_allocation_pct > 0 && form.cash_allocation_pct <= 100)) {
+      preflightPayload.cash_allocation_pct = 100
+    }
+    if (form.position_sizing_mode === 'cash_percent' && (!Number.isInteger(form.lot_size) || form.lot_size < 1)) {
+      preflightPayload.lot_size = 1000
+    }
+  }
   if (local && !budget.custom) {
     delete preflightPayload.initial_cash
     preflightPayload.cash_scope = budget.scope
@@ -292,7 +311,16 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
 
   const busy = preflightMutation.isPending || runBacktestMutation.isPending
   const resultOpen = Boolean(selectedJobId || resultId)
-  const hasHistory = pageResults.length > 0 || Boolean(beforeId)
+  const showHistory = useLocation().hash === '#history'
+  const hasHistory = showHistory || pageResults.length > 0 || Boolean(beforeId)
+  const history = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    if (showHistory && history.current) {
+      history.current.open = true
+      history.current.querySelector('summary')?.focus()
+      history.current.scrollIntoView({ block: 'start' })
+    }
+  }, [showHistory])
   async function verifyAndRun(fill: boolean) {
     if (!validPlan || busy) return
     const originUrl = window.location.href
@@ -373,7 +401,7 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
                   }}
                 />
               </label>
-              {datesError ? <p id="backtest-dates-error" role="alert">{datesError}</p> : null}
+              {datesError ? <p id="backtest-dates-error" className="lab-input-error" role="alert">{datesError}</p> : null}
               <label>
                 部位計算
                 <select
@@ -438,7 +466,8 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
 
             </div>
           </details>
-          <small>{form.position_sizing_mode === 'cash_percent' ? '每筆按可用現金的 ' + form.cash_allocation_pct + '% 計算可負擔股數' : '每次模擬買進 ' + form.lot_size + ' 股'}，計入費稅。實際持股不變。</small>
+          {allocationError ? <p role="alert">{allocationError}</p>
+            : <small>{form.position_sizing_mode === 'cash_percent' ? '每筆按可用現金的 ' + form.cash_allocation_pct + '% 計算可負擔股數' : '每次模擬買進 ' + form.lot_size + ' 股'}，計入費稅。實際持股不變。</small>}
         </div>
         <div className="lab-side">
           <CapitalInput budget={budget} disabled={busy} />
@@ -470,7 +499,7 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
   </section>
 
   return (
-    <div className={local ? 'page-grid tw-lab' : 'page-grid'}>
+    <div className={local ? 'page-grid tw-lab' : 'page-grid backtest-page'}>
       {local && <OpportunityContext symbol={form.code} />}
       {local ? (resultOpen ? <details key={selectedJobId ?? resultId} className="lab-fold">
         <summary>調整條件，建立新驗證</summary>{localForm}</details> : localForm) : <>
@@ -898,7 +927,7 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
       </Panel>
       </details>}
       {local && <details className="lab-fold"><summary>背景任務</summary><BacktestJobs ownerId={activeUserId} /></details>}
-      {(!local || hasHistory || backtestsQuery.isError) && <details className="lab-fold" open={!local || undefined}>
+      {(!local || hasHistory || backtestsQuery.isError) && <details id="history" ref={history} className="lab-fold bt-history" open={!local || showHistory || undefined}>
         <summary>歷次驗證與比較</summary>
 
       <Panel title="回測紀錄">
@@ -915,7 +944,7 @@ function BacktestWorkspace({ candidateSource, initialCode = '', initialStrategy 
         </div>
         <div className="signal-list signal-list--scrollable">
           {pageResults.map((item) => (
-            <div key={item.id}>
+            <div className="bt-history-row" key={item.id}>
             <label><input type="checkbox" aria-label={`加入比較：回測 #${item.id}`} checked={comparisonIds.includes(item.id)}
               disabled={!comparisonIds.includes(item.id) && comparisonIds.length >= 4}
               onChange={(event) => setComparisonIds((current) => event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id))} />加入比較</label>

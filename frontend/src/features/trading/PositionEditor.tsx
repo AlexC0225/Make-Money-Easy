@@ -1,3 +1,4 @@
+import type { Dispatch, SetStateAction } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { Plus, Trash2 } from 'lucide-react'
 
@@ -7,7 +8,7 @@ import type { ManualPositionInput } from '../../api/contracts'
 
 type PositionEditorProps = {
   positions: ManualPositionInput[]
-  onChange: (positions: ManualPositionInput[]) => void
+  onChange: Dispatch<SetStateAction<ManualPositionInput[]>>
 }
 
 export function PositionEditor({ positions, onChange }: PositionEditorProps) {
@@ -46,17 +47,13 @@ export function PositionEditor({ positions, onChange }: PositionEditorProps) {
       return
     }
 
-    void quoteMutation.mutateAsync({ code: normalizedCode }).then((resolvedPrice) => {
-      if (resolvedPrice === undefined || resolvedPrice === null) {
-        return
-      }
-      const next = [...positions]
-      next[index] = {
-        ...next[index],
-        code: normalizedCode,
-        market_price: resolvedPrice,
-      }
-      onChange(next)
+    // Resolve a typed company name immediately. A slow quote must not restore
+    // a removed row or overwrite more recent edits to this or another position.
+    const pending = { ...current, code: normalizedCode }
+    onChange(rows => rows.map(row => row === current ? pending : row))
+    void quoteMutation.mutateAsync({ code: normalizedCode }).then(price => {
+      if (price == null) return
+      onChange(rows => rows.map(row => row === pending ? { ...row, market_price: price } : row))
     })
   }
 
